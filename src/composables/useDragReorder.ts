@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 export interface DragReorderOptions {
   /** 列表滚动容器，行的共同父级 */
@@ -22,6 +22,17 @@ export interface DragReorderOptions {
     movedId: string,
     point: { x: number; y: number },
   ) => void | Promise<void>;
+  /**
+   * 虚拟排序：不改动 DOM 顺序，只给所有行加 transform 移向目标槽位。
+   * 适合 WebView2 下对 DOM 重排敏感的嵌套列表。
+   */
+  virtual?: boolean;
+  /** 虚拟模式下是否移动其他行；false 时只移动被拖行（章节这类高密度列表用） */
+  shiftOthers?: boolean;
+  /** 松手时先把整个列表补间到目标槽位，再落库（章节等高密度列表用） */
+  releaseAnimation?: boolean;
+  /** 用独立浮层跟随指针，原行隐藏（避免移动列表里的文字层） */
+  ghost?: boolean;
   /** 行间距，测不到下一行时兜底用 */
   gap?: number;
   /**
@@ -67,6 +78,7 @@ export function useDragReorder(options: DragReorderOptions) {
   const shiftY = ref(0);
   const armed = ref(false);
   const settling = ref(false);
+  const releaseActive = ref(false);
   const offsetTweening = ref(false);
   const rowOffsets = ref<Record<string, number>>({});
 
@@ -91,6 +103,11 @@ export function useDragReorder(options: DragReorderOptions) {
   let candidate: PointerCandidate | null = null;
   let dragPointerId = 0;
   let dragElement: HTMLElement | null = null;
+  /** 虚拟模式下被拖的行元素，直接写 transform，避免每次 pointermove 触发整表重渲染 */
+  let dragRowElement: HTMLElement | null = null;
+  let ghostElement: HTMLElement | null = null;
+  let ghostStartY = 0;
+  let ghostOriginTop = 0;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let lastPointerX = 0;
   let lastPointerY = 0;
@@ -223,7 +240,7 @@ export function useDragReorder(options: DragReorderOptions) {
       rect.top -= delta;
     });
     listTop -= delta;
-    shiftY.value += delta;
+    if (!options.virtual) shiftY.value += delta;
     move(lastPointerY);
   }
 
@@ -275,10 +292,27 @@ export function useDragReorder(options: DragReorderOptions) {
     flipFrom = {};
   }
 
+  function clearDirectTransform(): void {
+    if (dragRowElement) {
+      dragRowElement.style.transform = '';
+      dragRowElement.style.visibility = '';
+      dragRowElement = null;
+    }
+    if (ghostElement) {
+      ghostElement.remove();
+      ghostElement = null;
+    }
+  }
+
+  watch(order, (value) => {
+    if (!value) clearDirectTransform();
+  });
+
   function cleanupDrag(): void {
     armed.value = false;
     draggingId.value = '';
     shiftY.value = 0;
+    clearDirectTransform();
     settling.value = false;
     document.body.classList.remove('is-reordering');
     detachScroll();
@@ -289,7 +323,7 @@ export function useDragReorder(options: DragReorderOptions) {
 
   function begin(pending: PointerCandidate): boolean {
     const ids = options.ids();
-    if (ids.length < 2 || !ids.includes(pending.id)) {
+    if (ids.length < 1 || !ids.includes(pending.id)) {
       candidate = null;
       return false;
     }
@@ -335,7 +369,7 @@ export function useDragReorder(options: DragReorderOptions) {
     ids.forEach((rowId) => {
       const rect = nextLayout.get(rowId);
       if (!rect || pitchOf.has(rowId)) return;
-      pitchOf.set(rowId, rect.height + gap + marginGuess);
+      pitchOf.set(rowId, rect.height + Math.max(marginGuess, gap));
     });
     initialCumTops = new Map();
     let initialAcc = 0;
@@ -357,6 +391,32 @@ export function useDragReorder(options: DragReorderOptions) {
     draggingId.value = pending.id;
     dragPointerId = pending.pointerId;
     dragElement = pending.element;
+    dragRowElement =
+      (pending.element?.closest?.(options.rowSelector) as HTMLElement | null) ??
+      pending.element;
+    ghostStartY = pending.startY;
+    if (options.ghost && dragRowElement) {
+      const rect = dragRowElement.getBoundingClientRect();
+      const clone = dragRowElement.cloneNode(true) as HTMLElement;
+      clone.classList.add('is-dragging');
+      clone.style.position = 'fixed';
+      clone.style.left = `${rect.left}px`;
+      clone.style.top = `${rect.top}px`;
+      clone.style.width = `${rect.width}px`;
+      clone.style.height = `${rect.height}px`;
+      clone.style.margin = '0';
+      clone.style.zIndex = '500';
+      clone.style.pointerEvents = 'none';
+      clone.style.transform = 'translate3d(0, 0, 0)';
+      clone.style.transition = 'none';
+      const host =
+        (options.root()?.closest('.ld-page') as HTMLElement | null) ??
+        document.body;
+      host.appendChild(clone);
+      ghostElement = clone;
+      ghostOriginTop = rect.top;
+      dragRowElement.style.visibility = 'hidden';
+    }
     shiftY.value = 0;
     armed.value = true;
     candidate = null;
@@ -398,10 +458,31 @@ export function useDragReorder(options: DragReorderOptions) {
       next.splice(from, 1);
       next.splice(target, 0, dragId);
       order.value = next;
-      animateNeighbors(list, next);
+      if (!options.virtual) animateNeighbors(list, next);
     }
 
-    shiftY.value = clientY - grabOffset - topOf(dragId);
+    if (options.virtual) {
+      const top = layout.get(dragId)?.top ?? 0;
+      if (ghostElement) {
+        ghostElement.style.transform = `translate3d(0, ${Math.round(
+          clientY - ghostStartY,
+        )}px, 0)`;
+      } else if (dragRowElement) {
+        dragRowElement.style.transform = `translate3d(0, ${Math.round(
+          clientY - grabOffset - top,
+        )}px, 0)`;
+      }
+    } else {
+      shiftY.value = clientY - grabOffset - topOf(dragId);
+    }
+  }
+
+  function finishSettle(): void {
+    releaseActive.value = false;
+    settling.value = false;
+    draggingId.value = '';
+    shiftY.value = 0;
+    resetOffsets();
   }
 
   function end(): void {
@@ -433,36 +514,76 @@ export function useDragReorder(options: DragReorderOptions) {
 
     // 松手：拖动行先落回槽位，顺序保持到写库完成再交回数据源。
     settling.value = true;
-    shiftY.value = 0;
-    if (settleTimer) clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => {
-      settleTimer = undefined;
-      settling.value = false;
-      draggingId.value = '';
-      shiftY.value = 0;
-      resetOffsets();
-      if (!changed && !hasDropTask) order.value = null;
-    }, SETTLE_MS);
+    if (!options.virtual) shiftY.value = 0;
+
+    // 虚拟模式下写库完成前保持拖动行位置，避免落库期间先移动再跳回。
+    const waitForCommit = options.virtual && (changed || hasDropTask);
+
+    if (!waitForCommit) {
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        settleTimer = undefined;
+        settling.value = false;
+        draggingId.value = '';
+        shiftY.value = 0;
+        resetOffsets();
+        if (!changed && !hasDropTask) order.value = null;
+      }, SETTLE_MS);
+    }
+
+    const runCommit = (): void => {
+      void Promise.resolve()
+        .then(() => options.commit(finalOrder, movedId, dropPoint))
+        .then(() => dropPromise)
+        .catch(() => undefined)
+        .finally(() => {
+          if (token !== commitToken) return;
+          order.value = null;
+          if (options.virtual) finishSettle();
+        });
+    };
 
     if (!changed) {
       if (hasDropTask) {
         void dropPromise
           .catch(() => undefined)
           .finally(() => {
-            if (token === commitToken) order.value = null;
+            if (token !== commitToken) return;
+            order.value = null;
+            if (options.virtual) finishSettle();
           });
       }
       releaseCapture();
       return;
     }
 
-    void Promise.resolve()
-      .then(() => options.commit(finalOrder, movedId, dropPoint))
-      .then(() => dropPromise)
-      .catch(() => undefined)
-      .finally(() => {
-        if (token === commitToken) order.value = null;
-      });
+    // 章节等高密度列表：松手后先把整列补间到目标槽位，再落库；
+    // 这样真实 DOM 重排发生时，视觉位置已经就位，不会整列闪一下。
+    if (options.virtual && options.releaseAnimation) {
+      releaseActive.value = true;
+      const targetTop = slotTopOf(movedId, finalOrder);
+      const baseTop = layout.get(movedId)?.top ?? targetTop;
+      if (ghostElement) {
+        ghostElement.style.transition = `transform ${SETTLE_MS}ms var(--ld-ease-arrive), box-shadow ${SETTLE_MS}ms var(--ld-ease-feedback)`;
+        ghostElement.style.transform = `translate3d(0, ${Math.round(
+          targetTop - ghostOriginTop,
+        )}px, 0)`;
+      } else if (dragRowElement) {
+        dragRowElement.style.transition = `transform ${SETTLE_MS}ms var(--ld-ease-arrive), box-shadow ${SETTLE_MS}ms var(--ld-ease-feedback)`;
+        dragRowElement.style.transform = `translate3d(0, ${Math.round(
+          targetTop - baseTop,
+        )}px, 0)`;
+      }
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        settleTimer = undefined;
+        runCommit();
+      }, SETTLE_MS + 20);
+      releaseCapture();
+      return;
+    }
+
+    runCommit();
     releaseCapture();
   }
 
@@ -483,6 +604,29 @@ export function useDragReorder(options: DragReorderOptions) {
   }
 
   function rowStyle(id: string): Record<string, string> {
+    if (options.virtual) {
+      const list = order.value;
+      if (!list) return {};
+      if (id === draggingId.value) {
+        // transform 由 move() 直接写到元素上，避免每次 pointermove 触发整表重渲染。
+        return {
+          transition:
+            settling.value || releaseActive.value
+              ? `transform ${SETTLE_MS}ms var(--ld-ease-arrive), box-shadow ${SETTLE_MS}ms var(--ld-ease-feedback)`
+              : 'box-shadow 160ms var(--ld-ease-feedback)',
+        };
+      }
+      const base = layout.get(id)?.top;
+      if (base === undefined) return {};
+      if (options.shiftOthers === false && !releaseActive.value) return {};
+      const delta = slotTopOf(id, list) - base;
+      if (Math.abs(delta) < 0.5) return {};
+      return {
+        transform: `translate3d(0, ${Math.round(delta)}px, 0)`,
+        transition: `transform ${OFFSET_MS}ms var(--ld-ease-travel)`,
+      };
+    }
+
     if (id === draggingId.value) {
       return {
         transform: `translate3d(0, ${Math.round(shiftY.value)}px, 0)`,
@@ -512,7 +656,7 @@ export function useDragReorder(options: DragReorderOptions) {
       return;
 
     const ids = options.ids();
-    if (ids.length < 2 || !ids.includes(id)) return;
+    if (ids.length < 1 || !ids.includes(id)) return;
 
     cancelHold();
     candidate = {

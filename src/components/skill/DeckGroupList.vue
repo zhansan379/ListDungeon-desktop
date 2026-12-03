@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import DeckChapterList from './DeckChapterList.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
+import { useSkillStore } from '@/stores/skill';
 import type { DeckSummary } from '@/data/services/skillService';
 
 const props = defineProps<{
+  groupKey: string;
+  groupId: string | null;
   decks: DeckSummary[];
   selectedDeckId: string;
   expandedDeckIds: string[];
@@ -17,34 +20,75 @@ const emit = defineEmits<{
   selectChapter: [deckId: string, chapterId: string];
   deckMenu: [deckId: string, event: MouseEvent];
   toggleDeck: [deckId: string];
-  reorderDecks: [orderedIds: string[]];
-  reorderChapters: [deckId: string, orderedIds: string[]];
+  dragHover: [sourceKey: string, targetKey: string];
 }>();
 
+const skill = useSkillStore();
 const listRef = ref<HTMLElement | null>(null);
 
-const {
-  order: dragOrder,
-  draggingId,
-  rowStyle,
-  suppressClick,
-  onPointerDown,
-} = useDragReorder({
+/** 从指针位置找分组块：分组容器在拖动中不发生高度变化，可以直接用 rect。 */
+function groupBlockAt(y: number): HTMLElement | null {
+  const root = listRef.value?.closest('.deck-scroll');
+  if (!root) return null;
+  const blocks = Array.from(root.querySelectorAll<HTMLElement>('.group-block'));
+  const first = blocks[0];
+  const last = blocks[blocks.length - 1];
+  if (!first || !last) return null;
+  if (y < first.getBoundingClientRect().top) return first;
+  for (const block of blocks) {
+    const rect = block.getBoundingClientRect();
+    if (y >= rect.top && y <= rect.bottom) return block;
+  }
+  return last;
+}
+
+const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
   root: () => listRef.value,
   rowSelector: '.deck-block',
   ids: () => props.decks.map((item) => item.deck.id),
-  commit: (orderedIds) => emit('reorderDecks', orderedIds),
+  commit: () => undefined,
+  onDrop: async (orderedIds, movedId, point) => {
+    const target = groupBlockAt(point.y);
+    const targetKey = target?.dataset.groupKey || props.groupKey;
+
+    if (targetKey === props.groupKey) {
+      if (orderedIds) await skill.reorderDeckItems(orderedIds);
+      return;
+    }
+
+    await skill.moveDeckIntoGroup(movedId, target?.dataset.groupId || null);
+  },
   gap: 2,
   ignoreSelector: '.deck-toggle',
+  virtual: true,
 });
 
-const displayDecks = computed(() => {
-  const order = dragOrder.value;
-  if (!order) return props.decks;
-  const byId = new Map(props.decks.map((item) => [item.deck.id, item]));
-  return order
-    .map((id) => byId.get(id))
-    .filter((item): item is DeckSummary => Boolean(item));
+let lastHoverKey = '';
+
+function onWindowPointerMove(event: PointerEvent): void {
+  if (!draggingId.value) return;
+  const target = groupBlockAt(event.clientY);
+  const key = target?.dataset.groupKey || props.groupKey;
+  if (key === lastHoverKey) return;
+  lastHoverKey = key;
+  emit('dragHover', props.groupKey, key);
+}
+
+watch(draggingId, (id) => {
+  if (id || !lastHoverKey) return;
+  lastHoverKey = '';
+  emit('dragHover', props.groupKey, '');
+});
+
+onMounted(() => {
+  window.addEventListener('pointermove', onWindowPointerMove, {
+    passive: true,
+  });
+});
+
+onUnmounted(() => {
+  window.removeEventListener('pointermove', onWindowPointerMove);
+  emit('dragHover', props.groupKey, '');
 });
 
 function isExpanded(deckId: string): boolean {
@@ -69,7 +113,7 @@ function toggleDeck(deckId: string): void {
 <template>
   <div ref="listRef" class="deck-list">
     <div
-      v-for="item in displayDecks"
+      v-for="item in decks"
       :key="item.deck.id"
       class="deck-block"
       :class="{ 'is-dragging': item.deck.id === draggingId }"
@@ -124,10 +168,10 @@ function toggleDeck(deckId: string): void {
         :id="`deck-chapters-${item.deck.id}`"
       >
         <DeckChapterList
+          :deck-id="item.deck.id"
           :chapters="item.chapters"
           :active-chapter-id="activeChapterId"
           @select="emit('selectChapter', item.deck.id, $event)"
-          @reorder="emit('reorderChapters', item.deck.id, $event)"
         />
       </div>
     </div>

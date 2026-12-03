@@ -1,41 +1,33 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { useDragReorder } from '@/composables/useDragReorder';
+import { useSkillStore } from '@/stores/skill';
 import type { DeckRow } from '@/data/rows';
 
 const props = defineProps<{
+  deckId: string;
   chapters: DeckRow[];
   activeChapterId: string;
 }>();
 
 const emit = defineEmits<{
   select: [chapterId: string];
-  reorder: [orderedIds: string[]];
 }>();
 
+const skill = useSkillStore();
 const listRef = ref<HTMLElement | null>(null);
 
-const {
-  order: dragOrder,
-  draggingId,
-  rowStyle,
-  suppressClick,
-  onPointerDown,
-} = useDragReorder({
+const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
   root: () => listRef.value,
   rowSelector: '.deck-chapter',
   ids: () => props.chapters.map((chapter) => chapter.id),
-  commit: (orderedIds) => emit('reorder', orderedIds),
+  commit: async (orderedIds) => {
+    await skill.reorderChapterItems(props.deckId, orderedIds);
+  },
   ignoreSelector: '.ld-no-drag',
-});
-
-const displayChapters = computed(() => {
-  const order = dragOrder.value;
-  if (!order) return props.chapters;
-  const byId = new Map(props.chapters.map((chapter) => [chapter.id, chapter]));
-  return order
-    .map((id) => byId.get(id))
-    .filter((chapter): chapter is DeckRow => Boolean(chapter));
+  virtual: true,
+  releaseAnimation: true,
+  ghost: true,
 });
 
 function onSelect(chapterId: string): void {
@@ -47,7 +39,7 @@ function onSelect(chapterId: string): void {
 <template>
   <div ref="listRef" class="deck-chapters">
     <button
-      v-for="chapter in displayChapters"
+      v-for="chapter in chapters"
       :key="chapter.id"
       type="button"
       class="deck-chapter"

@@ -485,8 +485,24 @@ export const useSkillStore = defineStore('skill', () => {
       (database) => reorderChapters(database, makeCommandContext(), orderedIds),
       {
         after: async () => {
-          await loadDecks();
-          if (deck.value?.id === deckId) await loadDeck(deckId);
+          // 本地同步应用顺序，和拖动状态的清理落在同一帧，避免落库期间先重排一次再跳一次。
+          const applyOrder = (list: DeckRow[]): DeckRow[] => {
+            const byId = new Map(list.map((item) => [item.id, item]));
+            const next = orderedIds
+              .map((id) => byId.get(id))
+              .filter((item): item is DeckRow => Boolean(item));
+            const seen = new Set(next.map((item) => item.id));
+            return [...next, ...list.filter((item) => !seen.has(item.id))];
+          };
+
+          decks.value = decks.value.map((summary) =>
+            summary.deck.id === deckId
+              ? { ...summary, chapters: applyOrder(summary.chapters) }
+              : summary,
+          );
+          if (deck.value?.id === deckId) {
+            chapters.value = applyOrder(chapters.value);
+          }
         },
       },
     );

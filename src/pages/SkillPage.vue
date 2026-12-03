@@ -448,21 +448,6 @@ async function deleteChapter(): Promise<void> {
   if (chapterJump.value?.chapterId === item.id) chapterJump.value = null;
 }
 
-async function reorderGroups(orderedIds: string[]): Promise<void> {
-  await skill.reorderGroupItems(orderedIds);
-}
-
-async function reorderDecks(orderedIds: string[]): Promise<void> {
-  await skill.reorderDeckItems(orderedIds);
-}
-
-async function reorderChapters(
-  deckId: string,
-  orderedIds: string[],
-): Promise<void> {
-  await skill.reorderChapterItems(deckId, orderedIds);
-}
-
 function queryString(key: string): string {
   const value = route.query[key];
   return typeof value === 'string' ? value : '';
@@ -535,9 +520,6 @@ onUnmounted(() => {
         @deck-menu="openDeckMenu"
         @group-menu="openGroupMenu"
         @new-group="dialog = { kind: 'newGroup' }"
-        @reorder-groups="reorderGroups"
-        @reorder-decks="reorderDecks"
-        @reorder-chapters="reorderChapters"
       />
     </aside>
 

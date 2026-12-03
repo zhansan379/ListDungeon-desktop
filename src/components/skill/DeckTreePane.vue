@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import DeckGroupList from './DeckGroupList.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
+import { useSkillStore } from '@/stores/skill';
 import type { DeckSummary } from '@/data/services/skillService';
 import type { DeckGroupRow } from '@/data/rows';
 
@@ -19,10 +20,9 @@ const emit = defineEmits<{
   deckMenu: [deckId: string, event: MouseEvent];
   groupMenu: [groupId: string, event: MouseEvent];
   newGroup: [];
-  reorderGroups: [orderedIds: string[]];
-  reorderDecks: [orderedIds: string[]];
-  reorderChapters: [deckId: string, orderedIds: string[]];
 }>();
+
+const skill = useSkillStore();
 
 /** 分组顺序跟随后端，未分组的技能系永远排在最后。 */
 const buckets = computed(() => {
@@ -64,9 +64,15 @@ function openGroupMenu(groupId: string, event: MouseEvent): void {
 }
 
 const scrollRef = ref<HTMLElement | null>(null);
+const deckDragSourceKey = ref('');
+const deckHoverKey = ref('');
+
+function onDeckDragHover(sourceKey: string, targetKey: string): void {
+  deckDragSourceKey.value = sourceKey;
+  deckHoverKey.value = targetKey;
+}
 
 const {
-  order: groupDragOrder,
   draggingId: draggingGroupId,
   rowStyle: groupRowStyle,
   onPointerDown: onGroupPointerDown,
@@ -74,22 +80,12 @@ const {
   root: () => scrollRef.value,
   rowSelector: '.group-block.is-sortable',
   ids: () => props.groups.map((group) => group.id),
-  commit: (orderedIds) => emit('reorderGroups', orderedIds),
+  commit: async (orderedIds) => {
+    await skill.reorderGroupItems(orderedIds);
+  },
   gap: 12,
   ignoreSelector: '.deck-menu-btn',
-});
-
-const displayBuckets = computed(() => {
-  const order = groupDragOrder.value;
-  if (!order) return buckets.value;
-  const byKey = new Map(buckets.value.map((bucket) => [bucket.key, bucket]));
-  const ordered = order
-    .map((id) => byKey.get(id))
-    .filter((bucket): bucket is (typeof buckets.value)[number] =>
-      Boolean(bucket),
-    );
-  const ungrouped = buckets.value.find((bucket) => !bucket.group);
-  return ungrouped ? [...ordered, ungrouped] : ordered;
+  virtual: true,
 });
 </script>
 
@@ -105,13 +101,17 @@ const displayBuckets = computed(() => {
 
     <div ref="scrollRef" class="deck-scroll">
       <section
-        v-for="bucket in displayBuckets"
+        v-for="bucket in buckets"
         :key="bucket.key"
         class="group-block"
         :class="{
           'is-sortable': Boolean(bucket.group),
           'is-dragging': bucket.group?.id === draggingGroupId,
+          'is-drop-target':
+            deckHoverKey === bucket.key && deckHoverKey !== deckDragSourceKey,
         }"
+        :data-group-key="bucket.key"
+        :data-group-id="bucket.group?.id ?? ''"
         :style="bucket.group ? groupRowStyle(bucket.key) : undefined"
       >
         <div
@@ -139,6 +139,8 @@ const displayBuckets = computed(() => {
         </div>
 
         <DeckGroupList
+          :group-key="bucket.key"
+          :group-id="bucket.group?.id ?? null"
           :decks="bucket.decks"
           :selected-deck-id="selectedDeckId"
           :expanded-deck-ids="expandedDeckIds"
@@ -149,10 +151,7 @@ const displayBuckets = computed(() => {
           "
           @deck-menu="(deckId, event) => emit('deckMenu', deckId, event)"
           @toggle-deck="toggleDeck"
-          @reorder-decks="emit('reorderDecks', $event)"
-          @reorder-chapters="
-            (deckId, orderedIds) => emit('reorderChapters', deckId, orderedIds)
-          "
+          @drag-hover="onDeckDragHover"
         />
       </section>
 
@@ -223,11 +222,15 @@ const displayBuckets = computed(() => {
 .group-block.is-dragging {
   position: relative;
   z-index: 20;
-  padding: 0 4px 4px;
   background-color: var(--ld-surface);
   border-radius: var(--ld-radius);
   box-shadow: var(--ld-drag-shadow);
   will-change: transform;
+}
+
+.group-block.is-drop-target {
+  outline: 2px dashed var(--ld-accent);
+  outline-offset: 2px;
 }
 
 .group-head {

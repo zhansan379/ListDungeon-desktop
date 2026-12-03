@@ -237,13 +237,7 @@ function dropIndexInChapter(
   }).length;
 }
 
-const {
-  order: dragOrder,
-  draggingId,
-  rowStyle,
-  suppressClick,
-  onPointerDown,
-} = useDragReorder({
+const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
   root: () => cardScrollRef.value,
   rowSelector: '.card-item',
   ids: () => cardDragIds.value,
@@ -273,6 +267,7 @@ const {
   },
   gap: 4,
   ignoreSelector: '.ld-no-drag',
+  virtual: true,
 });
 
 /** 指针当前所在的章节，仅用于高亮可投放的目标。 */
@@ -302,20 +297,6 @@ onUnmounted(() => {
 });
 
 /** 拖动中只调整当前章节内的顺序，卡片不会提前换组。 */
-const displayChapterGroups = computed(() => {
-  const order = dragOrder.value;
-  if (!order) return chapterGroups.value;
-  const rank = new Map(order.map((id, index) => [id, index]));
-  return chapterGroups.value.map((group) => ({
-    ...group,
-    cards: group.cards
-      .slice()
-      .sort(
-        (a, b) =>
-          (rank.get(a.item.card.id) ?? 0) - (rank.get(b.item.card.id) ?? 0),
-      ),
-  }));
-});
 
 function onCardClick(item: CardWithState): void {
   if (suppressClick()) return;
@@ -455,7 +436,7 @@ function isOverdue(item: CardWithState): boolean {
         </div>
 
         <div
-          v-for="group in displayChapterGroups"
+          v-for="group in chapterGroups"
           :key="group.key"
           class="chapter-group"
           :class="{

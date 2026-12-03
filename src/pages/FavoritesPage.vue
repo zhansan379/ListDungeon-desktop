@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
 import PixelButton from '@/components/pixel/PixelButton.vue';
@@ -16,28 +16,14 @@ const { items, loading, busy, error } = storeToRefs(favorite);
 
 const listRef = ref<HTMLElement | null>(null);
 
-const {
-  order: dragOrder,
-  draggingId,
-  rowStyle,
-  suppressClick,
-  onPointerDown,
-} = useDragReorder({
+const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
   root: () => listRef.value,
   rowSelector: '.favorite-row',
   ids: () => items.value.map((item) => item.card.id),
   commit: (orderedIds) => favorite.reorder(orderedIds),
   gap: 0,
   ignoreSelector: '.favorite-remove',
-});
-
-const displayItems = computed(() => {
-  const order = dragOrder.value;
-  if (!order) return items.value;
-  const byId = new Map(items.value.map((item) => [item.card.id, item]));
-  return order
-    .map((id) => byId.get(id))
-    .filter((item): item is FavoriteCard => Boolean(item));
+  virtual: true,
 });
 
 function openCard(item: FavoriteCard): void {
@@ -90,7 +76,7 @@ onMounted(() => {
 
       <template v-else>
         <div
-          v-for="item in displayItems"
+          v-for="item in items"
           :key="item.card.id"
           class="favorite-row"
           :class="{ 'is-dragging': item.card.id === draggingId }"
