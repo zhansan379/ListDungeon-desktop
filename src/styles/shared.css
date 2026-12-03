@@ -1,0 +1,228 @@
+﻿/**
+ * 跨页面共享的像素风基础样式。
+ * 只在 App.vue 中引入一次，页面 scoped 样式只保留页面特有规则。
+ * 颜色一律使用 styles/theme.css 的 --ld-* 变量，不要写死色值。
+ * 注意：这里不要写 :deep()，原生输入框内部样式仍由页面 scoped 规则负责。
+ */
+
+.error-box {
+  margin-top: 16px;
+  padding: 12px;
+  background-color: var(--ld-danger-soft);
+  border: 2px solid var(--ld-danger);
+  border-radius: var(--ld-radius);
+}
+
+.error-text {
+  display: block;
+  margin-bottom: 10px;
+  font-size: var(--ld-fs-caption);
+  line-height: 1.5;
+  color: var(--ld-danger-deep);
+}
+
+.empty {
+  padding: 24px 0;
+  text-align: center;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-muted);
+}
+
+.modal-actions {
+  display: flex;
+}
+
+.modal-actions > * {
+  flex: 1;
+}
+
+.modal-actions > *:first-child {
+  margin-right: 8px;
+}
+
+.step-check {
+  width: 18px;
+  height: 18px;
+  margin-right: 10px;
+  flex-shrink: 0;
+  background-color: var(--ld-surface);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  border-radius: var(--ld-radius);
+}
+
+.step-check.is-done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ld-accent);
+}
+
+.levelup {
+  padding: 8px 0 18px;
+  text-align: center;
+}
+
+.levelup-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--ld-fs-page-title);
+  font-weight: 700;
+  color: var(--ld-accent);
+}
+
+.levelup-title .pxi {
+  background-color: currentColor;
+}
+
+.levelup-source {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-text-soft);
+}
+
+.toast {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  z-index: 200;
+  padding: 8px 16px;
+  background-color: var(--ld-ink);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  border-radius: var(--ld-radius);
+  transform: translateX(-50%);
+  animation: ld-toast-in 0.2s var(--ld-ease-arrive) both;
+}
+
+@keyframes ld-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.toast-text {
+  font-size: var(--ld-fs-body-sm);
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--ld-on-ink);
+}
+
+.chapter-chip {
+  padding: 5px 9px;
+  margin: 0 6px 6px 0;
+  background-color: var(--ld-panel);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  border-radius: var(--ld-radius);
+}
+
+.chapter-chip.is-active {
+  background-color: var(--ld-accent-soft);
+  box-shadow: inset 0 0 0 2px var(--ld-accent);
+}
+
+.chip {
+  padding: 1px 7px;
+  margin: 0 6px 6px 0;
+  font-size: var(--ld-fs-micro);
+  line-height: 1.7;
+  color: var(--ld-text-soft);
+  background-color: var(--ld-bg-alt);
+  border: 1px solid var(--ld-line);
+  border-radius: var(--ld-radius);
+}
+
+.chip.is-overdue {
+  color: var(--ld-danger-text);
+  border-color: var(--ld-danger);
+}
+
+/* 标签/胶囊是操作控件，不参与文本选择，避免双击时误选中文字。 */
+.chip,
+.chapter-chip,
+.filter-chip,
+.quick-chip {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 页面标题旁的计数胶囊，任务页和复习页共用 */
+.title-chip {
+  padding: 2px 8px;
+  font-size: var(--ld-fs-micro);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ld-accent-deep);
+  background-color: var(--ld-accent-soft);
+  border: 1px solid var(--ld-accent-strong);
+  border-radius: 999px;
+}
+
+/* 表单里的快捷选项（提醒时间、标签建议），任务编辑器与标签组件共用 */
+.quick-chip {
+  padding: 2px 8px;
+  background-color: var(--ld-bg-alt);
+  border: 1px solid var(--ld-line);
+  border-radius: 999px;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-text-soft);
+  cursor: pointer;
+}
+
+.quick-chip:hover {
+  color: var(--ld-ink);
+  border-color: var(--ld-accent);
+}
+
+/* 子页面从右侧轻推进入。
+   不要用 fill-mode: both 保留结束帧：结束帧的 transform: none 会被动画计算成
+   matrix(1,0,0,1,0,0)，页面会成为 fixed 元素的包含块，抽屉会跑到页面底部。 */
+@keyframes ld-subpage-in {
+  from {
+    opacity: 0.7;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ld-page {
+  animation: ld-subpage-in 0.26s var(--ld-ease-arrive);
+}
+
+.pixel-btn {
+  transition: transform var(--ld-dur-tap) var(--ld-ease-feedback);
+}
+
+.pixel-btn:active {
+  transform: scale(0.97);
+}
+
+/* 键盘焦点统一用深色细线，offset 落在按钮外的纸面上，深浅底都看得见。
+   弹窗 Teleport 到 body，所以不挂 .ld-page 前缀。 */
+:where(button, a[href], input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ld-ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ld-page {
+    animation: none;
+  }
+
+  .pixel-btn {
+    transition: none;
+  }
+
+  .toast {
+    animation: none;
+  }
+}

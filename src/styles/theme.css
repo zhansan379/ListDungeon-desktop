@@ -1,0 +1,450 @@
+﻿/**
+ * 主题色板：界面只引用语义变量，换肤只改这里。
+ * 默认「羊皮卷」写在 body / .ld-page 上，body 或页面根节点加 .theme-* 覆盖。
+ * 注意：原生 tabBar 与页面底色由 stores/theme.ts 在运行时同步。
+ */
+
+/* :root 也挂一份默认值：html 的 background-color 依赖 --ld-bg，
+   只写在 body / .ld-page 上时 html 取不到变量，页面首帧会露出 WebView 白底。 */
+:root,
+body,
+.ld-page {
+  /* 底与面 */
+  --ld-bg: #f5f0e6;
+  --ld-bg-alt: #f6f1e5;
+  --ld-panel: #fbf7ed;
+  --ld-surface: #fffdf7;
+  /* 文字与描边 */
+  --ld-ink: #3b3a36;
+  --ld-text: #4a463f;
+  --ld-text-soft: #655f55;
+  --ld-muted: #6e6557;
+  --ld-faint: #8a8175;
+  --ld-disabled: #a8a094;
+  --ld-line: #d8cfc0;
+  --ld-track: #e3dccd;
+  --ld-bevel-dark: #d8cfc0;
+  /* 活跃日历：0=无经验，1..4 依次加深 */
+  --ld-cal-0: #e7e0d1;
+  --ld-cal-1: #cfd9c5;
+  --ld-cal-2: #a9bc9d;
+  --ld-cal-3: #7f9673;
+  --ld-cal-4: #566b4d;
+  --ld-cal-radius: 2px;
+  /* 主色 */
+  --ld-accent: #5f7355;
+  --ld-accent-strong: #9aae8f;
+  --ld-accent-dark: #55694c;
+  --ld-accent-deep: #475a40;
+  --ld-accent-soft: #e6eadf;
+  --ld-accent-2: #6b8a8a;
+  --ld-on-accent: #fbf7ed;
+  --ld-on-ink: #fbf7ed;
+  /* 状态色 */
+  --ld-success: #5d7355;
+  --ld-warn: #c98f4e;
+  --ld-warn-deep: #8d5a29;
+  --ld-on-warn: #fbf7ed;
+  --ld-danger: #a85a4c;
+  --ld-danger-strong: #96483c;
+  --ld-danger-text: #964e40;
+  --ld-danger-deep: #7a3f34;
+  --ld-danger-soft: #f3e3dc;
+  --ld-on-danger: #fbf7ed;
+  /* 四象限：红 / 黄 / 蓝 / 绿 */
+  --ld-q1: #b96a5b;
+  --ld-q2: #c98f4e;
+  --ld-q3: #5b7fa6;
+  --ld-q4: #4f8a6f;
+  --ld-q1-soft: #f3e3dc;
+  --ld-q2-soft: #f6ead8;
+  --ld-q3-soft: #e6eef5;
+  --ld-q4-soft: #e6f0e9;
+  /* 阴影 */
+  --ld-mask: rgba(59, 58, 54, 0.55);
+  --ld-shadow: rgba(59, 58, 54, 0.12);
+  --ld-btn-shade: rgba(59, 58, 54, 0.22);
+  --ld-btn-gloss: rgba(255, 253, 247, 0.5);
+  /* 拖拽中的浮起阴影 */
+  --ld-drag-shadow:
+    0 12px 28px rgba(59, 58, 54, 0.22), 0 3px 8px rgba(59, 58, 54, 0.14);
+  /* 悬浮底栏 */
+  --ld-nav-bg: #fbf7ed;
+  --ld-nav-icon: #6f6a60;
+  --ld-nav-border: #3b3a36;
+  --ld-nav-item-bg: transparent;
+  --ld-nav-active-bg: #5f7355;
+  --ld-nav-active-icon: #fbf7ed;
+  /* 发起按钮 */
+  --ld-add-bg: #f6f1e5;
+  --ld-add-circle: #fbf7ed;
+  --ld-add-ink: #3b3a36;
+  /* 字号阶梯：界面只引用 token，不再写字面量 px。
+     改字号只改这里；scripts/check-font-sizes.mjs 会拦住漏网的 px。 */
+  --ld-fs-display: 30px;
+  --ld-fs-page-title: 28px;
+  --ld-fs-number: 22px;
+  --ld-fs-timer: 52px;
+  --ld-fs-bar-title: 16px;
+  --ld-fs-section: 15px;
+  --ld-fs-body: 14px;
+  --ld-fs-body-sm: 13px;
+  --ld-fs-caption: 12px;
+  --ld-fs-note: 12px;
+  --ld-fs-micro: 11px;
+  --ld-fs-icon-lg: 22px;
+  --ld-fs-icon: 20px;
+  --ld-fs-icon-sm: 18px;
+  --ld-fs-icon-xs: 16px;
+  /* 场景级大字号：专注时钟、结果页标题、空状态装饰字形 */
+  --ld-fs-clock: 96px;
+  --ld-fs-hero: 34px;
+  --ld-fs-mark: 36px;
+  /* 任务详情里的子步骤行，勾选圈与删除图标都跟随该字号 */
+  --ld-fs-step: 16px;
+  /* Markdown 卡片正文标题阶梯（flashcardMarkdown 渲染） */
+  --ld-fs-md-1: 22px;
+  --ld-fs-md-2: 19px;
+  --ld-fs-md-3: 17px;
+  --ld-fs-md-4: 15px;
+  --ld-fs-md-5: 14px;
+  --ld-fs-md-6: 13px;
+  /* 形态：羊皮卷保持像素直角和深描边 */
+  --ld-stroke-w: 2px;
+  --ld-stroke: var(--ld-ink);
+  --ld-radius: 0px;
+  --ld-bevel-light: #fffdf7;
+  /* 动效：按职责选曲线，不要在页面里各处手写 ease。
+     travel  位移/让位，两头都有交代
+     arrive  从无到有、松手回位
+     touch   触摸反馈（跟手、短促）
+     feedback 状态切换（选中、打勾、描边浮现） */
+  --ld-ease-travel: cubic-bezier(0.45, 0, 0.1, 1);
+  --ld-ease-arrive: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --ld-ease-touch: cubic-bezier(0.3, 0.75, 0.1, 1);
+  --ld-ease-feedback: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --ld-dur-tap: 120ms;
+  --ld-dur-feedback: 160ms;
+  --ld-dur-move: 220ms;
+}
+
+/* 晴空：白底 + 淡紫卡片 + 晴空主卡 + 荧光绿小标签（参考 Adaptly） */
+.theme-adaptly {
+  --ld-bg: #f5f8f7;
+  --ld-bg-alt: #f2f1fc;
+  --ld-panel: #ffffff;
+  --ld-surface: #f7f7fc;
+  --ld-ink: #12142e;
+  --ld-text: #24264f;
+  --ld-text-soft: #5b5f8c;
+  --ld-muted: #7e82ab;
+  --ld-faint: #a7aac9;
+  --ld-disabled: #b7bad8;
+  --ld-line: #e3e0f6;
+  --ld-track: #eceafc;
+  --ld-bevel-dark: transparent;
+  --ld-bevel-light: transparent;
+  /* 活跃日历：0=无经验，1..4 依次加深 */
+  --ld-cal-0: #eceafc;
+  --ld-cal-1: #d3d9ff;
+  --ld-cal-2: #aab4fd;
+  --ld-cal-3: #7c8bff;
+  --ld-cal-4: #4357f8;
+  --ld-cal-radius: 0px;
+  --ld-accent: #4357f8;
+  --ld-accent-strong: #7c8bff;
+  --ld-accent-dark: #2f3fd8;
+  --ld-accent-deep: #1f2ca8;
+  --ld-accent-soft: #ddff49;
+  --ld-accent-2: #8b7cff;
+  --ld-on-accent: #ffffff;
+  --ld-on-ink: #ffffff;
+  --ld-success: #1f8a5b;
+  --ld-warn: #e0a232;
+  --ld-warn-deep: #b47a12;
+  --ld-on-warn: #ffffff;
+  --ld-danger: #e05a4e;
+  --ld-danger-strong: #c8443a;
+  --ld-danger-text: #c0392b;
+  --ld-danger-deep: #8e2418;
+  --ld-danger-soft: #ffe9e6;
+  --ld-on-danger: #ffffff;
+  /* 四象限：红 / 黄 / 蓝 / 绿 */
+  --ld-q1: #e05a4e;
+  --ld-q2: #e0a232;
+  --ld-q3: #4357f8;
+  --ld-q4: #1f8a5b;
+  --ld-q1-soft: #fff0ee;
+  --ld-q2-soft: #fdf6e8;
+  --ld-q3-soft: #eef4ff;
+  --ld-q4-soft: #eefaf3;
+  --ld-mask: rgba(16, 18, 43, 0.45);
+  --ld-shadow: rgba(16, 18, 43, 0.1);
+  --ld-btn-shade: transparent;
+  --ld-btn-gloss: transparent;
+  --ld-drag-shadow:
+    0 18px 38px rgba(16, 18, 43, 0.16), 0 4px 12px rgba(16, 18, 43, 0.08);
+  --ld-nav-bg: #ffffff;
+  --ld-nav-icon: #ffffff;
+  --ld-nav-border: transparent;
+  --ld-nav-item-bg: #ededf0;
+  --ld-nav-active-bg: #ddff49;
+  --ld-nav-active-icon: #12142e;
+  --ld-add-bg: #f0f0f2;
+  --ld-add-circle: #ffffff;
+  --ld-add-ink: #12142e;
+  /* 形态：无描边、圆角、柔和阴影 */
+  --ld-stroke-w: 1px;
+  --ld-stroke: #e2dff5;
+  --ld-radius: 14px;
+}
+
+/* 晴空主题：浅色卡片也带一点柔和圆形底纹，避免整块死平 */
+.theme-adaptly.ld-page .ld-panel,
+.theme-adaptly.ld-page .panel,
+.theme-adaptly.ld-page .summary-item {
+  background-image:
+    radial-gradient(
+      circle at 108% -12%,
+      rgba(67, 87, 248, 0.06) 0 24%,
+      rgba(67, 87, 248, 0) 46%
+    ),
+    radial-gradient(
+      circle at -12% 112%,
+      rgba(139, 124, 255, 0.07) 0 22%,
+      rgba(139, 124, 255, 0) 44%
+    );
+  background-repeat: no-repeat;
+}
+
+/* 晴空主题：待办做成圆角胶囊行，未完成浅灰底，已完成整行晴空 */
+.theme-adaptly.ld-page .task-row {
+  margin: 0 0 8px;
+  padding: 12px;
+  background-color: #ffffff;
+  border-bottom: none;
+  border-radius: 16px;
+}
+
+.theme-adaptly.ld-page .task-row.is-dragging {
+  background-color: #ffffff;
+  box-shadow: var(--ld-drag-shadow);
+}
+
+.theme-adaptly.ld-page .task-row .check {
+  margin-top: 2px;
+  background-color: #ffffff;
+  border: 2px solid #12142e;
+}
+
+.theme-adaptly.ld-page .task-row .step-check {
+  background-color: #ffffff;
+  border-width: 2px;
+  border-color: #12142e;
+}
+
+.theme-adaptly.ld-page .task-row .step-check.is-done {
+  background-color: #4357f8;
+  border-color: #4357f8;
+}
+
+.theme-adaptly.ld-page .task-row.is-done {
+  background-color: #4357f8;
+}
+
+.theme-adaptly.ld-page .task-row.is-done .task-title {
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.theme-adaptly.ld-page .task-row.is-done .task-xp {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.theme-adaptly.ld-page .task-row.is-done .check.is-checked {
+  background-color: #ffffff;
+  border-color: transparent;
+}
+
+.theme-adaptly.ld-page .task-row.is-done .check {
+  color: #4357f8;
+}
+
+.theme-adaptly.ld-page .task-row.is-done .chip {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.theme-adaptly.ld-page .task-row.is-done .step-check {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.theme-adaptly.ld-page .task-row.is-done .step-check.is-done {
+  background-color: #ffffff;
+}
+
+/* 晴空主题：主卡片白色，次要信息块淡紫（参考图的面积比例） */
+.theme-adaptly.ld-page .summary-item,
+.theme-adaptly.ld-page .chapter-chip:not(.is-active),
+.theme-adaptly.ld-page .filter-chip:not(.is-active) {
+  background-color: #e8e6fa;
+  border-color: transparent;
+}
+
+.theme-adaptly.ld-page .ld-panel {
+  background-color: #ffffff;
+}
+
+/* ============================================================
+ * 像素羊皮卷：保留米色纸底、墨字与苔绿，只把形体像素化。
+ * 只作用于 .theme-paper；晴空（.theme-adaptly）完全不受影响。
+ * ============================================================ */
+
+.theme-paper {
+  --ld-parchment-line: rgba(111, 88, 56, 0.2);
+  --ld-chamfer: polygon(
+    4px 0,
+    calc(100% - 4px) 0,
+    calc(100% - 4px) 2px,
+    calc(100% - 2px) 2px,
+    calc(100% - 2px) 4px,
+    100% 4px,
+    100% calc(100% - 4px),
+    calc(100% - 2px) calc(100% - 4px),
+    calc(100% - 2px) calc(100% - 2px),
+    calc(100% - 4px) calc(100% - 2px),
+    calc(100% - 4px) 100%,
+    4px 100%,
+    4px calc(100% - 2px),
+    2px calc(100% - 2px),
+    2px calc(100% - 4px),
+    0 calc(100% - 4px),
+    0 4px,
+    2px 4px,
+    2px 2px,
+    4px 2px
+  );
+  /* 墨色外框 + 米白内线 + 沙色内缘，四角两级台阶 */
+  --ld-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' shape-rendering='crispEdges'%3E%3Cpath fill='%233B3A36' d='M2 0h14v2H2zM0 2h2v14H0zM16 2h2v14h-2zM2 16h14v2H2z'/%3E%3Cpath fill='%23FFFDF7' d='M2 2h14v1H2zM2 2h1v14H2zM15 2h1v14h-1zM2 15h14v1H2z'/%3E%3Cpath fill='%23D8CFC0' d='M3 3h12v1H3zM3 3h1v12H3zM14 3h1v12h-1zM3 14h12v1H3z'/%3E%3C/svg%3E");
+}
+
+/* 页面底：保留羊皮纸纹理，压到低对比，不抢正文 */
+.theme-paper.ld-page {
+  background-color: var(--ld-bg);
+  background-image:
+    linear-gradient(rgba(245, 240, 230, 0.8), rgba(245, 240, 230, 0.8)),
+    url('../assets/textures/parchment-bg.jpg');
+  background-size: cover;
+  background-position: center;
+}
+
+/* 大容器：设置面板、复习卡、弹层 */
+.theme-paper.settings-page .ld-panel,
+.theme-paper.ld-page .modal {
+  border: 6px solid transparent;
+  border-image: var(--ld-frame) 6 / 6px stretch;
+  border-radius: 0;
+  background-color: var(--ld-panel);
+  box-shadow: none;
+}
+
+.theme-paper.settings-page .ld-panel {
+  padding: 10px 10px 12px;
+}
+
+/* 按钮：像素切角 + 内高光/底部暗边 */
+.theme-paper.ld-page .pixel-btn {
+  border: 2px solid var(--ld-ink);
+  border-radius: 0;
+  clip-path: var(--ld-chamfer);
+  box-shadow:
+    inset 0 3px 0 var(--ld-btn-gloss),
+    inset 0 -3px 0 var(--ld-btn-shade),
+    inset 0 0 0 2px var(--ld-accent-strong);
+}
+
+.theme-paper.ld-page .pixel-btn.is-ghost {
+  box-shadow:
+    inset 0 3px 0 #fffdf7,
+    inset 0 -3px 0 var(--ld-line),
+    inset 0 0 0 2px var(--ld-line);
+}
+
+/* 任务行改成纸卡 */
+.theme-paper.ld-page .task-row {
+  padding: 10px;
+  margin-bottom: 8px;
+  background-color: var(--ld-surface);
+  border: 1px solid var(--ld-line);
+  border-bottom: 1px solid var(--ld-line);
+  box-shadow: inset 1px 1px 0 #fffdf7;
+}
+
+.theme-paper.ld-page .task-row.is-dragging {
+  background-color: var(--ld-surface);
+  border-color: transparent;
+  box-shadow: var(--ld-drag-shadow);
+}
+
+.theme-paper.ld-page .task-row.is-done {
+  background-color: #f1eada;
+}
+
+.theme-paper.ld-page .task-row .check {
+  background-color: var(--ld-surface);
+  border: 2px solid var(--ld-ink);
+  box-shadow: 2px 2px 0 rgba(59, 58, 54, 0.18);
+}
+
+.theme-paper.ld-page .task-row .check.is-checked {
+  background-color: var(--ld-accent);
+  border-color: var(--ld-ink);
+}
+
+.theme-paper.ld-page .task-row .task-xp {
+  color: var(--ld-accent);
+}
+
+/* 进度条：内缘加一道米白高光，填充分段感 */
+.theme-paper.ld-page .track {
+  background-color: var(--ld-track);
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 10px,
+    rgba(59, 58, 54, 0.12) 10px 12px
+  );
+  border: 2px solid var(--ld-ink);
+  box-shadow: inset 0 0 0 1px #fffdf7;
+}
+
+.theme-paper.ld-page .track .fill {
+  background-color: var(--ld-accent);
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 10px,
+      rgba(59, 58, 54, 0.18) 10px 12px
+    ),
+    linear-gradient(
+      180deg,
+      var(--ld-accent-strong) 0,
+      var(--ld-accent-strong) 2px,
+      var(--ld-accent) 2px,
+      var(--ld-accent-dark) 100%
+    );
+  box-shadow: inset 0 0 0 1px rgba(255, 253, 247, 0.28);
+}
+
+/* 晴空：恢复之前的 Inter + Noto Sans SC，只有羊皮卷主题用像素字体。
+   类挂在页面根节点上（App 端没有全局 body），所以这里不能只写 body.theme-*。 */
+.theme-adaptly,
+.theme-adaptly.ld-page {
+  font-family:
+    'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui,
+    sans-serif;
+  font-synthesis: weight style;
+  -webkit-font-smoothing: auto;
+  text-rendering: auto;
+}

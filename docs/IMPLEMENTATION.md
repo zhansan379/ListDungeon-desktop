@@ -1,0 +1,75 @@
+# 实施记录（2026-12-02）
+
+本文件记录本次 Windows 桌面版落地时，与《ListDungeon-Windows-迁移复用开发文档》的对应关系和偏差，方便下一次会话直接接续。
+
+## 1. 仓库形态
+
+文档推荐 monorepo（`packages/core` + `apps/desktop`），本次采用**单应用 + 目录边界**：
+
+```
+src/domain  src/data  src/utils  src/mock   ← 原样平移的 core
+src/platform                                ← 桌面平台层
+src/stores  src/components  src/pages       ← 重写的 UI 层
+```
+
+原因：本仓库只做 Windows 桌面端，暂时没有第二端需要共享包；先保持单一 `tsconfig` 与单次 `vite build`，减少 monorepo 工具链成本。边界由 `npm run check:core` 守住；将来并入 monorepo 时，只需把四个目录整体移到 `packages/core/src`，脚本 glob 改成新路径。
+
+已做的校验：
+
+- `scripts/check-core.mjs`：禁止 core 引用 `@dcloudio/*`、`uni`、`@/platform/*`、`@/stores/*`、`@/components/*`，并扫描非注释行里的 `uni.` / `plus.` 调用。
+- core 内唯一与平台相关的 `mock/seed.ts` 已改用 `domain/time` 的 `getDeviceTimeZone()`。
+- `utils/confirm.ts`、`utils/display.ts` 属于 UI 辅助，已分别移到 `platform/confirm.ts`、`ui/display.ts`，不污染 core。
+
+## 2. 数据层
+
+`SqlDriver` 契约保持原样：
+
+- `exec` / `all` / `get` / `close` / 可选 `flush`。
+- `AppDatabase`、`migrate.ts`、`schema.ts`、命令与查询**未修改**。
+- Rust 侧单连接 `Mutex<HashMap<String, Connection>>`，事务天然连续；没有连接池。
+- `PRAGMA journal_mode = WAL` 在 Rust 里用 `query_row` 执行（它会返回一行结果，不能走 `execute`）。
+- `db_exec` 对多语句 SQL（`SCHEMA_V1`）走 `execute_batch`；`BEGIN` / `COMMIT` / 单条 DDL 仍走 `prepare + execute`，避免影响事务边界。这个分支是本次实现里最容易被忽略的坑。
+- 开发期 mock 使用独立库名 `listdungeon-mock.db`，正式库 `listdungeon.db`，都放在 `app_data_dir`。
+
+## 3. UI 路由
+
+文档建议 8–10 条路由，本次收敛到 6 条：
+
+| 路由 | 说明 |
+|---|---|
+| `/quests` | 列表 + 详情内联编辑，替代原来的 index/editor/history |
+| `/skills` | 技能系树 + 卡片列表 + 预览编辑，合并 index/catalog/builtin/chapters/groups/card-edit |
+| `/review` | 全宽复习，合并 review/index 与 review/pick 的选卡弹窗 |
+| `/growth` | 两栏成长（窄窗口单栏）：等级、活跃日历、学习节奏与遗忘曲线、专注统计、经验来源 |
+| `/settings` | 单栏设置，含导入导出 |
+| `/focus` | 专注计时 |
+
+## 4. 桌面交互
+
+- 任务：单击选中、点击左侧圆圈完成/撤销、右键菜单、鼠标拖拽排序（待完成列表，筛选后可拖；`composables/useDragReorder` 用 Pointer Events 实现，拖动中实时换位、邻行 FLIP、边缘自动滚动，不依赖 HTML5 `draggable`）。
+- 复习：空格揭晓，`1/2/3` 评分，`S` 跳过，`Esc` 返回。
+- 专注：空格暂停/继续，`Esc` 结束并返回；倒计时到点进入心流，结束页可休息/再来一轮/完成任务；支持声音开关、自定义时长与休息倒计时。
+- 长按菜单全部改为右键；下拉刷新、滚动头图、Bottom Sheet、悬浮 TabBar 未实现。
+
+## 5. 尚未完成
+
+1. Rust 层已通过 `cargo check`、release 编译与 `tauri dev` 启动验证；schema v20、16 张表、mock 种子数据均已直接读库确认。NSIS 安装包已产出。MSI 因 WiX 工具链下载未完成，暂只提供 NSIS。
+2. 托盘常驻、Rust 定时提醒、开机自启、自动更新、全局快捷键未接入。
+3. 复习手势拖拽未实现（桌面端只保留键盘/按钮评分）。
+4. 文档 4.5 的「driver contract fixture + Rust 契约测试」尚未落地；建议下一步用 `tests/helpers/nodeDriver.ts` 导出一份 SQL fixture，再在 `src-tauri` 里跑同一份 fixture。
+5. 卡片编辑已支持改章节（`moveCardToChapter`），新建卡片时也可直接指定章节。
+
+## 6. 2026-12-03 补齐
+
+- 数据层同步到手机端 schema v20：`focus_session.overtime_ms` / `suggested_break_ms`、`focus_break` 表、休息命令与导入导出。手机端当前导出的 v20 备份可直接导入桌面端。
+- 四象限补全：待完成页「四象限看板」、2×2 看板内拖拽换象限、批量移入未分类任务、详情面板象限选择器、任务行象限色条、右键「移出四象限」。象限标题只保留彩色名称（灰色动作提示已去掉），点击标题展开单象限整页面板（复用任务行，再次点击收起），与移动端一致。
+- 已完成档案补全：已完成 Tab 支持列表/日历切换；日历按月翻页并按完成日查看任务；列表按完成日期分组，最近 7 天默认展开；标签计数改为只统计已完成任务。
+- 专注页补全：倒计时到点后进入心流（overtime），结束页给出休息建议并可开始休息；新增休息倒计时/结束页、声音开关与本地背景音、自定义时长、再来一轮、直接从结束页完成任务。通知拆成「可以休息了」与「休息结束」，侧栏专注胶囊在心流时显示 overtime 与「心流」标签。
+- 任务行补全：显示截止日期、备注预览、前 3 个子任务并可直接勾选，右侧显示难度 XP。
+- 新建任务入口：页头「新建任务」按钮与宽版 `TaskCreateDialog` 已移除，创建任务统一走列表顶部的行内快速添加（标题 + 回车/添加按钮）。
+
+## 7. 下一步建议
+
+1. 先完成 Rust 首次编译与首次建库（v1 → v20），确认 `%APPDATA%\com.listdungeon.desktop\listdungeon-mock.db` 能正常写入。
+2. 用手机导出的 JSON 跑一次真实导入，核对任务/卡片/XP/等级/连续天数。
+3. 再接托盘、Rust 侧提醒、开机自启与全局快捷键，最后做 NSIS 安装包验收。

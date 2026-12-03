@@ -1,0 +1,453 @@
+import { computed, ref, shallowRef } from 'vue';
+import { defineStore } from 'pinia';
+import {
+  markCardKnown,
+  recordReview,
+  setCardsStudyPool,
+  setCardStudyPool,
+} from '@/data/commands/skillCommands';
+import {
+  getNewCardsByIds,
+  getReviewBudget,
+  getReviewQueue,
+  listNewCardCandidates,
+  type NewCardCandidate,
+  type ReviewBudget,
+  type ReviewQueueItem,
+} from '@/data/services/reviewQueue';
+import { useToast } from '@/composables/useToast';
+import { getDeck, getDeckProgress } from '@/data/services/skillService';
+import type { AppDatabase } from '@/data/sqlite/appDatabase';
+import { createFsrsScheduler } from '@/domain/scheduler';
+import { DAY_MS, MINUTE_MS, localDate } from '@/domain/time';
+import type { LevelInfo, MemorySnapshot, Rating } from '@/domain/types';
+import { xpForReview } from '@/domain/xp';
+import { makeCommandContext } from '@/platform/appContext';
+import { getDatabase } from '@/platform/db';
+import { getTimeZone } from '@/platform/device';
+import { useSettingsStore } from '@/stores/settings';
+import { RATING_LABELS } from '@/utils/cardFormat';
+import { messageOf } from '@/utils/error';
+
+export interface RatingPreview {
+  rating: Rating;
+  label: string;
+  intervalText: string;
+  xpText: string;
+}
+
+export interface ReviewSummary {
+  total: number;
+  newCount: number;
+  reviewCount: number;
+  good: number;
+  hard: number;
+  again: number;
+  skipped: number;
+  markedKnown: number;
+  removed: number;
+  xp: number;
+}
+
+function emptySummary(): ReviewSummary {
+  return {
+    total: 0,
+    newCount: 0,
+    reviewCount: 0,
+    good: 0,
+    hard: 0,
+    again: 0,
+    skipped: 0,
+    markedKnown: 0,
+    removed: 0,
+    xp: 0,
+  };
+}
+
+function intervalText(dueAt: number, now: number): string {
+  const diff = Math.max(0, dueAt - now);
+  if (diff < DAY_MS) {
+    return `${Math.max(1, Math.round(diff / MINUTE_MS))} 分钟后`;
+  }
+  return `${Math.max(1, Math.round(diff / DAY_MS))} 天后`;
+}
+
+export const useReviewStore = defineStore('review', () => {
+  const settings = useSettingsStore();
+  const db = shallowRef<AppDatabase | null>(null);
+  const queue = ref<ReviewQueueItem[]>([]);
+  const candidates = ref<NewCardCandidate[]>([]);
+  const budget = ref<ReviewBudget>({
+    newLimit: 10,
+    newLearned: 0,
+    reviewLimit: 100,
+    reviewed: 0,
+    remainingReviews: 100,
+    dueCount: 0,
+    newPoolCount: 0,
+  });
+  const index = ref(0);
+  /** 已揭晓答案的卡片 id；切卡时清空，保证补位卡不会继承答案 */
+  const revealedCardId = ref('');
+  const loading = ref(false);
+  const busy = ref(false);
+  const started = ref(false);
+  const finished = ref(false);
+  const empty = ref(false);
+  const error = ref('');
+  const deckId = ref<string | undefined>(undefined);
+  const deckName = ref('');
+  const deckLevel = ref<LevelInfo | null>(null);
+  const stats = ref<ReviewSummary>(emptySummary());
+  const { toast, showToast } = useToast();
+  const levelUp = ref<{
+    from: number;
+    to: number;
+    xp: number;
+    source: string;
+  } | null>(null);
+
+  const current = computed(() => queue.value[index.value] ?? null);
+  const revealed = computed(() => {
+    const item = current.value;
+    return !!item && revealedCardId.value === item.card.id;
+  });
+  /** 队列里还没评分的新卡 */
+  const pendingNewInQueue = computed(
+    () => queue.value.slice(index.value).filter((item) => item.isNew).length,
+  );
+  /** 今日还能再加几张新卡：受当天新学额度约束 */
+  const remainingSlots = computed(() =>
+    Math.max(
+      0,
+      budget.value.newLimit - budget.value.newLearned - pendingNewInQueue.value,
+    ),
+  );
+  /** 到期卡还在，但今天的复习额度已经用完 */
+  const limitReached = computed(
+    () => budget.value.dueCount > 0 && budget.value.remainingReviews <= 0,
+  );
+  /** 今天的新卡量学满了，池里还有没学的 */
+  const newQuotaReached = computed(
+    () =>
+      budget.value.newLimit - budget.value.newLearned <= 0 &&
+      budget.value.newPoolCount > 0,
+  );
+  const progressLabel = computed(() => {
+    if (queue.value.length === 0) return '0 / 0';
+    return `${Math.min(index.value + 1, queue.value.length)} / ${queue.value.length}`;
+  });
+
+  const previews = computed<RatingPreview[]>(() => {
+    const item = current.value;
+    if (!item) return [];
+
+    const snapshot: MemorySnapshot = {
+      lastIntervalDays: item.state.last_interval_days,
+      lastRating: (item.state.last_rating as Rating | null) ?? null,
+      scheduleId: item.state.schedule_id,
+      dueAt: item.state.due_at,
+      stability: item.state.stability,
+      difficulty: item.state.difficulty,
+      reviewCount: item.state.review_count,
+      lapses: item.state.fsrs_lapses ?? 0,
+      fsrsState: item.state.fsrs_state,
+      lastReviewedAt: item.state.fsrs_last_review,
+    };
+    const now = Date.now();
+    const scheduler = createFsrsScheduler(settings.settings.targetRetention);
+
+    return (['again', 'hard', 'good'] as Rating[]).map((rating) => {
+      const result = scheduler.schedule({
+        rating,
+        state: snapshot,
+        now,
+        newScheduleId: () => 'preview',
+      });
+      return {
+        rating,
+        label: RATING_LABELS[rating],
+        intervalText: intervalText(result.dueAt, now),
+        xpText: item.rewarded ? '本周期已结算' : `+${xpForReview()} XP`,
+      };
+    });
+  });
+
+  async function ensureDb(): Promise<AppDatabase> {
+    if (!db.value) db.value = await getDatabase();
+    return db.value;
+  }
+
+  /** 评完一张卡后刷新今日额度；失败不影响本轮评分 */
+  async function refreshBudget(): Promise<void> {
+    try {
+      const database = await ensureDb();
+      const now = Date.now();
+      budget.value = await getReviewBudget(database, {
+        now,
+        today: localDate(now, getTimeZone()),
+        deckId: deckId.value || undefined,
+      });
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
+  async function start(nextDeckId?: string, nextDeckName = ''): Promise<void> {
+    loading.value = true;
+    error.value = '';
+    started.value = true;
+    finished.value = false;
+    empty.value = false;
+    revealedCardId.value = '';
+    index.value = 0;
+    queue.value = [];
+    candidates.value = [];
+    stats.value = emptySummary();
+    levelUp.value = null;
+    deckId.value = nextDeckId;
+    deckName.value = nextDeckName;
+    deckLevel.value = null;
+
+    try {
+      const database = await ensureDb();
+      await settings.load();
+
+      if (nextDeckId) {
+        if (!deckName.value) {
+          const deck = await getDeck(database, nextDeckId);
+          deckName.value = deck?.name ?? '';
+        }
+        const progress = await getDeckProgress(database, nextDeckId);
+        deckLevel.value = progress.deckLevel;
+      }
+
+      const now = Date.now();
+      const today = localDate(now, getTimeZone());
+      budget.value = await getReviewBudget(database, {
+        now,
+        today,
+        deckId: nextDeckId,
+      });
+      queue.value = await getReviewQueue(database, {
+        now,
+        today,
+        deckId: nextDeckId,
+      });
+      empty.value = queue.value.length === 0;
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  function reveal(): void {
+    if (current.value) revealedCardId.value = current.value.card.id;
+  }
+
+  function toggleReveal(): void {
+    const item = current.value;
+    if (!item) return;
+    revealedCardId.value =
+      revealedCardId.value === item.card.id ? '' : item.card.id;
+  }
+
+  function advance(): void {
+    index.value += 1;
+    revealedCardId.value = '';
+    if (index.value >= queue.value.length) {
+      finished.value = true;
+    }
+  }
+
+  function skip(): void {
+    if (!current.value || busy.value) return;
+    stats.value.skipped += 1;
+    showToast('已跳过闪卡，下一轮仍会出现');
+    advance();
+  }
+
+  async function markKnown(): Promise<void> {
+    const item = current.value;
+    if (!item || busy.value) return;
+    busy.value = true;
+    error.value = '';
+    try {
+      const database = await ensureDb();
+      await markCardKnown(database, makeCommandContext(), item.card.id);
+      stats.value.markedKnown += 1;
+      showToast('已标记熟识，180 天后再见');
+      advance();
+      void refreshBudget();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function removeFromStudy(): Promise<void> {
+    const item = current.value;
+    if (!item || busy.value) return;
+    busy.value = true;
+    error.value = '';
+    try {
+      const database = await ensureDb();
+      await setCardStudyPool(
+        database,
+        makeCommandContext(),
+        item.card.id,
+        false,
+      );
+      stats.value.removed += 1;
+      showToast('已移出学习，卡片仍在原技能系');
+      advance();
+      void refreshBudget();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  function switchDeck(deckId: string | undefined, name: string): Promise<void> {
+    return start(deckId, name);
+  }
+
+  async function loadCandidates(): Promise<void> {
+    try {
+      const database = await ensureDb();
+      await refreshBudget();
+      const inQueue = new Set(queue.value.map((item) => item.card.id));
+      const items = await listNewCardCandidates(database, {
+        deckId: deckId.value || undefined,
+      });
+      candidates.value = items.filter((item) => !inQueue.has(item.card.id));
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
+  async function appendNewCards(ids: readonly string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    try {
+      const database = await ensureDb();
+      const items = await getNewCardsByIds(database, ids);
+      if (items.length === 0) return 0;
+      // 选卡加入本轮的同时加入学习卡池，返回技能系后仍显示已加入。
+      await setCardsStudyPool(
+        database,
+        makeCommandContext(),
+        items.map((item) => item.card.id),
+        true,
+      );
+      queue.value = [...queue.value, ...items];
+      const appended = new Set(items.map((item) => item.card.id));
+      candidates.value = candidates.value.filter(
+        (item) => !appended.has(item.card.id),
+      );
+      empty.value = false;
+      finished.value = false;
+      revealedCardId.value = '';
+      return items.length;
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+      return 0;
+    }
+  }
+
+  async function rate(rating: Rating): Promise<void> {
+    const item = current.value;
+    if (!item || busy.value) return;
+
+    busy.value = true;
+    error.value = '';
+    try {
+      const database = await ensureDb();
+      const result = await recordReview(database, makeCommandContext(), {
+        cardId: item.card.id,
+        rating,
+      });
+
+      stats.value.total += 1;
+      if (item.isNew) stats.value.newCount += 1;
+      else stats.value.reviewCount += 1;
+      stats.value[rating] += 1;
+      stats.value.xp += result.xp;
+
+      if (result.xp > 0) {
+        showToast(`+${result.xp} XP`);
+      } else {
+        showToast('本周期已结算，不重复计经验');
+      }
+
+      if (result.level.level > result.levelBefore.level) {
+        const source =
+          item.card.front.length > 24
+            ? `${item.card.front.slice(0, 24)}…`
+            : item.card.front;
+        levelUp.value = {
+          from: result.levelBefore.level,
+          to: result.level.level,
+          xp: result.xp,
+          source,
+        };
+      }
+
+      advance();
+      void refreshBudget();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  function restart(): Promise<void> {
+    return start(deckId.value, deckName.value);
+  }
+
+  function dismissLevelUp(): void {
+    levelUp.value = null;
+  }
+
+  return {
+    queue,
+    candidates,
+    budget,
+    remainingSlots,
+    limitReached,
+    newQuotaReached,
+    index,
+    current,
+    revealed,
+    revealedCardId,
+    loading,
+    busy,
+    started,
+    finished,
+    empty,
+    error,
+    deckId,
+    deckName,
+    deckLevel,
+    stats,
+    toast,
+    levelUp,
+    progressLabel,
+    previews,
+    start,
+    reveal,
+    toggleReveal,
+    rate,
+    skip,
+    markKnown,
+    removeFromStudy,
+    switchDeck,
+    loadCandidates,
+    appendNewCards,
+    restart,
+    dismissLevelUp,
+  };
+});

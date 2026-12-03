@@ -1,0 +1,670 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue';
+import { storeToRefs } from 'pinia';
+import PixelButton from '@/components/pixel/PixelButton.vue';
+import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import PromptDialog from '@/components/PromptDialog.vue';
+import LdToast from '@/components/LdToast.vue';
+import { useThemeStore, THEME_OPTIONS } from '@/stores/theme';
+import { useSettingsStore } from '@/stores/settings';
+import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
+import { getReviewBudget } from '@/data/services/reviewQueue';
+import { localDate } from '@/domain/time';
+import { getTimeZone } from '@/platform/device';
+import {
+  exportBundle,
+  importBundle,
+  parseBundle,
+  serializeBundle,
+} from '@/data/transfer/exportImport';
+import { makeCommandContext } from '@/platform/appContext';
+import { getDatabase, getDatabaseBytes } from '@/platform/db';
+import {
+  exportBackupFile,
+  makeBackupFilename,
+  markBackupExported,
+  pickBackupFile,
+  readLastBackupAt,
+} from '@/platform/backup';
+import { confirmModal } from '@/platform/confirm';
+import { formatBytes, formatCount, formatDateTime } from '@/ui/display';
+import { messageOf } from '@/utils/error';
+import { useToast } from '@/composables/useToast';
+
+const theme = useThemeStore();
+const settingsStore = useSettingsStore();
+const questView = useQuestViewPrefsStore();
+const { toast } = useToast();
+
+const {
+  settings,
+  error: settingsError,
+  savedHint,
+} = storeToRefs(settingsStore);
+
+const busy = ref<'' | 'export' | 'import'>('');
+const dataMessage = ref('');
+const dataError = ref('');
+const stats = reactive({ task: 0, card: 0, review: 0 });
+const sizeText = ref('—');
+const lastBackupText = ref('—');
+const plan = reactive({
+  newLearned: 0,
+  reviewed: 0,
+  newPoolCount: 0,
+  ready: false,
+});
+const limitDialog = ref<'' | 'new' | 'review'>('');
+
+const retentionOptions = [
+  { value: 0.85, label: '0.85 轻松' },
+  { value: 0.9, label: '0.90 均衡' },
+  { value: 0.95, label: '0.95 稳固' },
+];
+
+const newPresets = [
+  { value: 5, label: '轻松' },
+  { value: 10, label: '标准' },
+  { value: 20, label: '冲刺' },
+];
+
+const limitDialogValue = computed(() =>
+  limitDialog.value === 'review'
+    ? settings.value.reviewDailyLimit
+    : settings.value.dailyNewLimit,
+);
+
+const planUsage = computed(() => {
+  const parts = [
+    `今日新学 ${plan.newLearned}/${settings.value.dailyNewLimit}`,
+    `复习 ${plan.reviewed}/${settings.value.reviewDailyLimit}`,
+  ];
+  if (plan.newPoolCount > 0) parts.push(`排队 ${plan.newPoolCount}`);
+  return parts.join(' · ');
+});
+
+async function refreshPlan(): Promise<void> {
+  try {
+    const db = await getDatabase();
+    const now = Date.now();
+    const budget = await getReviewBudget(db, {
+      now,
+      today: localDate(now, getTimeZone()),
+    });
+    plan.newLearned = budget.newLearned;
+    plan.reviewed = budget.reviewed;
+    plan.newPoolCount = budget.newPoolCount;
+    plan.ready = true;
+  } catch {
+    plan.ready = false;
+  }
+}
+
+async function refreshData(): Promise<void> {
+  try {
+    const db = await getDatabase();
+    const info = await db.read(async (tx) => ({
+      task: await tx.get<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM task WHERE deleted_at IS NULL',
+      ),
+      card: await tx.get<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM card WHERE deleted_at IS NULL',
+      ),
+      review: await tx.get<{ n: number }>('SELECT COUNT(*) AS n FROM review'),
+    }));
+    stats.task = Number(info.task?.n ?? 0);
+    stats.card = Number(info.card?.n ?? 0);
+    stats.review = Number(info.review?.n ?? 0);
+    sizeText.value = formatBytes(await getDatabaseBytes());
+    dataError.value = '';
+  } catch (error) {
+    dataError.value = messageOf(error);
+  }
+}
+
+function refreshBackupTime(): void {
+  const last = readLastBackupAt();
+  lastBackupText.value = last ? formatDateTime(last) : '从未备份';
+}
+
+function saveLimit(value: number): void {
+  if (limitDialog.value === 'review')
+    void settingsStore.setReviewDailyLimit(value);
+  else void settingsStore.setDailyNewLimit(value);
+  limitDialog.value = '';
+}
+
+async function exportBackup(): Promise<void> {
+  if (busy.value) return;
+  busy.value = 'export';
+  dataMessage.value = '正在生成备份…';
+  try {
+    const db = await getDatabase();
+    const bundle = await exportBundle(db, makeCommandContext());
+    const json = serializeBundle(bundle);
+    const location = await exportBackupFile(makeBackupFilename(), json);
+    if (!location) {
+      dataMessage.value = '已取消导出';
+      return;
+    }
+    markBackupExported();
+    refreshBackupTime();
+    dataMessage.value = `已导出 ${bundle.data.task.length} 个任务、${bundle.data.card.length} 张卡、${bundle.data.actionEvent.length} 条记录 · ${formatBytes(json.length)}`;
+  } catch (error) {
+    dataMessage.value = `导出失败：${messageOf(error)}`;
+  } finally {
+    busy.value = '';
+  }
+}
+
+function importErrorText(error: unknown): string {
+  if (error instanceof SyntaxError) return '文件不是有效的 JSON';
+  const message = messageOf(error);
+  if (message === 'IMPORT_FORMAT_INVALID') return '这不是 ListDungeon 备份文件';
+  if (message === 'IMPORT_DATA_MISSING') return '备份文件缺少数据';
+  if (message.startsWith('IMPORT_DATA_INVALID'))
+    return '备份文件的数据格式不正确';
+  if (message.startsWith('IMPORT_SCHEMA_UNSUPPORTED')) {
+    return '备份来自更新的版本，请先升级应用';
+  }
+  return message;
+}
+
+async function importBackup(): Promise<void> {
+  if (busy.value) return;
+  busy.value = 'import';
+  dataMessage.value = '选择备份文件…';
+  try {
+    const picked = await pickBackupFile();
+    if (!picked) {
+      dataMessage.value = '已取消导入';
+      return;
+    }
+    const bundle = parseBundle(picked.text);
+    const ok = await confirmModal({
+      title: '导入数据',
+      content: `将合并 ${bundle.data.task.length} 个任务、${bundle.data.card.length} 张卡。重复记录不会重复发经验。`,
+      confirmText: '导入',
+    });
+    if (!ok) {
+      dataMessage.value = '已取消导入';
+      return;
+    }
+    const db = await getDatabase();
+    const summary = await importBundle(db, bundle, 'merge');
+    dataMessage.value = `导入完成：新记录 ${summary.eventsAdded} 条，复习 ${summary.reviewsAdded} 条，更新 ${summary.entitiesUpdated} 项`;
+    await refreshData();
+    await refreshPlan();
+  } catch (error) {
+    dataMessage.value = `导入失败：${importErrorText(error)}`;
+  } finally {
+    busy.value = '';
+  }
+}
+
+onMounted(() => {
+  refreshBackupTime();
+  void refreshData();
+  void refreshPlan();
+  void settingsStore.load();
+});
+</script>
+
+<template>
+  <div class="settings-page page-scroll">
+    <header class="page-header">
+      <div class="page-header-main">
+        <div class="page-eyebrow">SETTINGS</div>
+        <h1 class="page-title">设置</h1>
+        <div class="page-sub">学习计划、外观、复习行为与数据迁移</div>
+      </div>
+    </header>
+
+    <div class="page-inner">
+      <section class="panel">
+        <div class="panel-title">
+          学习计划
+          <span v-if="savedHint" class="saved-hint">{{ savedHint }}</span>
+        </div>
+
+        <button type="button" class="setting-row" @click="limitDialog = 'new'">
+          <span class="setting-label">每天新学（张/天）</span>
+          <span class="setting-value">
+            <span class="setting-number">{{ settings.dailyNewLimit }}</span>
+            <span class="setting-chevron">
+              <PixelIcon name="chevron-right" :size="14" aria-hidden="true" />
+            </span>
+          </span>
+        </button>
+        <div class="preset-row">
+          <button
+            v-for="preset in newPresets"
+            :key="preset.value"
+            type="button"
+            class="preset-chip"
+            :class="{ 'is-active': settings.dailyNewLimit === preset.value }"
+            @click="settingsStore.setDailyNewLimit(preset.value)"
+          >
+            {{ preset.label }} {{ preset.value }}
+          </button>
+        </div>
+        <div v-if="plan.ready" class="plan-usage">{{ planUsage }}</div>
+
+        <button
+          type="button"
+          class="setting-row"
+          @click="limitDialog = 'review'"
+        >
+          <span class="setting-label">每日复习上限</span>
+          <span class="setting-value">
+            <span v-if="settings.reviewLimitAuto" class="setting-tag"
+              >自动</span
+            >
+            <span class="setting-number">{{ settings.reviewDailyLimit }}</span>
+            <span class="setting-chevron">
+              <PixelIcon name="chevron-right" :size="14" aria-hidden="true" />
+            </span>
+          </span>
+        </button>
+        <button
+          v-if="!settings.reviewLimitAuto"
+          type="button"
+          class="link-btn"
+          @click="settingsStore.setReviewLimitAuto(true)"
+        >
+          恢复自动（新学上限 × 10）
+        </button>
+
+        <div class="setting-block">
+          <span class="setting-label">目标保留率</span>
+          <div class="preset-row">
+            <button
+              v-for="option in retentionOptions"
+              :key="option.value"
+              type="button"
+              class="preset-chip"
+              :class="{
+                'is-active': settings.targetRetention === option.value,
+              }"
+              @click="settingsStore.setTargetRetention(option.value)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+          <div class="hint">
+            FSRS 调度参数：保留率越高，单卡间隔越短、复习越频繁。
+          </div>
+        </div>
+
+        <div v-if="settingsError" class="setting-error">
+          {{ settingsError }}
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">外观</div>
+        <div class="option-list">
+          <button
+            v-for="item in THEME_OPTIONS"
+            :key="item.id"
+            type="button"
+            class="option-row"
+            :class="{ 'is-active': theme.theme === item.id }"
+            @click="theme.setTheme(item.id)"
+          >
+            <span class="option-label">{{ item.name }}</span>
+            <span class="option-radio" />
+          </button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">复习</div>
+        <div class="setting-row is-static">
+          <span class="setting-label">评分方式</span>
+          <span class="setting-value">按钮评分</span>
+        </div>
+        <div class="hint">
+          键盘快捷键始终可用：空格揭晓，1 / 2 / 3 评分，S 跳过。
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">任务</div>
+        <button
+          type="button"
+          class="setting-row"
+          role="switch"
+          :aria-checked="questView.quadrantEnabled"
+          @click="questView.setQuadrantEnabled(!questView.quadrantEnabled)"
+        >
+          <span class="setting-label">启用四象限</span>
+          <span
+            class="setting-switch"
+            :class="{ 'is-on': questView.quadrantEnabled }"
+          >
+            <span class="setting-switch-knob" />
+          </span>
+        </button>
+        <div class="hint">
+          开启后，任务编辑器可选重要 / 紧急象限；右键菜单可直接移动任务。
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">数据</div>
+        <div class="data-stats">
+          <div class="data-stat">
+            <span class="data-num">{{ formatCount(stats.task) }}</span>
+            <span class="data-label">任务</span>
+          </div>
+          <div class="data-stat">
+            <span class="data-num">{{ formatCount(stats.card) }}</span>
+            <span class="data-label">卡片</span>
+          </div>
+          <div class="data-stat">
+            <span class="data-num">{{ formatCount(stats.review) }}</span>
+            <span class="data-label">复习记录</span>
+          </div>
+        </div>
+
+        <div class="data-row">
+          <span class="data-row-label">数据库占用</span>
+          <span class="data-row-value">{{ sizeText }}</span>
+        </div>
+        <div class="data-row">
+          <span class="data-row-label">上次备份</span>
+          <span class="data-row-value">{{ lastBackupText }}</span>
+        </div>
+
+        <div v-if="dataError" class="setting-error">{{ dataError }}</div>
+
+        <div class="panel-actions">
+          <PixelButton :disabled="busy !== ''" @click="exportBackup">
+            {{ busy === 'export' ? '导出中…' : '导出为文件' }}
+          </PixelButton>
+          <PixelButton
+            variant="ghost"
+            :disabled="busy !== ''"
+            @click="importBackup"
+          >
+            {{ busy === 'import' ? '导入中…' : '从文件导入' }}
+          </PixelButton>
+        </div>
+
+        <div v-if="dataMessage" class="data-message">{{ dataMessage }}</div>
+      </section>
+    </div>
+
+    <PromptDialog
+      :visible="limitDialog !== ''"
+      mode="number"
+      :title="limitDialog === 'review' ? '每日复习上限' : '每日新增上限'"
+      :number-value="limitDialogValue"
+      :max="limitDialog === 'review' ? 1000 : 100"
+      unit="卡/天"
+      @close="limitDialog = ''"
+      @confirm-number="saveLimit"
+    />
+
+    <LdToast v-if="toast" :text="toast.text" />
+  </div>
+</template>
+
+<style scoped>
+.settings-page {
+  height: 100%;
+}
+
+.saved-hint {
+  margin-left: 8px;
+  font-size: var(--ld-fs-micro);
+  font-weight: 400;
+  color: var(--ld-accent);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 0;
+  background: none;
+  border: 0;
+  border-top: 1px dashed var(--ld-line);
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.setting-row.is-static {
+  cursor: default;
+}
+
+.panel-title + .setting-row {
+  border-top: none;
+}
+
+.setting-block {
+  padding: 10px 0;
+  border-top: 1px dashed var(--ld-line);
+}
+
+.setting-label {
+  font-size: var(--ld-fs-body-sm);
+  color: var(--ld-ink);
+}
+
+.setting-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ld-fs-body-sm);
+  color: var(--ld-muted);
+}
+
+.setting-number {
+  font-size: var(--ld-fs-body);
+  font-weight: 700;
+  color: var(--ld-accent-deep);
+}
+
+.setting-chevron {
+  display: inline-flex;
+  color: var(--ld-muted);
+}
+
+.setting-chevron :deep(.pxi) {
+  background-color: currentColor;
+}
+
+.setting-tag {
+  padding: 1px 6px;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-muted);
+  border: 1px solid var(--ld-line);
+  border-radius: 999px;
+}
+
+.preset-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.preset-chip {
+  min-height: 30px;
+  padding: 0 12px;
+  background-color: var(--ld-panel);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  border-radius: var(--ld-radius);
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-ink);
+  cursor: pointer;
+}
+
+.preset-chip.is-active {
+  background-color: var(--ld-accent-soft);
+  box-shadow: inset 0 0 0 2px var(--ld-accent);
+}
+
+.plan-usage {
+  margin-top: 6px;
+  font-size: var(--ld-fs-note);
+  color: var(--ld-muted);
+}
+
+.link-btn {
+  align-self: flex-start;
+  padding: 0;
+  margin-top: 6px;
+  background: transparent;
+  border: none;
+  font-size: var(--ld-fs-note);
+  color: var(--ld-accent-deep);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.setting-error {
+  margin-top: 8px;
+  font-size: var(--ld-fs-note);
+  color: var(--ld-danger-text);
+}
+
+.option-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 0 4px;
+  background: transparent;
+  border: none;
+  border-top: 1px dashed var(--ld-line);
+  text-align: left;
+  cursor: pointer;
+}
+
+.option-row:first-child {
+  border-top: none;
+}
+
+.option-label {
+  font-size: var(--ld-fs-body);
+  color: var(--ld-ink);
+}
+
+.option-row.is-active .option-label {
+  font-weight: 700;
+}
+
+.option-radio {
+  width: 18px;
+  height: 18px;
+  background-color: var(--ld-surface);
+  border: 2px solid var(--ld-accent);
+  border-radius: 999px;
+}
+
+.option-row.is-active .option-radio {
+  background-color: var(--ld-accent);
+  box-shadow: inset 0 0 0 4px var(--ld-surface);
+}
+
+.setting-switch {
+  position: relative;
+  width: 42px;
+  height: 22px;
+  background-color: var(--ld-track);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  border-radius: 999px;
+  transition: background-color var(--ld-dur-feedback) var(--ld-ease-feedback);
+}
+
+.setting-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  background-color: var(--ld-surface);
+  border-radius: 999px;
+  transition: transform var(--ld-dur-move) var(--ld-ease-travel);
+}
+
+.setting-switch.is-on {
+  background-color: var(--ld-accent);
+}
+
+.setting-switch.is-on .setting-switch-knob {
+  transform: translateX(20px);
+}
+
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.data-stats {
+  display: flex;
+  border-top: 1px dashed var(--ld-line);
+}
+
+.data-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 0;
+}
+
+.data-stat + .data-stat {
+  border-left: 1px dashed var(--ld-line);
+}
+
+.data-num {
+  font-size: var(--ld-fs-number);
+  font-weight: 700;
+  color: var(--ld-ink);
+}
+
+.data-label {
+  margin-top: 2px;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-muted);
+}
+
+.data-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-top: 1px dashed var(--ld-line);
+}
+
+.data-row-label {
+  font-size: var(--ld-fs-body-sm);
+  color: var(--ld-text);
+}
+
+.data-row-value {
+  font-size: var(--ld-fs-body-sm);
+  color: var(--ld-ink);
+}
+
+.data-message {
+  margin-top: 8px;
+  font-size: var(--ld-fs-note);
+  line-height: 1.5;
+  color: var(--ld-success);
+}
+</style>

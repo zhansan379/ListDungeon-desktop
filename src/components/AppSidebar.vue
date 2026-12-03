@@ -1,0 +1,163 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { storeToRefs } from 'pinia';
+import { useRoute, useRouter } from 'vue-router';
+import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import { storage } from '@/platform/storage';
+import { useFocusStore } from '@/stores/focus';
+import { useQuestStore } from '@/stores/quest';
+import { formatClock, formatCountdown } from '@/domain/focus';
+
+const COLLAPSE_KEY = 'listdungeon.sidebarCollapsed';
+
+const route = useRoute();
+const router = useRouter();
+const quest = useQuestStore();
+const focus = useFocusStore();
+
+const { openTasks } = storeToRefs(quest);
+const {
+  active: focusActive,
+  phase: focusPhase,
+  elapsedMs,
+  remainingMs,
+  isFlow,
+  overtimeMs,
+} = storeToRefs(focus);
+
+const collapsed = ref(storage.get(COLLAPSE_KEY) === '1');
+
+const navItems = computed(() => [
+  {
+    path: '/quests',
+    label: '冒险任务',
+    icon: 'quest',
+    count: openTasks.value.length,
+  },
+  { path: '/skills', label: '技能书', icon: 'skill' },
+  { path: '/review', label: '复习', icon: 'play' },
+  { path: '/growth', label: '成长', icon: 'growth' },
+  { path: '/settings', label: '设置', icon: 'settings' },
+]);
+
+function isActive(path: string): boolean {
+  return route.path === path || route.path.startsWith(`${path}/`);
+}
+
+function go(path: string): void {
+  if (route.path !== path) void router.push(path);
+}
+
+function toggleCollapsed(): void {
+  collapsed.value = !collapsed.value;
+  storage.set(COLLAPSE_KEY, collapsed.value ? '1' : '0');
+}
+
+const focusClock = computed(() => {
+  if (isFlow.value) return formatClock(overtimeMs.value);
+  if (focusActive.value?.mode === 'countdown') {
+    return formatCountdown(remainingMs.value);
+  }
+  return formatClock(elapsedMs.value);
+});
+
+const focusTitle = computed(() =>
+  collapsed.value
+    ? `${focusActive.value?.taskTitle || '专注中'} · ${focusClock.value}`
+    : undefined,
+);
+
+function openFocus(): void {
+  void router.push('/focus');
+}
+</script>
+
+<template>
+  <aside class="app-sidebar" :class="{ 'is-collapsed': collapsed }">
+    <div class="sidebar-brand">
+      <div class="sidebar-mark" aria-hidden="true">
+        <PixelIcon name="brand" :size="18" />
+      </div>
+      <div class="sidebar-brand-text">
+        <div class="sidebar-name">ListDungeon</div>
+      </div>
+    </div>
+
+    <nav id="sidebar-nav" class="sidebar-nav" aria-label="主导航">
+      <button
+        v-for="item in navItems"
+        :key="item.path"
+        type="button"
+        class="nav-item"
+        :class="{ 'is-active': isActive(item.path) }"
+        :aria-current="isActive(item.path) ? 'page' : undefined"
+        :title="collapsed ? item.label : undefined"
+        @click="go(item.path)"
+      >
+        <span class="nav-glyph">
+          <PixelIcon :name="item.icon" :size="24" aria-hidden="true" />
+        </span>
+        <span class="nav-label">{{ item.label }}</span>
+        <span v-if="item.count" class="nav-count">{{ item.count }}</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <button
+        type="button"
+        class="sidebar-toggle"
+        :aria-label="collapsed ? '展开侧栏' : '收起侧栏'"
+        :aria-expanded="!collapsed"
+        aria-controls="sidebar-nav"
+        :title="collapsed ? '展开侧栏' : '收起侧栏'"
+        @click="toggleCollapsed"
+      >
+        <span class="toggle-glyph">
+          <PixelIcon name="arrow-left" :size="18" aria-hidden="true" />
+        </span>
+        <span class="sidebar-toggle-text">收起侧栏</span>
+      </button>
+
+      <button
+        v-if="focusActive"
+        type="button"
+        class="focus-pill"
+        :title="focusTitle"
+        @click="openFocus"
+      >
+        <span
+          class="focus-dot"
+          :class="{ 'is-paused': focusActive.segmentStart === null }"
+        />
+        <span class="focus-pill-text">{{
+          focusActive.taskTitle || '专注中'
+        }}</span>
+        <span v-if="isFlow || focusPhase === 'break'" class="focus-pill-tag">
+          {{ isFlow ? '心流' : '休息' }}
+        </span>
+        <span class="focus-pill-time">{{ focusClock }}</span>
+      </button>
+    </div>
+  </aside>
+</template>
+
+<style scoped>
+/* 图标跟随导航项文字颜色：默认灰、悬停深色、选中奶白。 */
+.nav-glyph :deep(.pxi),
+.toggle-glyph :deep(.pxi) {
+  background-color: currentColor;
+}
+
+.sidebar-mark :deep(.pxi) {
+  background-color: var(--ld-on-accent);
+}
+
+.focus-pill-tag {
+  flex-shrink: 0;
+  padding: 0 4px;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-accent-deep);
+  background-color: var(--ld-accent-soft);
+  border-radius: 3px;
+}
+</style>

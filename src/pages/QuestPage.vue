@@ -1,0 +1,982 @@
+﻿<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { storeToRefs } from 'pinia';
+import PixelButton from '@/components/pixel/PixelButton.vue';
+import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import LdToast from '@/components/LdToast.vue';
+import FocusStartDialog from '@/components/focus/FocusStartDialog.vue';
+import QuestTaskRow from '@/components/QuestTaskRow.vue';
+import QuestDetail from '@/components/QuestDetail.vue';
+import QuestArchive from '@/components/quest/QuestArchive.vue';
+import QuadrantBoard from '@/components/quest/QuadrantBoard.vue';
+import QuadrantAssignDialog from '@/components/quest/QuadrantAssignDialog.vue';
+import { useQuestStore } from '@/stores/quest';
+import { useFocusStore } from '@/stores/focus';
+import { useMottoStore } from '@/stores/motto';
+import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
+import { parseTaskTags } from '@/domain/taskMeta';
+import { QUADRANTS, parseQuadrant, type Quadrant } from '@/domain/quadrant';
+import type { FocusMode } from '@/domain/focus';
+import type { TaskListItem } from '@/data/services/taskService';
+import { confirmModal } from '@/platform/confirm';
+import { createTask } from '@/data/commands/taskCommands';
+import { getDatabase } from '@/platform/db';
+import { makeCommandContext } from '@/platform/appContext';
+import { messageOf } from '@/utils/error';
+import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
+import { useDragReorder } from '@/composables/useDragReorder';
+import { usePaneResize } from '@/composables/usePaneResize';
+
+const quest = useQuestStore();
+const focus = useFocusStore();
+const motto = useMottoStore();
+const questView = useQuestViewPrefsStore();
+const route = useRoute();
+const router = useRouter();
+
+const { openTasks, futureTasks, doneTasks, loading, busy, error, toast } =
+  storeToRefs(quest);
+const { active: focusActive } = storeToRefs(focus);
+
+const tab = ref<'open' | 'future' | 'done'>('open');
+const tabSegRef = ref<HTMLElement | null>(null);
+useSegmentedThumb(tabSegRef);
+const selectedId = ref('');
+const detailOpen = ref(true);
+const quickTitle = ref('');
+const quickBusy = ref(false);
+const query = ref('');
+type DateSort = 'none' | 'asc' | 'desc';
+const dateSort = ref<DateSort>('none');
+const activeTags = ref<string[]>([]);
+const menu = ref<{ task: TaskListItem; x: number; y: number } | null>(null);
+const focusDialog = ref<TaskListItem | null>(null);
+const boardView = ref(false);
+const viewMode = ref<'list' | 'calendar'>('list');
+const assignQuadrant = ref<Quadrant | null>(null);
+
+const tabItems = computed(() => [
+  { key: 'open' as const, label: '待完成', count: openTasks.value.length },
+  { key: 'future' as const, label: '未来', count: futureTasks.value.length },
+  { key: 'done' as const, label: '已完成', count: doneTasks.value.length },
+]);
+
+const baseList = computed<TaskListItem[]>(() => {
+  if (tab.value === 'future') return futureTasks.value;
+  if (tab.value === 'done') return doneTasks.value;
+  return openTasks.value;
+});
+
+function matchesFilters(task: TaskListItem): boolean {
+  if (activeTags.value.length > 0) {
+    const tags = parseTaskTags(task.tags);
+    if (!tags.some((tag) => activeTags.value.includes(tag))) return false;
+  }
+  const keyword = query.value.trim().toLowerCase();
+  if (!keyword) return true;
+  return (
+    task.title.toLowerCase().includes(keyword) ||
+    (task.note ?? '').toLowerCase().includes(keyword) ||
+    parseTaskTags(task.tags).some((tag) => tag.toLowerCase().includes(keyword))
+  );
+}
+
+const filteredList = computed(() =>
+  baseList.value.filter((task) => matchesFilters(task)),
+);
+
+/** 按截止日期排序；没有日期的任务始终排在最后，同级保持手动顺序。 */
+const visibleList = computed<TaskListItem[]>(() => {
+  if (dateSort.value === 'none') return filteredList.value;
+  const direction = dateSort.value === 'asc' ? 1 : -1;
+  return [...filteredList.value].sort((a, b) => {
+    if (a.due_at === null) return b.due_at === null ? 0 : 1;
+    if (b.due_at === null) return -1;
+    return (a.due_at - b.due_at) * direction;
+  });
+});
+
+const sortTitle = computed(() => {
+  if (dateSort.value === 'asc') return '日期升序，点击切换为降序';
+  if (dateSort.value === 'desc') return '日期降序，点击恢复默认顺序';
+  return '按日期排序';
+});
+
+const sortIcon = computed(() => {
+  if (dateSort.value === 'asc') return 'sort-asc';
+  if (dateSort.value === 'desc') return 'sort-desc';
+  return 'sort';
+});
+
+function cycleDateSort(): void {
+  const next: Record<DateSort, DateSort> = {
+    none: 'asc',
+    asc: 'desc',
+    desc: 'none',
+  };
+  dateSort.value = next[dateSort.value];
+}
+
+const viewIcon = computed(() =>
+  viewMode.value === 'calendar' ? 'calendar' : 'list',
+);
+
+const viewTitle = computed(() =>
+  viewMode.value === 'calendar' ? '切换到列表视图' : '切换到日历视图',
+);
+
+function toggleViewMode(): void {
+  viewMode.value = viewMode.value === 'list' ? 'calendar' : 'list';
+}
+
+const boardTasks = computed(() =>
+  openTasks.value.filter((task) => matchesFilters(task)),
+);
+
+const unclassifiedBoardTasks = computed(() =>
+  boardTasks.value.filter((task) => !parseQuadrant(task.quadrant)),
+);
+
+const doneTagCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const task of doneTasks.value) {
+    for (const tag of parseTaskTags(task.tags)) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+  }
+  return [...counts.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort(
+      (a, b) =>
+        b.count - a.count || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0),
+    );
+});
+
+const selectedTask = computed(
+  () => quest.tasks.find((task) => task.id === selectedId.value) ?? null,
+);
+
+const tagFilters = computed(() =>
+  tab.value === 'done' && !boardView.value
+    ? doneTagCounts.value.slice(0, 10)
+    : quest.tagCounts.slice(0, 10),
+);
+
+const focusIsThis = computed(
+  () => focusActive.value?.taskId === selectedTask.value?.id,
+);
+
+const listScrollRef = ref<HTMLElement | null>(null);
+const layoutRef = ref<HTMLElement | null>(null);
+
+const {
+  width: detailWidth,
+  maxWidth: detailMaxWidth,
+  minWidth: detailMinWidth,
+  resizing: detailResizing,
+  onPointerDown: onDetailResizeDown,
+  onPointerMove: onDetailResizeMove,
+  onPointerUp: onDetailResizeUp,
+  onPointerCancel: onDetailResizeCancel,
+  onLostPointerCapture: onDetailResizeLostCapture,
+  onKeydown: onDetailResizeKeydown,
+  reset: resetDetailWidth,
+} = usePaneResize({
+  container: layoutRef,
+  storageKey: 'listdungeon.detailWidth',
+  defaultWidth: () =>
+    typeof window === 'undefined'
+      ? 380
+      : Math.min(440, Math.max(320, Math.round(window.innerWidth * 0.24))),
+  minWidth: 320,
+  maxWidth: 620,
+  // 窗口最小 1040 时仍给列表留出 380px（另加 9px 分界线），行标题不会被挤成多行。
+  reservedWidth: 389,
+});
+
+const canReorder = computed(
+  () =>
+    tab.value === 'open' &&
+    !boardView.value &&
+    viewMode.value === 'list' &&
+    dateSort.value === 'none',
+);
+
+/**
+ * 可见列表的顺序变化要合并回完整 openTasks：
+ * 筛选时只重排可见任务的槽位，未显示的任务保持原位。
+ */
+function commitOrder(visibleOrder: string[]): Promise<void> {
+  const full = openTasks.value.map((task) => task.id);
+  const visible = new Set(visibleOrder);
+  const slots: number[] = [];
+  full.forEach((id, index) => {
+    if (visible.has(id)) slots.push(index);
+  });
+  // 拖拽期间列表发生变化（任务开始/完成）时放弃这次提交，避免打乱顺序。
+  if (slots.length !== visibleOrder.length) return Promise.resolve();
+  const next = [...full];
+  slots.forEach((slot, index) => {
+    const id = visibleOrder[index];
+    if (id) next[slot] = id;
+  });
+  return quest.reorder(next);
+}
+
+const {
+  draggingId,
+  order: dragOrder,
+  rowStyle,
+  suppressClick,
+  onPointerDown,
+} = useDragReorder({
+  root: () => listScrollRef.value,
+  rowSelector: '.task-row',
+  ids: () => (canReorder.value ? visibleList.value.map((task) => task.id) : []),
+  commit: commitOrder,
+  gap: 6,
+  slopPx: 5,
+});
+
+/** 拖动中用临时顺序渲染，松手且写库完成后再交回 store 顺序。 */
+const displayList = computed<TaskListItem[]>(() => {
+  const order = dragOrder.value;
+  if (!order) return visibleList.value;
+  const byId = new Map(visibleList.value.map((task) => [task.id, task]));
+  return order
+    .map((id) => byId.get(id))
+    .filter((task): task is TaskListItem => Boolean(task));
+});
+
+watch(visibleList, (list) => {
+  // 刚完成的任务会离开当前列表，但仍在 store 里；保留选中，详情面板可以撤销。
+  if (quest.tasks.some((task) => task.id === selectedId.value)) return;
+  selectedId.value = detailOpen.value ? (list[0]?.id ?? '') : '';
+});
+
+function toggleTag(tag: string): void {
+  activeTags.value = activeTags.value.includes(tag)
+    ? activeTags.value.filter((item) => item !== tag)
+    : [...activeTags.value, tag];
+}
+
+function selectTask(task: TaskListItem): void {
+  if (suppressClick()) return;
+  if (detailOpen.value && selectedId.value === task.id) {
+    detailOpen.value = false;
+    selectedId.value = '';
+    return;
+  }
+  selectedId.value = task.id;
+  detailOpen.value = true;
+}
+
+function selectTab(key: 'open' | 'future' | 'done'): void {
+  tab.value = key;
+}
+
+function toggleBoardView(): void {
+  boardView.value = !boardView.value;
+  if (boardView.value) {
+    tab.value = 'open';
+  }
+}
+
+watch(
+  () => questView.quadrantEnabled,
+  (enabled) => {
+    if (!enabled) boardView.value = false;
+  },
+);
+
+async function quickAddTask(): Promise<void> {
+  const title = quickTitle.value.trim();
+  if (!title || quickBusy.value) return;
+  quickBusy.value = true;
+  error.value = '';
+  try {
+    const database = await getDatabase();
+    const row = await createTask(database, makeCommandContext(), {
+      title,
+      difficulty: 'normal',
+      tags: [],
+      quadrant: null,
+      dueAt: null,
+      repeatRule: 'none',
+    });
+    quickTitle.value = '';
+    tab.value = 'open';
+    activeTags.value = [];
+    query.value = '';
+    await quest.refresh();
+    if (detailOpen.value) selectedId.value = row.id;
+  } catch (errorValue) {
+    error.value = messageOf(errorValue);
+  } finally {
+    quickBusy.value = false;
+  }
+}
+
+async function onDetailChanged(): Promise<void> {
+  await quest.refresh();
+}
+
+async function toggleTask(task: TaskListItem): Promise<void> {
+  await quest.toggleTask(task);
+}
+
+async function removeTask(task: TaskListItem): Promise<void> {
+  menu.value = null;
+  const ok = await confirmModal({
+    title: '删除任务',
+    content: `「${task.title}」会移出列表；历史与已获得经验保留。`,
+    confirmText: '删除',
+    danger: true,
+  });
+  if (!ok) return;
+  await quest.removeTask(task.id);
+}
+
+async function pinTask(task: TaskListItem): Promise<void> {
+  menu.value = null;
+  await quest.pinTask(task.id);
+}
+
+async function moveQuadrant(
+  task: TaskListItem,
+  quadrant: Quadrant | null,
+): Promise<void> {
+  menu.value = null;
+  await quest.setQuadrant(task.id, quadrant);
+}
+
+function openAssign(quadrant: Quadrant): void {
+  assignQuadrant.value = quadrant;
+}
+
+function closeAssign(): void {
+  assignQuadrant.value = null;
+}
+
+function openMenu(task: TaskListItem, event: MouseEvent): void {
+  menu.value = { task, x: event.clientX, y: event.clientY };
+}
+
+function openFocus(task: TaskListItem): void {
+  menu.value = null;
+  if (focusActive.value) {
+    void router.push('/focus');
+    return;
+  }
+  focusDialog.value = task;
+}
+
+async function beginFocus(payload: {
+  mode: FocusMode;
+  minutes: number;
+}): Promise<void> {
+  const task = focusDialog.value;
+  if (!task) return;
+  focusDialog.value = null;
+  const started = await focus.start({
+    taskId: task.id,
+    taskTitle: task.title,
+    tags: parseTaskTags(task.tags),
+    mode: payload.mode,
+    plannedMs: payload.mode === 'countdown' ? payload.minutes * 60_000 : 0,
+  });
+  if (started) void router.push('/focus');
+}
+
+function onGlobalClick(event: MouseEvent): void {
+  if (!menu.value) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('.ctx-menu')) return;
+  menu.value = null;
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape') return;
+  if (menu.value) menu.value = null;
+}
+
+onMounted(async () => {
+  window.addEventListener('click', onGlobalClick);
+  window.addEventListener('keydown', onKeydown);
+  motto.roll();
+  await quest.init();
+  const taskId = route.query.task;
+  if (typeof taskId === 'string' && taskId) {
+    selectedId.value = taskId;
+    detailOpen.value = true;
+  }
+});
+
+onUnmounted(() => {
+  window.removeEventListener('click', onGlobalClick);
+  window.removeEventListener('keydown', onKeydown);
+});
+
+watch(
+  () => route.query.task,
+  (taskId) => {
+    if (typeof taskId === 'string' && taskId) {
+      selectedId.value = taskId;
+      detailOpen.value = true;
+    }
+  },
+);
+
+/* 已完成 Tab 默认加载全部历史记录。 */
+</script>
+
+<template>
+  <div class="quest-page">
+    <header class="page-header">
+      <div class="page-header-main">
+        <div class="page-eyebrow">ADVENTURE LOG</div>
+        <h1 class="page-title">冒险任务</h1>
+        <div class="page-sub">{{ motto.text }}</div>
+      </div>
+      <div class="page-header-actions">
+        <PixelButton
+          v-if="questView.quadrantEnabled"
+          variant="ghost"
+          size="sm"
+          @click="toggleBoardView"
+        >
+          {{ boardView ? '列表视图' : '四象限看板' }}
+        </PixelButton>
+      </div>
+    </header>
+
+    <div
+      ref="layoutRef"
+      class="quest-layout"
+      :style="{ '--detail-w': `${detailWidth}px` }"
+    >
+      <section class="list-pane" :class="{ 'is-wide': !detailOpen }">
+        <div class="list-toolbar">
+          <div v-if="!boardView" ref="tabSegRef" class="segmented">
+            <button
+              v-for="item in tabItems"
+              :key="item.key"
+              type="button"
+              class="segmented-item"
+              :class="{ 'is-active': tab === item.key }"
+              @click="selectTab(item.key)"
+            >
+              {{ item.label }}
+              <span class="seg-count">{{ item.count }}</span>
+            </button>
+          </div>
+          <input
+            v-model="query"
+            class="text-input search-input"
+            placeholder="搜索标题 / 标签"
+          />
+          <button
+            v-if="!boardView && viewMode === 'list' && tab !== 'done'"
+            type="button"
+            class="sort-btn"
+            :class="{ 'is-active': dateSort !== 'none' }"
+            :title="sortTitle"
+            :aria-label="sortTitle"
+            :aria-pressed="dateSort !== 'none'"
+            @click="cycleDateSort"
+          >
+            <PixelIcon
+              :name="sortIcon"
+              :size="16"
+              :tone="dateSort === 'none' ? 'soft' : 'accent'"
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            v-if="!boardView"
+            type="button"
+            class="view-btn"
+            :class="{ 'is-active': viewMode === 'calendar' }"
+            :title="viewTitle"
+            :aria-label="viewTitle"
+            :aria-pressed="viewMode === 'calendar'"
+            @click="toggleViewMode"
+          >
+            <PixelIcon
+              :name="viewIcon"
+              :size="16"
+              :tone="viewMode === 'calendar' ? 'accent' : 'soft'"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+
+        <div v-if="tagFilters.length" class="tag-filter">
+          <button
+            v-for="item in tagFilters"
+            :key="item.tag"
+            type="button"
+            class="filter-chip"
+            :class="{ 'is-active': activeTags.includes(item.tag) }"
+            @click="toggleTag(item.tag)"
+          >
+            {{ item.tag }}
+            <span class="filter-count">{{ item.count }}</span>
+          </button>
+        </div>
+
+        <div ref="listScrollRef" class="list-scroll">
+          <div v-if="error" class="list-error" role="alert">
+            {{ error }}
+            <button type="button" class="link-btn" @click="quest.init()">
+              重试
+            </button>
+          </div>
+
+          <div
+            v-if="loading && quest.tasks.length === 0"
+            class="empty"
+            role="status"
+          >
+            正在打开本地数据库…
+          </div>
+
+          <QuadrantBoard
+            v-else-if="boardView"
+            :tasks="boardTasks"
+            :selected-id="selectedId"
+            :busy="busy"
+            @select="selectTask"
+            @toggle="toggleTask"
+            @menu="openMenu"
+            @step-toggle="quest.toggleStep"
+            @assign="openAssign"
+            @move="moveQuadrant"
+          />
+
+          <QuestArchive
+            v-else-if="viewMode === 'calendar' || tab === 'done'"
+            :tasks="filteredList"
+            :selected-id="selectedId"
+            :mode="viewMode"
+            :date-mode="tab === 'done' ? 'completed' : 'due'"
+            :show-quadrant="questView.quadrantEnabled"
+            :busy="busy"
+            :filtered="activeTags.length > 0 || Boolean(query.trim())"
+            @select="selectTask"
+            @toggle="toggleTask"
+            @menu="openMenu"
+            @step-toggle="quest.toggleStep"
+          />
+
+          <template v-else>
+            <QuestTaskRow
+              v-for="task in displayList"
+              :key="task.id"
+              :task="task"
+              :selected="task.id === selectedId"
+              :sortable="canReorder"
+              :dragging="draggingId === task.id"
+              :show-quadrant="questView.quadrantEnabled"
+              :style="rowStyle(task.id)"
+              @select="selectTask"
+              @toggle="toggleTask"
+              @menu="openMenu"
+              @step-toggle="quest.toggleStep"
+              @pointerdown="onPointerDown(task.id, $event)"
+            />
+
+            <div v-if="filteredList.length === 0" class="empty">
+              <div class="empty-title">
+                {{ tab === 'future' ? '没有未来任务' : '没有待办任务' }}
+              </div>
+              <div v-if="tab === 'open'">在底部输入标题，写下第一件事。</div>
+            </div>
+          </template>
+        </div>
+
+        <div v-if="!boardView" class="quick-add">
+          <PixelIcon
+            class="quick-add-plus"
+            name="plus"
+            :size="18"
+            aria-hidden="true"
+          />
+          <input
+            v-model="quickTitle"
+            class="quick-add-input"
+            type="text"
+            maxlength="80"
+            placeholder="添加任务，回车即可保存"
+            :disabled="quickBusy"
+            @keydown.enter.prevent="quickAddTask"
+          />
+          <button
+            v-if="quickTitle.trim()"
+            type="button"
+            class="quick-add-btn"
+            :disabled="quickBusy"
+            @click="quickAddTask"
+          >
+            {{ quickBusy ? '添加中…' : '添加' }}
+          </button>
+        </div>
+      </section>
+
+      <template v-if="detailOpen">
+        <div
+          class="detail-resizer"
+          :class="{ 'is-active': detailResizing }"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整任务详情宽度"
+          aria-controls="quest-detail-pane"
+          :aria-valuemin="detailMinWidth"
+          :aria-valuemax="detailMaxWidth"
+          :aria-valuenow="detailWidth"
+          tabindex="0"
+          @pointerdown="onDetailResizeDown"
+          @pointermove="onDetailResizeMove"
+          @pointerup="onDetailResizeUp"
+          @pointercancel="onDetailResizeCancel"
+          @lostpointercapture="onDetailResizeLostCapture"
+          @keydown="onDetailResizeKeydown"
+          @dblclick.prevent="resetDetailWidth"
+        />
+
+        <section id="quest-detail-pane" class="detail-pane page-scroll">
+          <QuestDetail
+            :task="selectedTask"
+            :busy="busy"
+            :focus-active="Boolean(focusActive)"
+            :focus-is-this="focusIsThis"
+            @toggle="toggleTask"
+            @remove="removeTask"
+            @focus="openFocus"
+            @pin="pinTask"
+            @step-toggle="quest.toggleStep"
+            @close="detailOpen = false"
+            @changed="onDetailChanged"
+          />
+        </section>
+      </template>
+    </div>
+
+    <Teleport to="body">
+      <div
+        v-if="menu"
+        class="ctx-menu"
+        :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
+      >
+        <button
+          v-if="menu.task.status !== 'done'"
+          type="button"
+          class="ctx-item"
+          @click="pinTask(menu.task)"
+        >
+          置顶任务
+        </button>
+        <button
+          v-if="menu.task.status !== 'done'"
+          type="button"
+          class="ctx-item"
+          @click="openFocus(menu.task)"
+        >
+          开始专注
+        </button>
+        <template
+          v-if="questView.quadrantEnabled && menu.task.status !== 'done'"
+        >
+          <div class="ctx-divider" />
+          <button
+            v-for="item in QUADRANTS"
+            :key="item.key"
+            type="button"
+            class="ctx-item"
+            @click="moveQuadrant(menu.task, item.key)"
+          >
+            移到「{{ item.label }}」
+          </button>
+          <button
+            v-if="parseQuadrant(menu.task.quadrant)"
+            type="button"
+            class="ctx-item"
+            @click="moveQuadrant(menu.task, null)"
+          >
+            移出四象限
+          </button>
+        </template>
+        <div class="ctx-divider" />
+        <button
+          type="button"
+          class="ctx-item is-danger"
+          @click="removeTask(menu.task)"
+        >
+          删除任务
+        </button>
+      </div>
+    </Teleport>
+
+    <FocusStartDialog
+      :visible="focusDialog !== null"
+      :task-title="focusDialog?.title ?? ''"
+      @close="focusDialog = null"
+      @start="beginFocus"
+    />
+
+    <QuadrantAssignDialog
+      :visible="assignQuadrant !== null"
+      :quadrant="assignQuadrant"
+      :tasks="unclassifiedBoardTasks"
+      @close="closeAssign"
+    />
+
+    <LdToast v-if="toast" :text="toast.text" />
+  </div>
+</template>
+
+<style scoped>
+.quest-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+:global(body.is-reordering) {
+  cursor: grabbing;
+  user-select: none;
+}
+
+:global(body.is-resizing-pane) {
+  cursor: col-resize;
+  user-select: none;
+}
+
+:global(body.is-resizing-pane *) {
+  cursor: col-resize !important;
+}
+
+.quest-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.list-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.list-pane.is-wide {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 8px;
+}
+
+.search-input {
+  height: 30px;
+  min-width: 0;
+  flex: 1;
+  font-size: var(--ld-fs-caption);
+}
+
+.sort-btn,
+.view-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background-color: var(--ld-surface);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  border-radius: var(--ld-radius);
+  cursor: pointer;
+  transition:
+    background-color var(--ld-dur-feedback) var(--ld-ease-feedback),
+    border-color var(--ld-dur-feedback) var(--ld-ease-feedback);
+}
+
+.sort-btn:hover,
+.view-btn:hover {
+  border-color: var(--ld-accent);
+}
+
+.sort-btn.is-active,
+.view-btn.is-active {
+  background-color: var(--ld-accent-soft);
+  border-color: var(--ld-accent);
+}
+
+.seg-count {
+  margin-left: 4px;
+  font-size: var(--ld-fs-micro);
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 14px 8px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 1px 8px;
+  background-color: var(--ld-bg-alt);
+  border: 1px solid var(--ld-line);
+  border-radius: 999px;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-text-soft);
+  cursor: pointer;
+}
+
+.filter-chip:hover {
+  border-color: var(--ld-accent);
+}
+
+.filter-chip.is-active {
+  background-color: var(--ld-accent);
+  border-color: var(--ld-stroke);
+  color: var(--ld-on-accent);
+}
+
+.filter-count {
+  opacity: 0.7;
+}
+
+.link-btn {
+  padding: 0;
+  background: transparent;
+  border: none;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-accent-deep);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 14px 24px;
+}
+
+.quick-add {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin: 0 14px 14px;
+  padding: 0 12px;
+  min-height: 44px;
+  background-color: var(--ld-surface);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  box-shadow:
+    inset -2px -2px 0 var(--ld-bevel-dark),
+    inset 2px 2px 0 var(--ld-bevel-light);
+}
+
+.quick-add:focus-within {
+  border-color: var(--ld-accent);
+}
+
+.quick-add-plus {
+  flex-shrink: 0;
+  background-color: var(--ld-accent);
+}
+
+.quick-add-input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: var(--ld-fs-body);
+  color: var(--ld-ink);
+}
+
+.quick-add-input::placeholder {
+  color: var(--ld-muted);
+}
+
+.quick-add-btn {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  background-color: var(--ld-accent);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  font: inherit;
+  font-size: var(--ld-fs-caption);
+  font-weight: 700;
+  color: var(--ld-on-accent);
+  cursor: pointer;
+}
+
+.list-error {
+  margin-bottom: 10px;
+  padding: 8px;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-danger-deep);
+  background-color: var(--ld-danger-soft);
+  border: 1px solid var(--ld-danger);
+}
+
+.detail-resizer {
+  position: relative;
+  flex: 0 0 9px;
+  width: 9px;
+  min-height: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.detail-resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: var(--ld-stroke-w);
+  transform: translateX(-50%);
+  background-color: var(--ld-stroke);
+  transition: background-color var(--ld-dur-feedback) var(--ld-ease-feedback);
+}
+
+.detail-resizer:hover::before,
+.detail-resizer:focus-visible::before,
+.detail-resizer.is-active::before {
+  width: 4px;
+  background-color: var(--ld-accent);
+}
+
+.detail-resizer:focus-visible {
+  outline-offset: -1px;
+}
+
+.detail-pane {
+  flex: 0 0 var(--detail-w);
+  width: var(--detail-w);
+  min-width: 0;
+}
+</style>

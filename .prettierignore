@@ -1,0 +1,8 @@
+dist
+node_modules
+shots
+src-tauri/target
+src-tauri/gen
+src/data/builtinDecksXiaolin.ts
+package-lock.json
+*.md

@@ -1,0 +1,223 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { MemoryCurve } from '@/domain/memoryCurve';
+
+const props = defineProps<{ curve: MemoryCurve }>();
+
+const WIDTH = 640;
+const HEIGHT = 190;
+const LEFT = 44;
+const RIGHT = 26;
+const TOP = 12;
+const BOTTOM = 26;
+const PLOT_W = WIDTH - LEFT - RIGHT;
+const PLOT_H = HEIGHT - TOP - BOTTOM;
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+const points = computed(() => props.curve.points);
+
+function xAt(index: number): number {
+  return LEFT + (PLOT_W / Math.max(1, points.value.length - 1)) * index;
+}
+
+function yAt(value: number): number {
+  return TOP + (1 - clamp01(value)) * PLOT_H;
+}
+
+const gridLines = computed(() =>
+  [0, 25, 50, 75, 100].map((value) => ({ value, y: yAt(value / 100) })),
+);
+
+const personalPath = computed(() =>
+  points.value
+    .map((point, index) => {
+      const command = index === 0 ? 'M' : 'L';
+      return `${command}${xAt(index).toFixed(2)} ${yAt(point.personal).toFixed(2)}`;
+    })
+    .join(' '),
+);
+
+const ebbinghausPath = computed(() =>
+  points.value
+    .map((point, index) => {
+      const command = index === 0 ? 'M' : 'L';
+      return `${command}${xAt(index).toFixed(2)} ${yAt(point.ebbinghaus).toFixed(2)}`;
+    })
+    .join(' '),
+);
+
+function dayLabel(day: number): string {
+  if (day === 0) return '今天';
+  if (day === 1) return '明天';
+  if (day === 2) return '后天';
+  return `${day} 天后`;
+}
+
+const summary = computed(() => {
+  const first = points.value[0];
+  const last = points.value[points.value.length - 1];
+  if (!first || !last) return '遗忘曲线';
+  const percent = (value: number): string => `${Math.round(value * 100)}%`;
+  return `个人遗忘曲线：今天预计保留 ${percent(first.personal)}，${dayLabel(last.day)}保留 ${percent(last.personal)}；艾宾浩斯基线 ${dayLabel(last.day)}保留 ${percent(last.ebbinghaus)}。`;
+});
+</script>
+
+<template>
+  <div class="memory-curve">
+    <svg
+      class="memory-curve-plot"
+      :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
+      role="img"
+      :aria-label="summary"
+    >
+      <g class="memory-curve-grid" aria-hidden="true">
+        <g v-for="line in gridLines" :key="line.value">
+          <line :x1="LEFT" :x2="WIDTH - RIGHT" :y1="line.y" :y2="line.y" />
+          <text class="memory-curve-axis" :x="LEFT - 6" :y="line.y + 3">
+            {{ line.value }}%
+          </text>
+        </g>
+      </g>
+
+      <g aria-hidden="true">
+        <text
+          v-for="(point, index) in points"
+          :key="`x-${point.day}`"
+          class="memory-curve-axis memory-curve-axis-x"
+          :class="{ 'is-today': index === 0 }"
+          :x="xAt(index)"
+          :y="HEIGHT - 8"
+        >
+          {{ dayLabel(point.day) }}
+        </text>
+      </g>
+
+      <path
+        class="memory-curve-line is-baseline"
+        :d="ebbinghausPath"
+        aria-hidden="true"
+      />
+      <path
+        class="memory-curve-line is-personal"
+        :d="personalPath"
+        aria-hidden="true"
+      />
+
+      <g aria-hidden="true">
+        <circle
+          v-for="(point, index) in points"
+          :key="`b-${point.day}`"
+          class="memory-curve-dot is-baseline"
+          :cx="xAt(index)"
+          :cy="yAt(point.ebbinghaus)"
+          r="2.4"
+        />
+        <circle
+          v-for="(point, index) in points"
+          :key="`p-${point.day}`"
+          class="memory-curve-dot is-personal"
+          :cx="xAt(index)"
+          :cy="yAt(point.personal)"
+          r="2.4"
+        />
+      </g>
+    </svg>
+
+    <div class="memory-curve-legend">
+      <span class="memory-curve-legend-item">
+        <span class="memory-curve-swatch is-personal" aria-hidden="true" />
+        我的记忆
+      </span>
+      <span class="memory-curve-legend-item">
+        <span class="memory-curve-swatch is-baseline" aria-hidden="true" />
+        艾宾浩斯
+      </span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.memory-curve {
+  margin-top: 2px;
+}
+
+.memory-curve-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.memory-curve-grid line {
+  stroke: var(--ld-line);
+  stroke-width: 1;
+}
+
+.memory-curve-axis {
+  font-size: var(--ld-fs-micro);
+  fill: var(--ld-muted);
+  text-anchor: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.memory-curve-axis-x {
+  text-anchor: middle;
+}
+
+.memory-curve-axis-x.is-today {
+  fill: var(--ld-accent);
+  font-weight: 700;
+}
+
+.memory-curve-line {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.memory-curve-line.is-personal,
+.memory-curve-dot.is-personal {
+  stroke: var(--ld-warn);
+}
+
+.memory-curve-line.is-baseline,
+.memory-curve-dot.is-baseline {
+  stroke: var(--ld-accent-2);
+}
+
+.memory-curve-dot {
+  fill: var(--ld-panel);
+  stroke-width: 1.8;
+}
+
+.memory-curve-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 6px;
+}
+
+.memory-curve-legend-item {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-muted);
+}
+
+.memory-curve-swatch {
+  width: 14px;
+  height: 2px;
+  margin-right: 6px;
+}
+
+.memory-curve-swatch.is-personal {
+  background-color: var(--ld-warn);
+}
+
+.memory-curve-swatch.is-baseline {
+  background-color: var(--ld-accent-2);
+}
+</style>

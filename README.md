@@ -1,0 +1,143 @@
+# ListDungeon · Windows 桌面版
+
+待办即冒险任务，闪卡即技能树。这是 `ListDungeon` 的 Windows 桌面实现：**业务层整体平移，平台层重写，界面按桌面习惯重画**。手机端项目保持不动，两边共享同一套领域规则与数据命令。
+
+## 技术栈
+
+| 层 | 实现 |
+|---|---|
+| 界面 | Vue 3 + Vite + vue-router + Pinia |
+| 桌面壳 | Tauri 2 |
+| 数据库 | 原生 SQLite（Rust `rusqlite`，单连接 + Mutex） |
+| 浏览器预览 | sql.js + IndexedDB（仅开发验收） |
+
+## 目录结构
+
+```
+src/
+├─ domain/      # 纯函数：XP、等级、重复、调度、统计、时间、ULID（原样平移）
+├─ data/        # schema / 迁移 / 命令 / 查询 / 导入导出 / 内置题库（原样平移）
+├─ utils/       # 卡片格式化、Markdown、筛选、错误信息
+├─ mock/        # 开发期种子数据（import.meta.env.DEV 控制）
+├─ platform/    # 平台适配：SQLite / 存储 / 文件 / 通知 / 图片
+├─ stores/      # Pinia：quest / skill / review / focus / growth / settings ...
+├─ components/  # 像素控件与桌面组件
+├─ pages/       # 6 个桌面页面
+└─ styles/      # 主题变量、共享样式、桌面壳层
+src-tauri/      # Rust：SQLite 命令、文件命令、窗口/通知插件
+tests/          # 202 个领域与数据层用例（Node 24 node:sqlite 真实 SQL）
+```
+
+### 三条边界
+
+1. `src/domain`、`src/data`、`src/utils`、`src/mock` 不依赖任何平台 API；`npm run check:core` 会扫描拦截。
+2. 平台差异只在 `src/platform/*`：桌面用 Tauri 驱动，浏览器预览用 sql.js 驱动，两者实现同一个 `SqlDriver`。
+3. 页面只做「读 store → 渲染 → 调 command」，业务判断留在 core。
+
+## 环境要求
+
+- Node.js **24+**（测试用内置 `node:sqlite`）
+- Rust stable（**x86_64-pc-windows-msvc**）
+- Visual Studio Build Tools，勾选「使用 C++ 的桌面开发」
+- WebView2（Windows 11 自带；Windows 10 由安装包 bootstrapper 补装）
+
+> Tauri 官方在 Windows 只支持 MSVC 工具链。仅安装 Rust 而没有 C++ Build Tools 时，`node:sqlite` 相关前端测试仍可跑，但 `tauri dev/build` 会链接失败。
+>
+> 仓库内的 `.cargo/config.toml` 默认把 crates.io 指向 rsproxy 稀疏索引，适合国内网络；不需要时删除该文件即可恢复官方源。
+
+## 开发命令
+
+```bash
+npm install
+
+# 纯浏览器预览（sql.js + IndexedDB，适合调 UI）
+npm run dev
+
+# Tauri 原生窗口（真实 SQLite）
+npm run tauri:dev
+
+# 质量门禁
+npm run check:core     # 平台无关扫描
+npm run typecheck      # vue-tsc
+npm run lint           # ESLint（含 Vue 规则）
+npm run format:check   # Prettier 格式检查
+npm test               # 202 用例
+
+# 代码风格
+npm run format         # Prettier 写入
+
+# 打包
+npm run tauri:build    # NSIS .exe + MSI，产物在 src-tauri/target/release/bundle
+```
+
+> `npm run check` 会依次跑 `check:core`、`typecheck`、`lint` 和全部测试。
+
+## 数据位置
+
+| 环境 | 路径 |
+|---|---|
+| 正式 | `%APPDATA%\com.listdungeon.desktop\listdungeon.db` |
+| 开发 | `%APPDATA%\com.listdungeon.desktop\listdungeon-mock.db` |
+
+开发期使用独立 mock 库，不会污染正式数据。关闭 mock：把 `src/mock/config.ts` 的 `MOCK_ENABLED` 置为 `false`，或删除 `src/mock` 与 `src/platform/db.ts` 中的引用。
+
+数据库启用 `journal_mode = WAL`。Rust 侧用 `query_row` 执行这条 PRAGMA：它会返回一行结果，走 `execute` 会报错。
+
+## 从手机迁移
+
+1. 手机端：设置 → 导出备份 → 得到 `listdungeon-backup-*.json`。
+2. 桌面端：设置 → 从文件导入。
+3. 导入后逐项核对：任务数、卡片数、总 XP、等级、连续天数、到期日。
+
+不要直接拷贝 `.db` 文件。
+
+## 页面与交互
+
+| 路由 | 形态 |
+|---|---|
+| `/quests` | 三栏：侧栏 / 任务列表 / 详情（标题、备注、日期、重复均内联编辑） |
+| `/skills` | 三栏：技能系树 / 卡片列表 / 卡片预览与编辑 |
+| `/review` | 全宽复习：空格揭晓，`1/2/3` 评分，`S` 跳过，`Esc` 返回 |
+| `/growth` | 两栏（窄窗口回退单栏）：等级、活跃日历、学习节奏与遗忘曲线、专注统计、经验来源 |
+| `/settings` | 单栏 780px：学习计划、外观、复习、四象限、通知、数据 |
+| `/focus` | 沉浸计时：空格暂停/继续，`Esc` 结束并返回 |
+
+桌面端明确不复刻移动端的滚动叙事：头图视差、吸顶吸附、下拉刷新、Bottom Sheet、悬浮胶囊 TabBar 都不做。长按菜单改为右键菜单。
+
+## 当前验证状态
+
+已完成端到端验证：
+
+- `npm run check` 全绿：平台无关扫描 + `vue-tsc` + ESLint + **207 个测试**（Node 24 `node:sqlite` 真实 SQL）。
+- `vite build` 生产构建通过（题库大文件已拆成按需加载的 chunk）。
+- `cargo check` 与 release 编译通过（Rust 1.100.1 / Tauri 2.13 / rusqlite 0.32 bundled SQLite）。
+- `npm run tauri:dev` 原生窗口启动成功；`%APPDATA%\com.listdungeon.desktop\listdungeon-mock.db` 自动创建，直接读取确认：
+  - `PRAGMA user_version = 19`（2026-12-02 实测；代码已升至 v20，下次启动自动迁移）
+  - 15 张表（当时记录；v20 新增 `focus_break`，共 16 张）
+  - mock 数据：20 个任务、36 张卡、70 条复习、144 条事件
+- 浏览器预览实测走通：新建任务、完成/撤销、拖拽排序、技能系导入、卡片复习评分、专注计时、主题切换。
+- NSIS 安装包已产出：`src-tauri/target/release/bundle/nsis/ListDungeon_0.1.0_x64-setup.exe`（约 6.24 MiB）。
+
+安装包使用正式库 `listdungeon.db`，首次启动为空库；`tauri dev` 使用 `listdungeon-mock.db`，两者互不影响。
+
+### 构建产物
+
+| 产物 | 路径 | 大小 |
+|---|---|---|
+| NSIS 安装包 | `src-tauri/target/release/bundle/nsis/ListDungeon_0.1.0_x64-setup.exe` | 6.24 MiB |
+| 独立可执行文件 | `src-tauri/target/release/listdungeon.exe` | 11.95 MiB |
+
+NSIS SHA256：`1A0DBB4DA3BDBC2922E6EFC85946C9E232D709079BC480A3C6CBF984944E96BC`
+
+> 本次只打了 NSIS。MSI 需要额外下载 WiX 工具链，当前网络下没有完成；需要时执行 `npm run tauri:build -- --bundles msi`。
+
+## 已知边界
+
+- **提醒**：MVP 用 30 秒前端轮询 + 系统通知；窗口最小化到托盘后 WebView 定时器会降频，恢复窗口时会补发一次。托盘常驻与 Rust 侧定时器留到下一阶段。
+- **自动更新 / 开机自启 / 全局快捷键**：尚未接入。
+- **像素字体**：Windows 125% / 150% 缩放下点阵字体可能插值发虚；可在设置里切到「现代晴空」矢量主题。
+- **手势滑卡**：桌面以键盘与按钮为主，`reviewPrefs` 仍保留模式开关，拖拽手势为后续增强。
+
+## 迁移文档
+
+详细的分层依据、复用率与踩坑记录见仓库根目录的 `ListDungeon-Windows-迁移复用开发文档.md`；本次落地的实际结构与偏差见 `docs/IMPLEMENTATION.md`。

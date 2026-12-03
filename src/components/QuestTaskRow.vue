@@ -1,0 +1,296 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import type { TaskListItem } from '@/data/services/taskService';
+import { parseTaskTags } from '@/domain/taskMeta';
+import { parseQuadrant } from '@/domain/quadrant';
+import { formatDayLabel } from '@/ui/display';
+
+const props = withDefaults(
+  defineProps<{
+    task: TaskListItem;
+    selected?: boolean;
+    busy?: boolean;
+    sortable?: boolean;
+    dragging?: boolean;
+    showQuadrant?: boolean;
+  }>(),
+  {
+    selected: false,
+    busy: false,
+    sortable: false,
+    dragging: false,
+    showQuadrant: false,
+  },
+);
+
+const emit = defineEmits<{
+  select: [task: TaskListItem];
+  toggle: [task: TaskListItem];
+  menu: [task: TaskListItem, event: MouseEvent];
+  stepToggle: [stepId: string];
+}>();
+
+const done = computed(() => props.task.status === 'done');
+const tags = computed(() => parseTaskTags(props.task.tags));
+const quadrant = computed(() =>
+  props.showQuadrant ? parseQuadrant(props.task.quadrant) : null,
+);
+const note = computed(() => (props.task.note ?? '').trim());
+const dueLabel = computed(() =>
+  !done.value && props.task.due_at ? formatDayLabel(props.task.due_at) : '',
+);
+const steps = computed(() => props.task.steps.slice(0, 3));
+const moreSteps = computed(() =>
+  Math.max(0, props.task.steps.length - steps.value.length),
+);
+
+function onCheck(event: MouseEvent): void {
+  event.stopPropagation();
+  emit('toggle', props.task);
+}
+
+function onRowClick(): void {
+  emit('select', props.task);
+}
+
+function onMenu(event: MouseEvent): void {
+  event.stopPropagation();
+  emit('menu', props.task, event);
+}
+</script>
+
+<template>
+  <div
+    class="task-row"
+    :class="[
+      quadrant ? `is-${quadrant}` : null,
+      {
+        'is-selected': selected,
+        'is-done': done,
+        'is-dragging': dragging,
+        'is-sortable': sortable,
+      },
+    ]"
+    @click="onRowClick"
+    @contextmenu.prevent="onMenu"
+  >
+    <button
+      type="button"
+      class="check"
+      :class="{ 'is-checked': done }"
+      role="checkbox"
+      :aria-checked="done"
+      :aria-label="done ? '撤销完成' : '标记完成'"
+      :title="done ? '撤销完成' : '标记完成'"
+      @click="onCheck"
+      @dblclick.stop
+    >
+      <PixelIcon v-if="done" name="check" :size="14" aria-hidden="true" />
+    </button>
+
+    <div class="task-body">
+      <div
+        class="task-main"
+        role="button"
+        tabindex="0"
+        :aria-label="`选择任务：${task.title}`"
+        @keydown.enter.prevent="emit('select', task)"
+        @keydown.space.prevent="emit('select', task)"
+      >
+        <div class="task-head">
+          <div class="task-title">{{ task.title }}</div>
+          <span v-if="dueLabel" class="task-due">{{ dueLabel }}</span>
+        </div>
+        <div v-if="tags.length" class="task-meta">
+          <span v-for="tag in tags" :key="tag" class="chip">{{ tag }}</span>
+        </div>
+        <p v-if="note" class="task-note">{{ note }}</p>
+      </div>
+
+      <div v-if="steps.length" class="task-steps">
+        <button
+          v-for="step in steps"
+          :key="step.id"
+          type="button"
+          class="task-step"
+          :aria-label="
+            step.done === 1
+              ? `撤销完成步骤：${step.title}`
+              : `完成步骤：${step.title}`
+          "
+          @click.stop="emit('stepToggle', step.id)"
+        >
+          <span class="step-check" :class="{ 'is-done': step.done === 1 }">
+            <PixelIcon
+              v-if="step.done === 1"
+              name="check"
+              :size="8"
+              aria-hidden="true"
+            />
+          </span>
+          <span class="step-title" :class="{ 'is-done': step.done === 1 }">
+            {{ step.title }}
+          </span>
+        </button>
+        <span v-if="moreSteps > 0" class="step-more">
+          还有 {{ moreSteps }} 步
+        </span>
+      </div>
+    </div>
+
+    <span v-if="done" class="task-xp">已完成</span>
+  </div>
+</template>
+
+<style scoped>
+/* 焦点环画在整张卡片上，而不是只圈住中间的文字区。 */
+.task-row:has(.task-main:focus-visible) {
+  outline: 2px solid var(--ld-ink);
+  outline-offset: 2px;
+}
+
+.task-main:focus-visible {
+  outline: none;
+}
+
+.task-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-main {
+  width: 100%;
+}
+
+.task-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.task-head .task-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-due {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: var(--ld-fs-micro);
+  line-height: 1.45;
+  color: var(--ld-accent-deep);
+}
+
+.task-note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  margin-top: 4px;
+  font-size: var(--ld-fs-note);
+  line-height: 1.45;
+  color: var(--ld-muted);
+  word-break: break-word;
+}
+
+.task-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 4px;
+}
+
+.task-step {
+  display: flex;
+  align-self: flex-start;
+  max-width: 100%;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 1px 0;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.step-check {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--ld-fs-step);
+  height: var(--ld-fs-step);
+  margin-top: 3px;
+  background-color: var(--ld-surface);
+  border: 1px solid var(--ld-muted);
+  border-radius: 999px;
+  color: var(--ld-on-accent);
+}
+
+.step-check.is-done {
+  background-color: var(--ld-accent);
+  border-color: var(--ld-accent);
+}
+
+.step-check :deep(.pxi) {
+  background-color: currentColor;
+}
+
+.step-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ld-fs-note);
+  line-height: 1.45;
+  color: var(--ld-text-soft);
+  word-break: break-word;
+}
+
+.step-title.is-done {
+  color: var(--ld-muted);
+  text-decoration: line-through;
+}
+
+.step-more {
+  padding-left: calc(var(--ld-fs-step) + 6px);
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-faint);
+}
+
+:global(.theme-adaptly.ld-page) .task-row.is-done .task-note,
+:global(.theme-adaptly.ld-page) .task-row.is-done .task-due,
+:global(.theme-adaptly.ld-page) .task-row.is-done .step-title {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+:global(.theme-adaptly.ld-page) .task-row.is-done .step-check {
+  border-color: rgba(255, 255, 255, 0.6);
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+:global(.theme-adaptly.ld-page) .task-row.is-done .step-check.is-done {
+  background-color: #ffffff;
+}
+
+.task-row.is-dragging {
+  position: relative;
+  z-index: 20;
+  background-color: var(--ld-surface);
+  border-color: var(--ld-accent);
+  box-shadow: var(--ld-drag-shadow);
+  will-change: transform;
+}
+
+.task-row.is-sortable {
+  cursor: grab;
+}
+
+.task-row.is-sortable.is-dragging {
+  cursor: grabbing;
+}
+
+.check :deep(.pxi) {
+  background-color: currentColor;
+}
+</style>
