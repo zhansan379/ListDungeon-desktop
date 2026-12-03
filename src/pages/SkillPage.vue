@@ -596,6 +596,7 @@ onUnmounted(() => {
               <StudyPoolPanel
                 v-if="poolOpen"
                 :cards="cards"
+                :chapters="chapters"
                 @close="closePool"
               />
 
