@@ -1,0 +1,935 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import WidgetDialog from './WidgetDialog.vue';
+import WidgetTaskMenu from './WidgetTaskMenu.vue';
+import { useWidgetTasks } from './useWidgetTasks';
+import { storage } from '@/platform/storage';
+import { parseTaskTags } from '@/domain/taskMeta';
+import { sortTagCounts, summarizeTaskTags } from '@/domain/tagStats';
+import type { TaskListItem } from '@/data/services/taskService';
+
+const props = defineProps<{
+  showSteps: boolean;
+  railVisible: boolean;
+  focusMinutes: number;
+  settingsOpen: boolean;
+  externalError: string;
+}>();
+
+const emit = defineEmits<{
+  startFocus: [task: TaskListItem];
+  openTask: [task: TaskListItem];
+  clearError: [];
+}>();
+
+const ALL_KEY = '@all';
+const UNTAGGED_KEY = '@untagged';
+const TAG_PREFIX = 'tag:';
+const CATEGORY_KEY = 'listdungeon.widgetCategory';
+const TASK_COLOR_KEY = 'listdungeon.widgetTaskColors';
+const MENU_WIDTH = 152;
+const MENU_HEIGHT = 176;
+
+const TASK_COLORS = [
+  { key: 'red', label: '红色' },
+  { key: 'orange', label: '橙色' },
+  { key: 'yellow', label: '黄色' },
+  { key: 'green', label: '绿色' },
+  { key: 'blue', label: '蓝色' },
+  { key: 'purple', label: '紫色' },
+] as const;
+
+type TaskColorKey = (typeof TASK_COLORS)[number]['key'];
+
+interface CategoryTab {
+  key: string;
+  label: string;
+  count: number;
+}
+
+function readTaskColors(): Record<string, string> {
+  const stored = storage.getJson<Record<string, string>>(TASK_COLOR_KEY, {});
+  return stored && typeof stored === 'object' && !Array.isArray(stored)
+    ? stored
+    : {};
+}
+
+const {
+  tasks,
+  loading,
+  error,
+  adding,
+  completing,
+  stepBusy,
+  deleting,
+  addTask: addTaskCommand,
+  completeRow,
+  toggleStep,
+  deleteTask,
+} = useWidgetTasks();
+
+const activeTab = ref(storage.get(CATEGORY_KEY) || ALL_KEY);
+const draft = ref('');
+const inputRef = ref<HTMLInputElement | null>(null);
+const menu = ref<{ task: TaskListItem; x: number; y: number } | null>(null);
+const colorTarget = ref<TaskListItem | null>(null);
+const deleteTarget = ref<TaskListItem | null>(null);
+const taskColors = ref<Record<string, string>>(readTaskColors());
+
+const displayError = computed(() => error.value || props.externalError);
+
+/**
+ * 标签是筛选维度而不是归属：一个任务带几个标签，就同时出现在几个分类里。
+ * 「全部」只按任务本身列出一次，「无标签」收没有标签的任务。
+ */
+const categoryTabs = computed<CategoryTab[]>(() => {
+  const summary = summarizeTaskTags(tasks.value);
+  const tabs: CategoryTab[] = [
+    { key: ALL_KEY, label: '全部', count: tasks.value.length },
+    ...sortTagCounts(summary.counts).map(({ tag, count }) => ({
+      key: `${TAG_PREFIX}${tag}`,
+      label: tag,
+      count,
+    })),
+  ];
+  if (summary.untagged > 0) {
+    tabs.push({ key: UNTAGGED_KEY, label: '无标签', count: summary.untagged });
+  }
+  return tabs;
+});
+
+const activeTabMeta = computed(
+  () =>
+    categoryTabs.value.find((tab) => tab.key === activeTab.value) ??
+    categoryTabs.value[0],
+);
+
+const tabTasks = computed(() => {
+  if (activeTab.value === ALL_KEY) return tasks.value;
+  if (activeTab.value === UNTAGGED_KEY) {
+    return tasks.value.filter((task) => parseTaskTags(task.tags).length === 0);
+  }
+  if (!activeTab.value.startsWith(TAG_PREFIX)) return tasks.value;
+  const tag = activeTab.value.slice(TAG_PREFIX.length);
+  return tasks.value.filter((task) => parseTaskTags(task.tags).includes(tag));
+});
+
+const emptyText = computed(() =>
+  activeTab.value === ALL_KEY
+    ? '今天没有待办，享受片刻清闲。'
+    : '这个分类还没有待办。',
+);
+
+function selectTab(key: string): void {
+  activeTab.value = key;
+}
+
+function taskTagTitle(task: TaskListItem): string {
+  return parseTaskTags(task.tags).join(' · ');
+}
+
+function colorOf(taskId: string): TaskColorKey | 'none' {
+  const value = taskColors.value[taskId];
+  const matched = TASK_COLORS.find((color) => color.key === value);
+  return matched ? matched.key : 'none';
+}
+
+function taskColorClass(taskId: string): string {
+  const color = colorOf(taskId);
+  return color === 'none' ? '' : `is-color-${color}`;
+}
+
+function setTaskColor(taskId: string, color: TaskColorKey | 'none'): void {
+  const next = { ...taskColors.value };
+  if (color === 'none') delete next[taskId];
+  else next[taskId] = color;
+  taskColors.value = next;
+  storage.setJson(TASK_COLOR_KEY, next);
+  colorTarget.value = null;
+}
+
+function removeTaskColor(taskId: string): void {
+  if (!taskColors.value[taskId]) return;
+  const next = { ...taskColors.value };
+  delete next[taskId];
+  taskColors.value = next;
+  storage.setJson(TASK_COLOR_KEY, next);
+}
+
+function openMenu(task: TaskListItem, event: MouseEvent): void {
+  const x = Math.max(
+    4,
+    Math.min(event.clientX, window.innerWidth - MENU_WIDTH - 4),
+  );
+  const y = Math.max(
+    4,
+    Math.min(event.clientY, window.innerHeight - MENU_HEIGHT - 4),
+  );
+  menu.value = { task, x, y };
+}
+
+function closeMenu(): void {
+  menu.value = null;
+}
+
+function closeDialogs(): void {
+  colorTarget.value = null;
+  deleteTarget.value = null;
+}
+
+function closeOverlays(): void {
+  closeMenu();
+  closeDialogs();
+}
+
+function openColor(task: TaskListItem): void {
+  closeDialogs();
+  closeMenu();
+  colorTarget.value = task;
+}
+
+function askDelete(task: TaskListItem): void {
+  closeDialogs();
+  closeMenu();
+  deleteTarget.value = task;
+}
+
+async function confirmDelete(): Promise<void> {
+  const task = deleteTarget.value;
+  if (!task || deleting.value) return;
+  emit('clearError');
+  const ok = await deleteTask(task.id);
+  deleteTarget.value = null;
+  if (ok) removeTaskColor(task.id);
+}
+
+function openTaskPage(task: TaskListItem): void {
+  closeMenu();
+  emit('clearError');
+  emit('openTask', task);
+}
+
+function startFocus(task: TaskListItem): void {
+  closeMenu();
+  emit('clearError');
+  emit('startFocus', task);
+}
+
+function completeFromMenu(task: TaskListItem): void {
+  closeMenu();
+  emit('clearError');
+  void completeRow(task);
+}
+
+function onComplete(task: TaskListItem): void {
+  emit('clearError');
+  void completeRow(task);
+}
+
+function onToggleStep(stepId: string): void {
+  emit('clearError');
+  void toggleStep(stepId);
+}
+
+/** 在标签页里新增时自动带上当前标签，否则新任务会从当前分类里消失。 */
+function tagForActiveTab(): string[] {
+  if (!activeTab.value.startsWith(TAG_PREFIX)) return [];
+  return [activeTab.value.slice(TAG_PREFIX.length)];
+}
+
+async function addTask(): Promise<void> {
+  const title = draft.value.trim();
+  if (!title || adding.value) return;
+  emit('clearError');
+  const ok = await addTaskCommand(title, tagForActiveTab());
+  if (!ok) return;
+  draft.value = '';
+  await nextTick();
+  inputRef.value?.focus();
+}
+
+function onGlobalClick(): void {
+  closeMenu();
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape') return;
+  if (menu.value) {
+    closeMenu();
+    return;
+  }
+  if (colorTarget.value) {
+    colorTarget.value = null;
+    return;
+  }
+  if (deleteTarget.value) {
+    deleteTarget.value = null;
+  }
+}
+
+watch(activeTab, (value) => {
+  storage.set(CATEGORY_KEY, value);
+});
+
+// 当前分类的任务全部完成后，标签会从侧栏消失，自动回到「全部」。
+watch(categoryTabs, (tabs) => {
+  if (!tabs.some((tab) => tab.key === activeTab.value)) {
+    activeTab.value = ALL_KEY;
+  }
+});
+
+watch(
+  () => props.settingsOpen,
+  (open) => {
+    if (open) closeOverlays();
+  },
+);
+
+onMounted(() => {
+  window.addEventListener('click', onGlobalClick);
+  document.addEventListener('keydown', onKeydown);
+  inputRef.value?.focus();
+});
+
+onUnmounted(() => {
+  window.removeEventListener('click', onGlobalClick);
+  document.removeEventListener('keydown', onKeydown);
+});
+</script>
+
+<template>
+  <div class="widget-body">
+    <nav
+      class="widget-rail"
+      :class="{ 'is-hidden': !railVisible }"
+      :inert="!railVisible"
+      :aria-hidden="!railVisible"
+      aria-label="标签分类"
+    >
+      <div class="widget-rail-inner">
+        <button
+          v-for="tab in categoryTabs"
+          :key="tab.key"
+          type="button"
+          class="widget-tab"
+          :class="{ 'is-active': activeTab === tab.key }"
+          :title="`${tab.label} · ${tab.count} 项`"
+          :aria-label="`${tab.label}，${tab.count} 项`"
+          :aria-pressed="activeTab === tab.key"
+          @click="selectTab(tab.key)"
+        >
+          <span class="widget-tab-label">{{ tab.label }}</span>
+        </button>
+      </div>
+    </nav>
+
+    <div class="widget-content">
+      <div class="widget-section-head">
+        <span class="widget-section-icon" aria-hidden="true">
+          <PixelIcon name="list" :size="12" />
+        </span>
+        <span class="widget-section-name">{{
+          activeTabMeta?.label ?? '全部'
+        }}</span>
+        <span class="widget-section-count">{{ tabTasks.length }}</span>
+      </div>
+
+      <form class="widget-add" @submit.prevent="addTask">
+        <span class="widget-add-icon" aria-hidden="true">
+          <PixelIcon name="plus" :size="13" />
+        </span>
+        <input
+          ref="inputRef"
+          v-model="draft"
+          class="widget-add-input"
+          type="text"
+          maxlength="80"
+          placeholder="添加待办，回车保存"
+          :disabled="adding"
+        />
+      </form>
+
+      <div v-if="displayError" class="widget-error" role="alert">
+        {{ displayError }}
+      </div>
+
+      <div class="widget-list" @scroll="closeMenu">
+        <div v-if="loading && tasks.length === 0" class="widget-empty">
+          正在读取待办…
+        </div>
+        <ul v-else-if="tabTasks.length > 0" class="widget-tasks">
+          <li
+            v-for="task in tabTasks"
+            :key="task.id"
+            class="widget-task"
+            :class="[
+              taskColorClass(task.id),
+              {
+                'is-completing': completing.includes(task.id),
+                'is-menu-open': menu?.task.id === task.id,
+              },
+            ]"
+            :title="taskTagTitle(task)"
+            @contextmenu.prevent="openMenu(task, $event)"
+          >
+            <button
+              type="button"
+              class="widget-check"
+              :class="{
+                'is-checked': completing.includes(task.id),
+              }"
+              role="checkbox"
+              :aria-checked="completing.includes(task.id)"
+              :aria-label="`完成任务：${task.title}`"
+              @click="onComplete(task)"
+            >
+              <PixelIcon
+                v-if="completing.includes(task.id)"
+                name="check"
+                :size="10"
+                aria-hidden="true"
+              />
+            </button>
+            <div class="widget-task-body">
+              <span class="widget-task-title">{{ task.title }}</span>
+              <div
+                v-if="showSteps && task.steps.length > 0"
+                class="widget-steps"
+              >
+                <button
+                  v-for="step in task.steps"
+                  :key="step.id"
+                  type="button"
+                  class="widget-step"
+                  :class="{
+                    'is-done': step.done === 1,
+                    'is-busy': stepBusy.includes(step.id),
+                  }"
+                  role="checkbox"
+                  :aria-checked="step.done === 1"
+                  :aria-label="
+                    step.done === 1
+                      ? `撤销完成步骤：${step.title}`
+                      : `完成步骤：${step.title}`
+                  "
+                  @click="onToggleStep(step.id)"
+                >
+                  <span
+                    class="widget-step-check"
+                    :class="{ 'is-done': step.done === 1 }"
+                  >
+                    <PixelIcon
+                      v-if="step.done === 1"
+                      name="check"
+                      :size="8"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span
+                    class="widget-step-title"
+                    :class="{ 'is-done': step.done === 1 }"
+                  >
+                    {{ step.title }}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </li>
+        </ul>
+        <div v-else class="widget-empty">{{ emptyText }}</div>
+      </div>
+    </div>
+
+    <WidgetTaskMenu
+      :menu="menu"
+      :focus-minutes="focusMinutes"
+      @close="closeMenu"
+      @complete="completeFromMenu"
+      @start-focus="startFocus"
+      @open-task="openTaskPage"
+      @open-color="openColor"
+      @delete="askDelete"
+    />
+
+    <WidgetDialog
+      v-if="colorTarget"
+      :visible="true"
+      title="背景颜色"
+      close-label="关闭颜色选择"
+      @close="colorTarget = null"
+    >
+      <div class="widget-color-grid">
+        <button
+          type="button"
+          class="widget-color is-none"
+          :class="{
+            'is-selected': colorOf(colorTarget.id) === 'none',
+          }"
+          title="无颜色"
+          aria-label="无颜色"
+          @click="setTaskColor(colorTarget.id, 'none')"
+        >
+          <PixelIcon name="close" :size="10" aria-hidden="true" />
+        </button>
+        <button
+          v-for="color in TASK_COLORS"
+          :key="color.key"
+          type="button"
+          class="widget-color"
+          :class="[
+            `is-${color.key}`,
+            {
+              'is-selected': colorOf(colorTarget.id) === color.key,
+            },
+          ]"
+          :title="color.label"
+          :aria-label="color.label"
+          @click="setTaskColor(colorTarget.id, color.key)"
+        />
+      </div>
+    </WidgetDialog>
+
+    <WidgetDialog
+      v-if="deleteTarget"
+      :visible="true"
+      title="删除任务"
+      close-label="关闭删除确认"
+      @close="deleteTarget = null"
+    >
+      <p class="widget-dialog-text">
+        「{{ deleteTarget.title }}」会移出列表；历史与经验保留。
+      </p>
+      <template #actions>
+        <button
+          type="button"
+          class="widget-choice"
+          @click="deleteTarget = null"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          class="widget-choice is-danger"
+          :disabled="deleting"
+          @click="confirmDelete"
+        >
+          {{ deleting ? '删除中…' : '删除' }}
+        </button>
+      </template>
+    </WidgetDialog>
+  </div>
+</template>
+
+<style scoped>
+.widget-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.widget-rail {
+  flex: 0 0 88px;
+  width: 88px;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    flex-basis var(--ld-dur-move) var(--ld-ease-travel),
+    width var(--ld-dur-move) var(--ld-ease-travel),
+    opacity var(--ld-dur-feedback) var(--ld-ease-feedback);
+}
+
+.widget-rail.is-hidden {
+  flex-basis: 0;
+  width: 0;
+  opacity: 0;
+}
+
+.widget-rail-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 88px;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0 6px;
+  background-color: rgba(0, 0, 0, 0.1);
+  border-right: 1px solid var(--wg-line);
+}
+
+.widget-rail-inner::-webkit-scrollbar {
+  width: 6px;
+}
+
+.widget-rail-inner::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.widget-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 100%;
+  padding: 9px 10px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0;
+  font-size: var(--ld-fs-micro);
+  line-height: 1.2;
+  text-align: left;
+  color: rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+}
+
+.widget-tab:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.widget-tab.is-active {
+  background-color: var(--ld-accent);
+  border-color: var(--ld-accent);
+  color: var(--ld-on-accent);
+  font-weight: 700;
+}
+
+.widget-tab-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.widget-section-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px 4px;
+}
+
+.widget-section-icon {
+  display: inline-flex;
+  flex: none;
+  opacity: 0.8;
+}
+
+.widget-section-name {
+  overflow: hidden;
+  font-size: var(--ld-fs-caption);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-section-count {
+  font-size: var(--ld-fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--wg-muted);
+}
+
+.widget-add {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  margin: 4px 10px 8px;
+  padding: 0 9px;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0;
+  transition:
+    background-color var(--ld-dur-feedback) var(--ld-ease-feedback),
+    border-color var(--ld-dur-feedback) var(--ld-ease-feedback);
+}
+
+.widget-add:focus-within {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: var(--wg-accent);
+}
+
+.widget-add-icon {
+  display: inline-flex;
+  flex: none;
+  opacity: 0.72;
+}
+
+.widget-add-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: var(--ld-fs-body-sm);
+  color: #fff;
+}
+
+.widget-add-input::placeholder {
+  color: var(--wg-muted);
+}
+
+.widget-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 10px;
+}
+
+.widget-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.widget-list::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.widget-list::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.28);
+}
+
+.widget-tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.widget-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: 0;
+  transition:
+    background-color var(--ld-dur-feedback) var(--ld-ease-feedback),
+    opacity var(--ld-dur-feedback) var(--ld-ease-feedback);
+}
+
+.widget-task:hover {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+.widget-task.is-color-red {
+  background-color: rgba(224, 90, 78, 0.2);
+}
+
+.widget-task.is-color-orange {
+  background-color: rgba(224, 162, 50, 0.2);
+}
+
+.widget-task.is-color-yellow {
+  background-color: rgba(219, 195, 58, 0.18);
+}
+
+.widget-task.is-color-green {
+  background-color: rgba(31, 138, 91, 0.22);
+}
+
+.widget-task.is-color-blue {
+  background-color: rgba(67, 87, 248, 0.22);
+}
+
+.widget-task.is-color-purple {
+  background-color: rgba(139, 124, 255, 0.22);
+}
+
+.widget-task.is-menu-open {
+  outline: 1px solid var(--wg-accent);
+  outline-offset: -1px;
+}
+
+.widget-task.is-completing {
+  opacity: 0.6;
+}
+
+.widget-task.is-completing .widget-task-title {
+  color: var(--wg-muted);
+  text-decoration: line-through;
+}
+
+.widget-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  padding: 0;
+  background-color: transparent;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border-radius: 0;
+  cursor: pointer;
+  transition:
+    background-color var(--ld-dur-feedback) var(--ld-ease-feedback),
+    border-color var(--ld-dur-feedback) var(--ld-ease-feedback);
+}
+
+.widget-check:hover {
+  border-color: var(--wg-accent);
+}
+
+.widget-check.is-checked {
+  background-color: var(--wg-accent);
+  border-color: var(--wg-accent);
+}
+
+.widget-check.is-checked :deep(.pxi) {
+  background-color: var(--wg-accent-ink);
+}
+
+.widget-task-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.widget-task-title {
+  font-size: var(--ld-fs-body-sm);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.widget-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 3px;
+}
+
+.widget-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 1px 0;
+  background-color: transparent;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--wg-muted);
+  cursor: pointer;
+}
+
+.widget-step.is-busy {
+  opacity: 0.5;
+}
+
+.widget-step-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 0;
+}
+
+.widget-step-check.is-done {
+  background-color: var(--wg-accent);
+  border-color: var(--wg-accent);
+}
+
+.widget-step-check.is-done :deep(.pxi) {
+  background-color: var(--wg-accent-ink);
+}
+
+.widget-step-title {
+  font-size: var(--ld-fs-micro);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.widget-step-title.is-done {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.widget-step:hover .widget-step-title {
+  color: var(--wg-text);
+}
+
+.widget-empty {
+  padding: 36px 16px;
+  font-size: var(--ld-fs-caption);
+  text-align: center;
+  color: var(--wg-muted);
+}
+
+.widget-color-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.widget-color {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.widget-color.is-selected {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.widget-color.is-none {
+  background-color: transparent;
+  border-style: dashed;
+}
+
+.widget-color.is-red {
+  background-color: #e05a4e;
+}
+
+.widget-color.is-orange {
+  background-color: #e0a232;
+}
+
+.widget-color.is-yellow {
+  background-color: #dbc33a;
+}
+
+.widget-color.is-green {
+  background-color: #1f8a5b;
+}
+
+.widget-color.is-blue {
+  background-color: #4357f8;
+}
+
+.widget-color.is-purple {
+  background-color: #8b7cff;
+}
+
+.widget-color.is-none :deep(.pxi) {
+  opacity: 0.6;
+}
+</style>

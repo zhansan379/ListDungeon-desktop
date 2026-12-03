@@ -16,6 +16,7 @@ import type {
 } from '../rows';
 import { rebuildDailyStats } from '../services/statsService';
 import { insertEvent, type CommandContext } from '../commands/common';
+import { REVIEW_INSERT_SQL, reviewInsertParams } from '../commands/reviewSql';
 
 export interface ExportBundle {
   format: 'listdungeon.export';
@@ -211,33 +212,8 @@ async function importReviews(
       'review',
       'id',
       review.id,
-      `INSERT INTO review (
-         id, card_id, schedule_id, next_schedule_id, rating, reviewed_at,
-         local_date, elapsed_days, scheduled_interval_days, review_duration_ms,
-         stability_before, stability_after,
-         difficulty_before, difficulty_after, next_due_at,
-         is_reward_eligible, algo_version, device_id
-       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [
-        review.id,
-        review.card_id,
-        review.schedule_id,
-        review.next_schedule_id ?? review.schedule_id,
-        review.rating,
-        review.reviewed_at,
-        review.local_date ?? '',
-        review.elapsed_days,
-        review.scheduled_interval_days,
-        review.review_duration_ms,
-        review.stability_before,
-        review.stability_after,
-        review.difficulty_before,
-        review.difficulty_after,
-        review.next_due_at,
-        review.is_reward_eligible,
-        review.algo_version,
-        review.device_id,
-      ],
+      REVIEW_INSERT_SQL,
+      reviewInsertParams(review),
     );
     if (inserted) added += 1;
     else skipped += 1;

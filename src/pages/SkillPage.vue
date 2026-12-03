@@ -13,6 +13,7 @@ import CardEditorPanel from '@/components/skill/CardEditorPanel.vue';
 import StudyPoolPanel from '@/components/skill/StudyPoolPanel.vue';
 import BuiltinDeckDialog from '@/components/skill/BuiltinDeckDialog.vue';
 import SkillContextMenu from '@/components/skill/SkillContextMenu.vue';
+import DetailResizer from '@/components/DetailResizer.vue';
 import { useSkillStore } from '@/stores/skill';
 import type { CardWithState, DeckSummary } from '@/data/services/skillService';
 import type { DeckGroupRow, DeckRow } from '@/data/rows';
@@ -23,7 +24,6 @@ import { deleteCard, setCardStudyPool } from '@/data/commands/skillCommands';
 import { confirmModal } from '@/platform/confirm';
 import { storage } from '@/platform/storage';
 import { useToast } from '@/composables/useToast';
-import { usePaneResize } from '@/composables/usePaneResize';
 
 type CardEditorTarget = { mode: 'create' | 'edit'; cardId?: string };
 type CardViewMode = 'list' | 'preview';
@@ -104,28 +104,11 @@ function defaultDetailWidth(): number {
   return Math.max(320, window.innerWidth - sidebar - subnav - card - 9);
 }
 
-const {
-  width: detailWidth,
-  maxWidth: detailMaxWidth,
-  minWidth: detailMinWidth,
-  resizing: detailResizing,
-  onPointerDown: onDetailResizeDown,
-  onPointerMove: onDetailResizeMove,
-  onPointerUp: onDetailResizeUp,
-  onPointerCancel: onDetailResizeCancel,
-  onLostPointerCapture: onDetailResizeLostCapture,
-  onKeydown: onDetailResizeKeydown,
-  reset: resetDetailWidth,
-} = usePaneResize({
-  container: layoutRef,
-  storageKey: DETAIL_WIDTH_KEY,
-  defaultWidth: defaultDetailWidth,
-  minWidth: 320,
-  maxWidth: 1600,
-  // 至少给卡片列表留下 292px + 9px 分界线。
-  reservedWidth: 301,
-});
+function layoutContainer(): HTMLElement | null {
+  return layoutRef.value;
+}
 
+const detailWidth = ref(defaultDetailWidth());
 const filteredCards = computed(() =>
   filterCards(cards.value, {
     query: query.value,
@@ -584,24 +567,16 @@ onUnmounted(() => {
         />
 
         <template v-if="detailOpen">
-          <div
-            class="detail-resizer"
-            :class="{ 'is-active': detailResizing }"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="调整卡片详情宽度"
-            aria-controls="skill-detail-pane"
-            :aria-valuemin="detailMinWidth"
-            :aria-valuemax="detailMaxWidth"
-            :aria-valuenow="detailWidth"
-            tabindex="0"
-            @pointerdown="onDetailResizeDown"
-            @pointermove="onDetailResizeMove"
-            @pointerup="onDetailResizeUp"
-            @pointercancel="onDetailResizeCancel"
-            @lostpointercapture="onDetailResizeLostCapture"
-            @keydown="onDetailResizeKeydown"
-            @dblclick.prevent="resetDetailWidth"
+          <DetailResizer
+            :container="layoutContainer"
+            :storage-key="DETAIL_WIDTH_KEY"
+            :default-width="defaultDetailWidth"
+            :min-width="320"
+            :max-width="1600"
+            :reserved-width="301"
+            label="调整卡片详情宽度"
+            controls="skill-detail-pane"
+            @update:width="detailWidth = $event"
           />
 
           <section id="skill-detail-pane" class="detail-pane">
@@ -801,39 +776,6 @@ onUnmounted(() => {
 .detail-pane-body {
   flex: 1;
   min-height: 0;
-}
-
-.detail-resizer {
-  position: relative;
-  flex: 0 0 9px;
-  width: 9px;
-  min-height: 0;
-  background: transparent;
-  cursor: col-resize;
-  touch-action: none;
-}
-
-.detail-resizer::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: var(--ld-stroke-w);
-  transform: translateX(-50%);
-  background-color: var(--ld-stroke);
-  transition: background-color var(--ld-dur-feedback) var(--ld-ease-feedback);
-}
-
-.detail-resizer:hover::before,
-.detail-resizer:focus-visible::before,
-.detail-resizer.is-active::before {
-  width: 4px;
-  background-color: var(--ld-accent);
-}
-
-.detail-resizer:focus-visible {
-  outline-offset: -1px;
 }
 
 .detail-empty {

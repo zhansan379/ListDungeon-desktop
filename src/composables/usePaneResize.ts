@@ -2,8 +2,8 @@ import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import { storage } from '@/platform/storage';
 
 export interface PaneResizeOptions {
-  /** 两栏共同的父容器，用来算可用宽度 */
-  container: Ref<HTMLElement | null>;
+  /** 两栏共同的父容器，用来算可用宽度；可以传 ref，也可以传 getter */
+  container: Ref<HTMLElement | null> | (() => HTMLElement | null);
   /** 宽度偏好写入的存储键 */
   storageKey: string;
   /** 首次使用时的宽度；给函数可以跟随窗口比例 */
@@ -49,6 +49,11 @@ export function usePaneResize(options: PaneResizeOptions) {
   const maxWidth = ref(options.maxWidth);
   const width = computed(() => Math.min(preferred.value, maxWidth.value));
   const resizing = ref(false);
+  const container = computed(() =>
+    typeof options.container === 'function'
+      ? options.container()
+      : options.container.value,
+  );
 
   let startX = 0;
   let startWidth = 0;
@@ -90,7 +95,7 @@ export function usePaneResize(options: PaneResizeOptions) {
     setMaxWidth(el.getBoundingClientRect().width);
   }
 
-  watch(options.container, attach, { flush: 'post', immediate: true });
+  watch(container, attach, { flush: 'post', immediate: true });
 
   function finishDrag(target: EventTarget | null, persist: boolean): void {
     if (!resizing.value) return;
@@ -141,11 +146,7 @@ export function usePaneResize(options: PaneResizeOptions) {
 
   function onKeydown(event: KeyboardEvent): void {
     const delta =
-      event.key === 'ArrowLeft'
-        ? step
-        : event.key === 'ArrowRight'
-          ? -step
-          : 0;
+      event.key === 'ArrowLeft' ? step : event.key === 'ArrowRight' ? -step : 0;
     if (event.key === 'Home') {
       event.preventDefault();
       setWidth(minWidth);

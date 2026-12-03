@@ -39,7 +39,6 @@ function writeNotified(map: Record<string, number>): void {
   storage.setJson(NOTIFIED_KEY, Object.fromEntries(entries));
 }
 
-
 async function ensurePermission(): Promise<boolean> {
   if (isTauri()) {
     try {

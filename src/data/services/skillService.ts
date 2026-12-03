@@ -9,6 +9,7 @@ import type {
   ReviewRow,
 } from '../rows';
 import type { AppDatabase } from '../sqlite/appDatabase';
+import { emptyMemoryState, loadMemoryStateMap } from './cardState';
 
 export interface DeckSummary {
   deck: DeckRow;
@@ -215,12 +216,7 @@ export async function getDeckDetail(
     }
 
     const ids = cards.map((card) => card.id);
-    const placeholders = ids.map(() => '?').join(',');
-    const states = await tx.all<MemoryStateRow>(
-      `SELECT * FROM memory_state WHERE card_id IN (${placeholders})`,
-      ids,
-    );
-    const stateById = new Map(states.map((state) => [state.card_id, state]));
+    const stateById = await loadMemoryStateMap(tx, ids);
 
     return {
       deck,
@@ -272,25 +268,7 @@ export async function getCardDetail(
 
     return {
       card,
-      state: state ?? {
-        card_id: cardId,
-        last_interval_days: 0,
-        due_at: null,
-        schedule_id: null,
-        last_rating: null,
-        review_count: 0,
-        stability: null,
-        difficulty: null,
-        retrievability: null,
-        updated_at: card.updated_at,
-        first_reviewed_at: null,
-        first_review_local_date: null,
-        in_study_pool: 1,
-        study_added_local_date: null,
-        fsrs_state: null,
-        fsrs_lapses: null,
-        fsrs_last_review: null,
-      },
+      state: state ?? emptyMemoryState(card),
       lastReview: lastReview ?? null,
       chapter: chapter ?? null,
       chapters,

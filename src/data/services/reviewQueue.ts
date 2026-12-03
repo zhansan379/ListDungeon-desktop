@@ -3,6 +3,7 @@ import type { RawSql } from '../driver';
 import type { AppDatabase } from '../sqlite/appDatabase';
 import { getMetaNumber } from '../commands/common';
 import { REVIEW_PER_NEW } from './settingsService';
+import { loadMemoryStateMap } from './cardState';
 
 export interface ReviewQueueItem {
   card: CardRow;
@@ -250,12 +251,7 @@ export async function listNewCardCandidates(
 
     if (rows.length === 0) return [];
     const ids = rows.map((row) => row.id);
-    const placeholders = ids.map(() => '?').join(',');
-    const states = await tx.all<MemoryStateRow>(
-      `SELECT * FROM memory_state WHERE card_id IN (${placeholders})`,
-      ids,
-    );
-    const stateById = new Map(states.map((state) => [state.card_id, state]));
+    const stateById = await loadMemoryStateMap(tx, ids);
 
     return rows.flatMap((row) => {
       const state = stateById.get(row.id);
@@ -292,18 +288,14 @@ async function loadItems(
   ids: readonly string[],
   placeholders = ids.map(() => '?').join(','),
 ): Promise<Array<{ card: CardRow; state: MemoryStateRow; rewarded: boolean }>> {
-  const states = await tx.all<MemoryStateRow>(
-    `SELECT * FROM memory_state WHERE card_id IN (${placeholders})`,
-    ids,
-  );
+  const stateById = await loadMemoryStateMap(tx, ids);
   const cards = await tx.all<CardRow>(
     `SELECT * FROM card WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
     ids,
   );
-  const stateById = new Map(states.map((state) => [state.card_id, state]));
   const cardById = new Map(cards.map((card) => [card.id, card]));
 
-  const rewardKeys = states
+  const rewardKeys = [...stateById.values()]
     .filter((state) => state.schedule_id)
     .map((state) => `review:${state.card_id}:${state.schedule_id}`);
   const rewarded = new Set<string>();

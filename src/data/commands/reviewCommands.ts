@@ -19,6 +19,7 @@ import {
   totalXP,
   type CommandContext,
 } from './common';
+import { insertReviewRow } from './reviewSql';
 
 const RATINGS: readonly Rating[] = ['again', 'hard', 'good'];
 
@@ -140,35 +141,7 @@ export async function recordReview(
       device_id: ctx.deviceId,
     };
 
-    await tx.exec(
-      `INSERT INTO review (
-         id, card_id, schedule_id, next_schedule_id, rating, reviewed_at,
-         local_date, elapsed_days, scheduled_interval_days, review_duration_ms,
-         stability_before, stability_after,
-         difficulty_before, difficulty_after, next_due_at,
-         is_reward_eligible, algo_version, device_id
-       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [
-        review.id,
-        review.card_id,
-        review.schedule_id,
-        review.next_schedule_id,
-        review.rating,
-        review.reviewed_at,
-        review.local_date,
-        review.elapsed_days,
-        review.scheduled_interval_days,
-        review.review_duration_ms,
-        review.stability_before,
-        review.stability_after,
-        review.difficulty_before,
-        review.difficulty_after,
-        review.next_due_at,
-        review.is_reward_eligible,
-        review.algo_version,
-        review.device_id,
-      ],
-    );
+    await insertReviewRow(tx, review);
 
     if (eligible) {
       const seq = await nextSeq(tx, ctx.deviceId);

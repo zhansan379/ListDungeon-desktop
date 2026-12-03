@@ -1,0 +1,143 @@
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { getDatabase } from '@/platform/db';
+import { readActiveFocus } from '@/data/services/focusService';
+import {
+  activeElapsedMs,
+  activeRemainingMs,
+  formatClock,
+  formatCountdown,
+  isFlowState,
+  workOvertimeMs,
+  type ActiveFocusTimer,
+} from '@/domain/focus';
+
+const TICK_MS = 500;
+const REFRESH_MS = 1_000;
+const STARTING_TIMEOUT_MS = 5_000;
+
+/** 悬浮窗的专注计时显示；数据仍来自主窗口写入的 focus_session。 */
+export function useWidgetFocus(options: { isActive: () => boolean }) {
+  const timer = ref<ActiveFocusTimer | null>(null);
+  const now = ref(Date.now());
+  const starting = ref(false);
+
+  let lastReadAt = 0;
+  let startTimer: ReturnType<typeof setTimeout> | null = null;
+  let tickTimer: ReturnType<typeof setInterval> | null = null;
+
+  const running = computed(
+    () => timer.value !== null && timer.value.segmentStart !== null,
+  );
+  const isFlow = computed(() =>
+    timer.value ? isFlowState(timer.value, now.value) : false,
+  );
+  const elapsed = computed(() =>
+    timer.value ? activeElapsedMs(timer.value, now.value) : 0,
+  );
+  const remaining = computed(() =>
+    timer.value ? activeRemainingMs(timer.value, now.value) : 0,
+  );
+  const overtime = computed(() => {
+    const value = timer.value;
+    if (!value) return 0;
+    return workOvertimeMs(elapsed.value, value.mode, value.plannedMs);
+  });
+
+  const clock = computed(() => {
+    const value = timer.value;
+    if (!value) return '00:00';
+    if (isFlow.value) return formatClock(overtime.value);
+    if (value.mode === 'countdown') return formatCountdown(remaining.value);
+    return formatClock(elapsed.value);
+  });
+
+  const progress = computed(() => {
+    const value = timer.value;
+    if (!value) return 0;
+    if (isFlow.value) return 0;
+    if (value.mode !== 'countdown' || value.plannedMs <= 0) return 1;
+    return Math.max(0, Math.min(1, 1 - elapsed.value / value.plannedMs));
+  });
+
+  const status = computed(() => {
+    const value = timer.value;
+    if (!value) return starting.value ? '开始中' : '等待开始';
+    if (value.phase === 'break') {
+      return running.value ? '休息中' : '休息已暂停';
+    }
+    if (!running.value) return '已暂停';
+    if (isFlow.value) return '心流中';
+    return '进行中';
+  });
+
+  async function refresh(): Promise<void> {
+    try {
+      const db = await getDatabase();
+      timer.value = await readActiveFocus(db);
+      if (timer.value) {
+        starting.value = false;
+        if (startTimer) {
+          clearTimeout(startTimer);
+          startTimer = null;
+        }
+      }
+    } catch (errorValue) {
+      console.warn('[ListDungeon] 专注状态读取失败', errorValue);
+    } finally {
+      now.value = Date.now();
+      lastReadAt = Date.now();
+    }
+  }
+
+  function markStarting(): void {
+    starting.value = true;
+    if (startTimer) clearTimeout(startTimer);
+    startTimer = setTimeout(() => {
+      starting.value = false;
+      startTimer = null;
+    }, STARTING_TIMEOUT_MS);
+  }
+
+  function tick(): void {
+    now.value = Date.now();
+    if (options.isActive() && Date.now() - lastReadAt >= REFRESH_MS) {
+      void refresh();
+    }
+  }
+
+  function onVisibility(): void {
+    if (document.visibilityState !== 'visible') return;
+    if (options.isActive()) void refresh();
+  }
+
+  function onFocus(): void {
+    if (options.isActive()) void refresh();
+  }
+
+  onMounted(() => {
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    tickTimer = setInterval(tick, TICK_MS);
+    void refresh();
+  });
+
+  onUnmounted(() => {
+    window.removeEventListener('focus', onFocus);
+    document.removeEventListener('visibilitychange', onVisibility);
+    if (tickTimer) clearInterval(tickTimer);
+    if (startTimer) clearTimeout(startTimer);
+    tickTimer = null;
+    startTimer = null;
+  });
+
+  return {
+    timer,
+    starting,
+    isFlow,
+    clock,
+    status,
+    progress,
+    refresh,
+    markStarting,
+  };
+}

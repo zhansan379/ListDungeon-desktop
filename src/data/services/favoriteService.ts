@@ -1,33 +1,12 @@
 import type { CardRow, MemoryStateRow } from '../rows';
 import type { AppDatabase } from '../sqlite/appDatabase';
+import { emptyMemoryState, loadMemoryStateMap } from './cardState';
 
 export interface FavoriteCard {
   card: CardRow;
   state: MemoryStateRow;
   deckName: string;
   chapterName: string | null;
-}
-
-function emptyState(card: CardRow): MemoryStateRow {
-  return {
-    card_id: card.id,
-    last_interval_days: 0,
-    due_at: null,
-    schedule_id: null,
-    last_rating: null,
-    review_count: 0,
-    stability: null,
-    difficulty: null,
-    retrievability: null,
-    updated_at: card.updated_at,
-    first_reviewed_at: null,
-    first_review_local_date: null,
-    in_study_pool: 1,
-    study_added_local_date: null,
-    fsrs_state: null,
-    fsrs_lapses: null,
-    fsrs_last_review: null,
-  };
 }
 
 export async function listFavorites(db: AppDatabase): Promise<FavoriteCard[]> {
@@ -46,16 +25,11 @@ export async function listFavorites(db: AppDatabase): Promise<FavoriteCard[]> {
     if (rows.length === 0) return [];
 
     const ids = rows.map((row) => row.id);
-    const placeholders = ids.map(() => '?').join(',');
-    const states = await tx.all<MemoryStateRow>(
-      `SELECT * FROM memory_state WHERE card_id IN (${placeholders})`,
-      ids,
-    );
-    const stateById = new Map(states.map((state) => [state.card_id, state]));
+    const stateById = await loadMemoryStateMap(tx, ids);
 
     return rows.map((row) => ({
       card: row,
-      state: stateById.get(row.id) ?? emptyState(row),
+      state: stateById.get(row.id) ?? emptyMemoryState(row),
       deckName: row.deck_name,
       chapterName: row.chapter_name,
     }));

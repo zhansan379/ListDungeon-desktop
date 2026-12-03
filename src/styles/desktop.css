@@ -3,30 +3,6 @@
  * 依赖 styles/theme.css 的 --ld-* 变量；页面级样式写在各自 SFC。
  * ============================================================ */
 
-@font-face {
-  font-family: 'Fusion Pixel';
-  src: url('../assets/fonts/FusionPixel-12px-subset.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('../assets/fonts/Inter-subset.woff2') format('woff2');
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Noto Sans SC';
-  src: url('../assets/fonts/NotoSansSC-subset.woff2') format('woff2');
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
 * {
   box-sizing: border-box;
 }

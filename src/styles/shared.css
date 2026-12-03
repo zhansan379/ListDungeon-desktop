@@ -21,13 +21,6 @@
   color: var(--ld-danger-deep);
 }
 
-.empty {
-  padding: 24px 0;
-  text-align: center;
-  font-size: var(--ld-fs-caption);
-  color: var(--ld-muted);
-}
-
 .modal-actions {
   display: flex;
 }
@@ -38,23 +31,6 @@
 
 .modal-actions > *:first-child {
   margin-right: 8px;
-}
-
-.step-check {
-  width: 18px;
-  height: 18px;
-  margin-right: 10px;
-  flex-shrink: 0;
-  background-color: var(--ld-surface);
-  border: var(--ld-stroke-w) solid var(--ld-stroke);
-  border-radius: var(--ld-radius);
-}
-
-.step-check.is-done {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--ld-accent);
 }
 
 .levelup {
@@ -125,22 +101,6 @@
 .chapter-chip.is-active {
   background-color: var(--ld-accent-soft);
   box-shadow: inset 0 0 0 2px var(--ld-accent);
-}
-
-.chip {
-  padding: 1px 7px;
-  margin: 0 6px 6px 0;
-  font-size: var(--ld-fs-micro);
-  line-height: 1.7;
-  color: var(--ld-text-soft);
-  background-color: var(--ld-bg-alt);
-  border: 1px solid var(--ld-line);
-  border-radius: var(--ld-radius);
-}
-
-.chip.is-overdue {
-  color: var(--ld-danger-text);
-  border-color: var(--ld-danger);
 }
 
 /* 标签/胶囊是操作控件，不参与文本选择，避免双击时误选中文字。 */

@@ -2,6 +2,7 @@ import type { RawSql } from '../driver';
 import type { TaskRow, TaskStepRow } from '../rows';
 import type { AppDatabase } from '../sqlite/appDatabase';
 import { parseTaskTags } from '../../domain/taskMeta';
+import { countTaskTags } from '../../domain/tagStats';
 
 export interface TaskListItem extends TaskRow {
   steps: TaskStepRow[];
@@ -162,14 +163,10 @@ export async function listTaskOverview(
        WHERE t.deleted_at IS NULL`,
     );
 
-    const counts = new Map<string, number>();
     const olderDoneTags: string[] = [];
     let totalDoneCount = 0;
     let olderDoneCount = 0;
     for (const row of stats) {
-      for (const tag of parseTaskTags(row.tags)) {
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
       if (row.status !== 'done') continue;
       totalDoneCount += 1;
       const completedAt = row.completed_at ?? row.updated_at;
@@ -207,12 +204,7 @@ export async function listTaskOverview(
       totalDoneCount,
       olderDoneCount,
       olderDoneTags,
-      tagCounts: [...counts.entries()]
-        .map(([tag, count]) => ({ tag, count }))
-        .sort(
-          (a, b) =>
-            b.count - a.count || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0),
-        ),
+      tagCounts: countTaskTags(stats),
     };
   });
 }

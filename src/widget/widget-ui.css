@@ -1,0 +1,124 @@
+/**
+ * 悬浮窗共用的 UI 原子：头部按钮、弹窗外壳、底部按钮、错误条。
+ * 面板组件各自保留业务样式，这里只放跨组件复用的部分。
+ */
+
+.widget-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.widget-action:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.widget-action.is-active {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.widget-action.is-active .pxi {
+  background-color: var(--wg-accent);
+}
+
+.widget-error {
+  flex-shrink: 0;
+  margin: 0 10px 8px;
+  padding: 6px 9px;
+  background-color: rgba(224, 90, 78, 0.18);
+  border: 1px solid rgba(224, 90, 78, 0.45);
+  border-radius: 0;
+  font-size: var(--ld-fs-micro);
+  color: #ffd9d4;
+}
+
+.widget-choice {
+  flex: 1;
+  min-height: 30px;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0;
+  font-size: var(--ld-fs-caption);
+  color: var(--wg-text);
+  cursor: pointer;
+}
+
+.widget-choice:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.widget-choice.is-danger {
+  background-color: rgba(224, 90, 78, 0.2);
+  border-color: rgba(224, 90, 78, 0.5);
+  color: #ffd9d4;
+}
+
+.widget-choice.is-danger:hover {
+  background-color: rgba(224, 90, 78, 0.3);
+}
+
+.widget-choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.widget-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background-color: rgba(0, 0, 0, 0.42);
+}
+
+.widget-dialog {
+  width: 100%;
+  max-width: 250px;
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+  padding: 12px 14px 16px;
+  background-color: var(--wg-dialog);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0;
+}
+
+.widget-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: var(--ld-fs-caption);
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.widget-dialog-text {
+  margin: 0 0 14px;
+  font-size: var(--ld-fs-caption);
+  line-height: 1.6;
+  word-break: break-word;
+  color: var(--wg-muted);
+}
+
+.widget-dialog-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.widget-root button:focus-visible,
+.widget-root .widget-opacity:focus-visible,
+.widget-root .widget-checkbox:focus-visible {
+  outline: 2px solid var(--wg-accent);
+  outline-offset: 1px;
+}

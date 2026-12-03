@@ -11,12 +11,14 @@ import QuestDetail from '@/components/QuestDetail.vue';
 import QuestArchive from '@/components/quest/QuestArchive.vue';
 import QuadrantBoard from '@/components/quest/QuadrantBoard.vue';
 import QuadrantAssignDialog from '@/components/quest/QuadrantAssignDialog.vue';
+import DetailResizer from '@/components/DetailResizer.vue';
 import { useQuestStore } from '@/stores/quest';
 import { useFocusStore } from '@/stores/focus';
 import { useMottoStore } from '@/stores/motto';
 import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
 import { openFloatingWidget } from '@/platform/floatingWidget';
 import { parseTaskTags } from '@/domain/taskMeta';
+import { countTaskTags } from '@/domain/tagStats';
 import { QUADRANTS, parseQuadrant, type Quadrant } from '@/domain/quadrant';
 import type { FocusMode } from '@/domain/focus';
 import type { TaskListItem } from '@/data/services/taskService';
@@ -27,7 +29,6 @@ import { makeCommandContext } from '@/platform/appContext';
 import { messageOf } from '@/utils/error';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
 import { useDragReorder } from '@/composables/useDragReorder';
-import { usePaneResize } from '@/composables/usePaneResize';
 
 const quest = useQuestStore();
 const focus = useFocusStore();
@@ -151,20 +152,7 @@ const unclassifiedBoardTasks = computed(() =>
   boardTasks.value.filter((task) => !parseQuadrant(task.quadrant)),
 );
 
-const doneTagCounts = computed(() => {
-  const counts = new Map<string, number>();
-  for (const task of doneTasks.value) {
-    for (const tag of parseTaskTags(task.tags)) {
-      counts.set(tag, (counts.get(tag) ?? 0) + 1);
-    }
-  }
-  return [...counts.entries()]
-    .map(([tag, count]) => ({ tag, count }))
-    .sort(
-      (a, b) =>
-        b.count - a.count || (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0),
-    );
-});
+const doneTagCounts = computed(() => countTaskTags(doneTasks.value));
 
 const selectedTask = computed(
   () => quest.tasks.find((task) => task.id === selectedId.value) ?? null,
@@ -183,30 +171,17 @@ const focusIsThis = computed(
 const listScrollRef = ref<HTMLElement | null>(null);
 const layoutRef = ref<HTMLElement | null>(null);
 
-const {
-  width: detailWidth,
-  maxWidth: detailMaxWidth,
-  minWidth: detailMinWidth,
-  resizing: detailResizing,
-  onPointerDown: onDetailResizeDown,
-  onPointerMove: onDetailResizeMove,
-  onPointerUp: onDetailResizeUp,
-  onPointerCancel: onDetailResizeCancel,
-  onLostPointerCapture: onDetailResizeLostCapture,
-  onKeydown: onDetailResizeKeydown,
-  reset: resetDetailWidth,
-} = usePaneResize({
-  container: layoutRef,
-  storageKey: 'listdungeon.detailWidth',
-  defaultWidth: () =>
-    typeof window === 'undefined'
-      ? 380
-      : Math.min(440, Math.max(320, Math.round(window.innerWidth * 0.24))),
-  minWidth: 320,
-  maxWidth: 620,
-  // 窗口最小 1040 时仍给列表留出 380px（另加 9px 分界线），行标题不会被挤成多行。
-  reservedWidth: 389,
-});
+function defaultDetailWidth(): number {
+  return typeof window === 'undefined'
+    ? 380
+    : Math.min(440, Math.max(320, Math.round(window.innerWidth * 0.24)));
+}
+
+function layoutContainer(): HTMLElement | null {
+  return layoutRef.value;
+}
+
+const detailWidth = ref(defaultDetailWidth());
 
 const canReorder = computed(
   () =>
@@ -653,24 +628,16 @@ watch(
       </section>
 
       <template v-if="detailOpen">
-        <div
-          class="detail-resizer"
-          :class="{ 'is-active': detailResizing }"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="调整任务详情宽度"
-          aria-controls="quest-detail-pane"
-          :aria-valuemin="detailMinWidth"
-          :aria-valuemax="detailMaxWidth"
-          :aria-valuenow="detailWidth"
-          tabindex="0"
-          @pointerdown="onDetailResizeDown"
-          @pointermove="onDetailResizeMove"
-          @pointerup="onDetailResizeUp"
-          @pointercancel="onDetailResizeCancel"
-          @lostpointercapture="onDetailResizeLostCapture"
-          @keydown="onDetailResizeKeydown"
-          @dblclick.prevent="resetDetailWidth"
+        <DetailResizer
+          :container="layoutContainer"
+          storage-key="listdungeon.detailWidth"
+          :default-width="defaultDetailWidth"
+          :min-width="320"
+          :max-width="620"
+          :reserved-width="389"
+          label="调整任务详情宽度"
+          controls="quest-detail-pane"
+          @update:width="detailWidth = $event"
         />
 
         <section id="quest-detail-pane" class="detail-pane page-scroll">
@@ -963,39 +930,6 @@ watch(
   color: var(--ld-danger-deep);
   background-color: var(--ld-danger-soft);
   border: 1px solid var(--ld-danger);
-}
-
-.detail-resizer {
-  position: relative;
-  flex: 0 0 9px;
-  width: 9px;
-  min-height: 0;
-  background: transparent;
-  cursor: col-resize;
-  touch-action: none;
-}
-
-.detail-resizer::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: var(--ld-stroke-w);
-  transform: translateX(-50%);
-  background-color: var(--ld-stroke);
-  transition: background-color var(--ld-dur-feedback) var(--ld-ease-feedback);
-}
-
-.detail-resizer:hover::before,
-.detail-resizer:focus-visible::before,
-.detail-resizer.is-active::before {
-  width: 4px;
-  background-color: var(--ld-accent);
-}
-
-.detail-resizer:focus-visible {
-  outline-offset: -1px;
 }
 
 .detail-pane {
