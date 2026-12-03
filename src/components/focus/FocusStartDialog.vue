@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelModal from '@/components/pixel/PixelModal.vue';
 import type { FocusMode } from '@/domain/focus';
@@ -7,12 +7,10 @@ import type { FocusMode } from '@/domain/focus';
 const props = withDefaults(
   defineProps<{
     visible: boolean;
-    taskTitle?: string;
     initialMode?: FocusMode;
     initialMinutes?: number;
   }>(),
   {
-    taskTitle: '自由专注',
     initialMode: 'countdown',
     initialMinutes: 25,
   },
@@ -29,8 +27,6 @@ const mode = ref<FocusMode>('countdown');
 const minutes = ref(25);
 const customSelected = ref(false);
 const customMinutes = ref(45);
-
-const displayTitle = computed(() => props.taskTitle.trim() || '自由专注');
 
 watch(
   () => props.visible,
@@ -68,8 +64,6 @@ function start(): void {
 <template>
   <PixelModal :visible="visible" title="开始专注" @close="emit('close')">
     <div class="focus-setup">
-      <div class="setup-task">{{ displayTitle }}</div>
-
       <div class="setup-label">计时方式</div>
       <div class="setup-modes">
         <button
@@ -105,7 +99,9 @@ function start(): void {
             :class="{ 'is-active': !customSelected && minutes === value }"
             @click="chooseMinutes(value)"
           >
-            {{ value }}<span>分钟</span>
+            <span class="setup-minute-value">
+              {{ value }}<span class="setup-minute-unit">分钟</span>
+            </span>
           </button>
           <button
             type="button"
@@ -142,16 +138,6 @@ function start(): void {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.setup-task {
-  padding: 8px 10px;
-  font-size: var(--ld-fs-caption);
-  line-height: 1.5;
-  color: var(--ld-text-soft);
-  background-color: var(--ld-bg-alt);
-  border-radius: var(--ld-radius);
-  word-break: break-word;
 }
 
 .setup-label {
@@ -199,21 +185,30 @@ function start(): void {
 
 .setup-minute {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
-  gap: 3px;
   min-height: 42px;
+  padding: 0 8px;
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
   font: inherit;
   font-size: var(--ld-fs-number);
   font-weight: 700;
+  line-height: 1;
+  text-align: center;
   color: var(--ld-ink);
   cursor: pointer;
 }
 
-.setup-minute span {
+.setup-minute-value {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px;
+}
+
+.setup-minute-unit {
   font-size: var(--ld-fs-micro);
   font-weight: 400;
   color: var(--ld-muted);
@@ -230,7 +225,7 @@ function start(): void {
   color: var(--ld-on-accent);
 }
 
-.setup-minute.is-active span {
+.setup-minute.is-active .setup-minute-unit {
   color: var(--ld-on-accent);
 }
 

@@ -8,7 +8,20 @@ export interface DragReorderOptions {
   /** 当前可见的有序 id 列表 */
   ids: () => string[];
   /** 拖拽结束后提交新顺序 */
-  commit: (orderedIds: string[]) => void | Promise<void>;
+  commit: (
+    orderedIds: string[],
+    movedId: string,
+    point: { x: number; y: number },
+  ) => void | Promise<void>;
+  ignoreSelector?: string;
+  /** 限制虚拟顺序的落点范围（例如卡片只在所属章节内排序） */
+  bounds?: (id: string) => { min: number; max: number } | null;
+  /** 松手时回调，即使顺序没有变化也会触发（用于跨章节投放） */
+  onDrop?: (
+    orderedIds: string[] | null,
+    movedId: string,
+    point: { x: number; y: number },
+  ) => void | Promise<void>;
   /** 行间距，测不到下一行时兜底用 */
   gap?: number;
   /**
@@ -374,6 +387,11 @@ export function useDragReorder(options: DragReorderOptions) {
       if (desiredCenter > topOf(rowId) + rect.height / 2) target += 1;
     }
 
+    const range = options.bounds?.(dragId);
+    if (range) {
+      target = Math.max(range.min, Math.min(range.max, target));
+    }
+
     const from = list.indexOf(dragId);
     if (target !== from && target >= 0 && target < list.length) {
       const next = list.slice();
@@ -389,6 +407,8 @@ export function useDragReorder(options: DragReorderOptions) {
   function end(): void {
     if (settling.value) return;
     const finalOrder = order.value;
+    const movedId = draggingId.value;
+    const dropPoint = { x: lastPointerX, y: lastPointerY };
     const didDrag = Boolean(draggingId.value);
     if (didDrag) lastDragAt = Date.now();
     armed.value = false;
@@ -401,6 +421,10 @@ export function useDragReorder(options: DragReorderOptions) {
       cleanupDrag();
       return;
     }
+
+    const dropResult = options.onDrop?.(finalOrder, movedId, dropPoint);
+    const dropPromise = Promise.resolve(dropResult);
+    const hasDropTask = dropResult !== undefined;
 
     const token = ++commitToken;
     const changed =
@@ -417,16 +441,24 @@ export function useDragReorder(options: DragReorderOptions) {
       draggingId.value = '';
       shiftY.value = 0;
       resetOffsets();
-      if (!changed) order.value = null;
+      if (!changed && !hasDropTask) order.value = null;
     }, SETTLE_MS);
 
     if (!changed) {
+      if (hasDropTask) {
+        void dropPromise
+          .catch(() => undefined)
+          .finally(() => {
+            if (token === commitToken) order.value = null;
+          });
+      }
       releaseCapture();
       return;
     }
 
     void Promise.resolve()
-      .then(() => options.commit(finalOrder))
+      .then(() => options.commit(finalOrder, movedId, dropPoint))
+      .then(() => dropPromise)
       .catch(() => undefined)
       .finally(() => {
         if (token === commitToken) order.value = null;
@@ -472,7 +504,12 @@ export function useDragReorder(options: DragReorderOptions) {
     if (!event.isPrimary || event.button !== 0) return;
     if (draggingId.value || order.value) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest('.check, button, a, input, textarea')) return;
+    if (
+      target?.closest(
+        options.ignoreSelector ?? '.check, button, a, input, textarea',
+      )
+    )
+      return;
 
     const ids = options.ids();
     if (ids.length < 2 || !ids.includes(id)) return;

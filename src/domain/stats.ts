@@ -82,6 +82,23 @@ export function buildDailyStats(events: readonly StatEvent[]): DailyStat[] {
 }
 
 /**
+ * 历史最长连续行动天数。
+ * 入参按日期升序且不重复（daily_stat 的主键天然满足）。
+ */
+export function bestStreakFromDates(activeDates: readonly string[]): number {
+  let best = 0;
+  let run = 0;
+  let previous = '';
+
+  for (const date of activeDates) {
+    run = previous && date === shiftLocalDate(previous, 1) ? run + 1 : 1;
+    if (run > best) best = run;
+    previous = date;
+  }
+  return best;
+}
+
+/**
  * 连续行动：今天有行动则从今天往前数；今天还没有行动但昨天有时，从昨天往前数。
  * 中断只停止计数，不扣任何内容。
  */

@@ -15,6 +15,11 @@ const router = createRouter({
       component: () => import('@/pages/SkillPage.vue'),
     },
     {
+      path: '/skills/favorites',
+      name: 'skill-favorites',
+      component: () => import('@/pages/FavoritesPage.vue'),
+    },
+    {
       path: '/review',
       name: 'review',
       component: () => import('@/pages/ReviewPage.vue'),

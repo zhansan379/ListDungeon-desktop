@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import DeckGroupList from './DeckGroupList.vue';
+import { useDragReorder } from '@/composables/useDragReorder';
 import type { DeckSummary } from '@/data/services/skillService';
 import type { DeckGroupRow } from '@/data/rows';
 
@@ -8,13 +10,18 @@ const props = defineProps<{
   decks: DeckSummary[];
   groups: DeckGroupRow[];
   selectedDeckId: string;
+  activeChapterId: string;
 }>();
 
 const emit = defineEmits<{
   select: [deckId: string];
+  selectChapter: [deckId: string, chapterId: string];
   deckMenu: [deckId: string, event: MouseEvent];
   groupMenu: [groupId: string, event: MouseEvent];
   newGroup: [];
+  reorderGroups: [orderedIds: string[]];
+  reorderDecks: [orderedIds: string[]];
+  reorderChapters: [deckId: string, orderedIds: string[]];
 }>();
 
 /** 分组顺序跟随后端，未分组的技能系永远排在最后。 */
@@ -30,10 +37,60 @@ const buckets = computed(() => {
     : grouped;
 });
 
+/** 技能系折叠状态：默认只展开当前选中的技能系。 */
+const expandedDecks = ref<Set<string>>(new Set());
+const expandedDeckIds = computed(() => [...expandedDecks.value]);
+
+watch(
+  () => props.selectedDeckId,
+  (deckId) => {
+    if (!deckId) return;
+    // 选中新的技能系时只保留它的章节展开，避免左栏无限变长。
+    expandedDecks.value = new Set([deckId]);
+  },
+  { immediate: true },
+);
+
+function toggleDeck(deckId: string): void {
+  const next = new Set(expandedDecks.value);
+  if (next.has(deckId)) next.delete(deckId);
+  else next.add(deckId);
+  expandedDecks.value = next;
+}
+
 function openGroupMenu(groupId: string, event: MouseEvent): void {
   event.stopPropagation();
   emit('groupMenu', groupId, event);
 }
+
+const scrollRef = ref<HTMLElement | null>(null);
+
+const {
+  order: groupDragOrder,
+  draggingId: draggingGroupId,
+  rowStyle: groupRowStyle,
+  onPointerDown: onGroupPointerDown,
+} = useDragReorder({
+  root: () => scrollRef.value,
+  rowSelector: '.group-block.is-sortable',
+  ids: () => props.groups.map((group) => group.id),
+  commit: (orderedIds) => emit('reorderGroups', orderedIds),
+  gap: 12,
+  ignoreSelector: '.deck-menu-btn',
+});
+
+const displayBuckets = computed(() => {
+  const order = groupDragOrder.value;
+  if (!order) return buckets.value;
+  const byKey = new Map(buckets.value.map((bucket) => [bucket.key, bucket]));
+  const ordered = order
+    .map((id) => byKey.get(id))
+    .filter((bucket): bucket is (typeof buckets.value)[number] =>
+      Boolean(bucket),
+    );
+  const ungrouped = buckets.value.find((bucket) => !bucket.group);
+  return ungrouped ? [...ordered, ungrouped] : ordered;
+});
 </script>
 
 <template>
@@ -46,39 +103,58 @@ function openGroupMenu(groupId: string, event: MouseEvent): void {
       </button>
     </div>
 
-    <div class="deck-scroll">
-      <div v-for="bucket in buckets" :key="bucket.key" class="group-block">
-        <div class="group-head">
+    <div ref="scrollRef" class="deck-scroll">
+      <section
+        v-for="bucket in displayBuckets"
+        :key="bucket.key"
+        class="group-block"
+        :class="{
+          'is-sortable': Boolean(bucket.group),
+          'is-dragging': bucket.group?.id === draggingGroupId,
+        }"
+        :style="bucket.group ? groupRowStyle(bucket.key) : undefined"
+      >
+        <div
+          class="group-head"
+          :title="
+            bucket.group
+              ? `${bucket.group.name}（拖动可调整分组顺序）`
+              : undefined
+          "
+          @pointerdown="
+            bucket.group ? onGroupPointerDown(bucket.key, $event) : undefined
+          "
+        >
           <span class="group-name">{{ bucket.group?.name ?? '未分组' }}</span>
           <button
             v-if="bucket.group"
             type="button"
             class="deck-menu-btn"
+            :aria-label="`分组菜单：${bucket.group.name}`"
+            :title="`分组菜单：${bucket.group.name}`"
             @click="openGroupMenu(bucket.group.id, $event)"
           >
             <PixelIcon name="more" :size="16" aria-hidden="true" />
           </button>
         </div>
-        <button
-          v-for="item in bucket.decks"
-          :key="item.deck.id"
-          type="button"
-          class="deck-item"
-          :class="{ 'is-active': item.deck.id === selectedDeckId }"
-          @click="emit('select', item.deck.id)"
-          @contextmenu.prevent="emit('deckMenu', item.deck.id, $event)"
-        >
-          <span class="deck-item-main">
-            <span class="deck-name">{{ item.deck.name }}</span>
-            <span class="deck-meta">
-              {{ item.cardCount }} 张 · Lv.{{ item.deckLevel.level }}
-            </span>
-          </span>
-          <span v-if="item.dueCount" class="due-badge">{{
-            item.dueCount
-          }}</span>
-        </button>
-      </div>
+
+        <DeckGroupList
+          :decks="bucket.decks"
+          :selected-deck-id="selectedDeckId"
+          :expanded-deck-ids="expandedDeckIds"
+          :active-chapter-id="activeChapterId"
+          @select="emit('select', $event)"
+          @select-chapter="
+            (deckId, chapterId) => emit('selectChapter', deckId, chapterId)
+          "
+          @deck-menu="(deckId, event) => emit('deckMenu', deckId, event)"
+          @toggle-deck="toggleDeck"
+          @reorder-decks="emit('reorderDecks', $event)"
+          @reorder-chapters="
+            (deckId, orderedIds) => emit('reorderChapters', deckId, orderedIds)
+          "
+        />
+      </section>
 
       <div v-if="decks.length === 0" class="empty">
         <div class="empty-title">还没有技能系</div>
@@ -92,17 +168,17 @@ function openGroupMenu(groupId: string, event: MouseEvent): void {
 .deck-pane {
   display: flex;
   flex-direction: column;
-  flex: 0 0 208px;
-  width: 208px;
+  width: 100%;
+  height: 100%;
   min-height: 0;
-  border-right: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
+/* 与页面头同一条基线：二级菜单从窗口顶部开始，不做页面内嵌面板。 */
 .pane-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px 6px;
+  padding: 22px 14px 6px;
 }
 
 .pane-title {
@@ -138,6 +214,20 @@ function openGroupMenu(groupId: string, event: MouseEvent): void {
 
 .group-block + .group-block {
   margin-top: 12px;
+}
+
+.group-block.is-sortable .group-head {
+  cursor: grab;
+}
+
+.group-block.is-dragging {
+  position: relative;
+  z-index: 20;
+  padding: 0 4px 4px;
+  background-color: var(--ld-surface);
+  border-radius: var(--ld-radius);
+  box-shadow: var(--ld-drag-shadow);
+  will-change: transform;
 }
 
 .group-head {
@@ -179,70 +269,9 @@ function openGroupMenu(groupId: string, event: MouseEvent): void {
   opacity: 1;
 }
 
-.deck-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 8px;
-  background: transparent;
-  border: var(--ld-stroke-w) solid transparent;
-  border-radius: var(--ld-radius);
-  text-align: left;
-  cursor: pointer;
-}
-
-.deck-item:hover {
-  background-color: var(--ld-accent-soft);
-}
-
-.deck-item.is-active {
-  background-color: var(--ld-accent);
-  border-color: var(--ld-stroke);
-  color: var(--ld-on-accent);
-}
-
-.deck-item-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.deck-name {
-  display: block;
-  overflow: hidden;
-  font-size: var(--ld-fs-body-sm);
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.deck-meta {
-  display: block;
-  margin-top: 1px;
-  font-size: var(--ld-fs-micro);
-  color: var(--ld-muted);
-}
-
-.deck-item.is-active .deck-meta {
-  color: var(--ld-on-accent);
-  opacity: 0.8;
-}
-
-.due-badge {
-  flex-shrink: 0;
-  min-width: 18px;
-  padding: 0 5px;
-  font-size: var(--ld-fs-micro);
-  text-align: center;
-  color: var(--ld-on-danger);
-  background-color: var(--ld-danger);
-  border-radius: 999px;
-}
-
 @media (max-width: 1180px) {
-  .deck-pane {
-    flex-basis: 170px;
-    width: 170px;
+  .pane-head {
+    padding: 18px 12px 6px;
   }
 }
 </style>

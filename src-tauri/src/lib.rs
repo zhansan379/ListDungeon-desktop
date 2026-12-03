@@ -57,30 +57,40 @@ fn db_path(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
 fn open_connection(app: &tauri::AppHandle, name: &str) -> Result<Connection, String> {
     let path = db_path(app, name)?;
     let conn = Connection::open(path).map_err(|error| format!("DB_OPEN_FAILED: {error}"))?;
-    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;")
-        .map_err(|error| format!("DB_PRAGMA_FAILED: {error}"))?;
+    // busy_timeout：主窗口与悬浮窗各有独立连接，WAL 下写-写相遇时排队而不是直接报错。
+    conn.execute_batch(
+        "PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 3000;",
+    )
+    .map_err(|error| format!("DB_PRAGMA_FAILED: {error}"))?;
     let _: String = conn
         .query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))
         .map_err(|error| format!("DB_WAL_FAILED: {error}"))?;
     Ok(conn)
 }
 
+/// 每个窗口一条连接：多窗口共用一条连接时，A 的 BEGIN 和 B 的 BEGIN 会互相穿插。
+fn connection_key(webview: &tauri::Webview, name: &str) -> String {
+    format!("{}::{name}", webview.label())
+}
+
 fn with_connection<T>(
     app: &tauri::AppHandle,
     state: &DbState,
+    webview: &tauri::Webview,
     name: &str,
     run: impl FnOnce(&Connection) -> Result<T, String>,
 ) -> Result<T, String> {
+    let key = connection_key(webview, name);
     let mut conns = state
         .conns
         .lock()
         .map_err(|error| format!("DB_LOCK_FAILED: {error}"))?;
-    if !conns.contains_key(name) {
+    if !conns.contains_key(&key) {
         let conn = open_connection(app, name)?;
-        conns.insert(name.to_string(), conn);
+        conns.insert(key.clone(), conn);
     }
     let conn = conns
-        .get(name)
+        .get(&key)
         .ok_or_else(|| "DB_CONNECTION_MISSING".to_string())?;
     run(conn)
 }
@@ -110,11 +120,12 @@ fn row_to_json(row: &rusqlite::Row<'_>, names: &[String]) -> rusqlite::Result<Va
 fn db_exec(
     app: tauri::AppHandle,
     state: tauri::State<'_, DbState>,
+    webview: tauri::Webview,
     name: String,
     sql: String,
     params: Vec<Value>,
 ) -> Result<(), String> {
-    with_connection(&app, &state, &name, |conn| {
+    with_connection(&app, &state, &webview, &name, |conn| {
         // SCHEMA_V1 等建库脚本是多条语句，必须走 execute_batch；
         // BEGIN / COMMIT / 单条 DDL 仍走 prepare + execute，避免批量执行器影响事务边界。
         let trimmed = sql.trim();
@@ -139,11 +150,12 @@ fn db_exec(
 fn db_all(
     app: tauri::AppHandle,
     state: tauri::State<'_, DbState>,
+    webview: tauri::Webview,
     name: String,
     sql: String,
     params: Vec<Value>,
 ) -> Result<Vec<Value>, String> {
-    with_connection(&app, &state, &name, |conn| {
+    with_connection(&app, &state, &webview, &name, |conn| {
         let mut stmt = conn
             .prepare(&sql)
             .map_err(|error| format!("DB_PREPARE_FAILED: {error}"))?;
@@ -172,25 +184,28 @@ fn db_all(
 fn db_get(
     app: tauri::AppHandle,
     state: tauri::State<'_, DbState>,
+    webview: tauri::Webview,
     name: String,
     sql: String,
     params: Vec<Value>,
 ) -> Result<Vec<Value>, String> {
-    db_all(app, state, name, sql, params)
+    db_all(app, state, webview, name, sql, params)
 }
 
 #[tauri::command]
 fn db_close(
     app: tauri::AppHandle,
     state: tauri::State<'_, DbState>,
+    webview: tauri::Webview,
     name: String,
 ) -> Result<(), String> {
     let _ = &app;
+    let key = connection_key(&webview, &name);
     let mut conns = state
         .conns
         .lock()
         .map_err(|error| format!("DB_LOCK_FAILED: {error}"))?;
-    if let Some(conn) = conns.remove(&name) {
+    if let Some(conn) = conns.remove(&key) {
         conn.close()
             .map_err(|(_, error)| format!("DB_CLOSE_FAILED: {error}"))?;
     }
@@ -296,6 +311,75 @@ fn notify_desktop(app: tauri::AppHandle, title: String, body: String) -> Result<
     }
 }
 
+const QUEST_WIDGET_LABEL: &str = "quest-widget";
+
+/// 桌面待办悬浮窗：首次点击创建在右上角，之后只切换显示/隐藏。
+/// 独立窗口始终置顶、不进任务栏、无系统边框，透明度由页面 CSS 控制。
+///
+/// 必须声明为 async：同步命令在 WebView 主线程执行，而 `is_visible` / `primary_monitor`
+/// 会向事件循环发消息并阻塞等待，在主线程上调用会直接卡死整个应用。
+#[tauri::command]
+async fn toggle_quest_widget(app: tauri::AppHandle) -> Result<bool, String> {
+    if let Some(window) = app.get_webview_window(QUEST_WIDGET_LABEL) {
+        let visible = window
+            .is_visible()
+            .map_err(|error| format!("WIDGET_VISIBILITY_FAILED: {error}"))?;
+        if visible {
+            window
+                .hide()
+                .map_err(|error| format!("WIDGET_HIDE_FAILED: {error}"))?;
+            return Ok(false);
+        }
+        window
+            .show()
+            .map_err(|error| format!("WIDGET_SHOW_FAILED: {error}"))?;
+        window
+            .set_focus()
+            .map_err(|error| format!("WIDGET_FOCUS_FAILED: {error}"))?;
+        return Ok(true);
+    }
+
+    let window = tauri::WebviewWindowBuilder::new(
+        &app,
+        QUEST_WIDGET_LABEL,
+        tauri::WebviewUrl::App("widget.html".into()),
+    )
+    .title("ListDungeon 待办")
+    .inner_size(360.0, 560.0)
+    .min_inner_size(300.0, 360.0)
+    .resizable(true)
+    .maximizable(false)
+    .minimizable(false)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .shadow(false)
+    .visible(false)
+    .build()
+    .map_err(|error| format!("WIDGET_CREATE_FAILED: {error}"))?;
+
+    if let Ok(Some(monitor)) = window.primary_monitor() {
+        let scale = monitor.scale_factor();
+        let monitor_size = monitor.size();
+        let monitor_pos = monitor.position();
+        let width = (360.0 * scale) as i32;
+        let margin = (18.0 * scale) as i32;
+        let top = (56.0 * scale) as i32;
+        let x = monitor_pos.x + monitor_size.width as i32 - width - margin;
+        let y = monitor_pos.y + top;
+        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+
+    window
+        .show()
+        .map_err(|error| format!("WIDGET_SHOW_FAILED: {error}"))?;
+    window
+        .set_focus()
+        .map_err(|error| format!("WIDGET_FOCUS_FAILED: {error}"))?;
+    Ok(true)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -319,7 +403,12 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                // 悬浮窗的位置由前端 localStorage 记忆，避免“上次是隐藏状态”时又被恢复成隐藏
+                .with_denylist(&[QUEST_WIDGET_LABEL])
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(DbState::default())
@@ -332,7 +421,8 @@ pub fn run() {
             file_read_text,
             file_write_text,
             file_read_base64,
-            notify_desktop
+            notify_desktop,
+            toggle_quest_widget
         ])
         .run(tauri::generate_context!())
         .expect("error while running ListDungeon");

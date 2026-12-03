@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildDailyStats, streakFromDates } from '../src/domain/stats';
+import {
+  buildDailyStats,
+  bestStreakFromDates,
+  streakFromDates,
+} from '../src/domain/stats';
 import { localDate } from '../src/domain/time';
 import type { StatEvent } from '../src/domain/types';
 
@@ -132,6 +136,24 @@ describe('buildDailyStats', () => {
       xpGained: 8,
       active: true,
     });
+  });
+});
+
+describe('bestStreakFromDates', () => {
+  it('returns the longest run even when it ends before today', () => {
+    expect(
+      bestStreakFromDates([
+        '2026-11-01',
+        '2026-11-02',
+        '2026-11-03',
+        '2026-11-10',
+        '2026-11-11',
+      ]),
+    ).toBe(3);
+  });
+
+  it('returns 0 without activity', () => {
+    expect(bestStreakFromDates([])).toBe(0);
   });
 });
 

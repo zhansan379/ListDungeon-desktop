@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue';
+import { computed, onMounted, onUnmounted, watch } from 'vue';
 import { RouterView, useRouter } from 'vue-router';
 import AppSidebar from '@/components/AppSidebar.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
@@ -16,6 +16,13 @@ import {
   syncReminders,
 } from '@/platform/reminder';
 import { resetSceneryForLaunch } from '@/platform/scenery';
+import {
+  listenOpenFocus,
+  listenOpenTask,
+  listenQuestsChanged,
+  listenStartFocus,
+  notifyQuestsChanged,
+} from '@/platform/questSync';
 
 const theme = useThemeStore();
 const focus = useFocusStore();
@@ -45,6 +52,21 @@ function onVisibilityChange(): void {
 }
 
 let unsubscribeReminder: (() => void) | null = null;
+let unsubscribeQuests: (() => void) | null = null;
+let unsubscribeOpenTask: (() => void) | null = null;
+let unsubscribeStartFocus: (() => void) | null = null;
+let unsubscribeOpenFocus: (() => void) | null = null;
+
+/** 任务数据一变就广播给桌面悬浮窗；只比对轻量签名，避免整表深比较。 */
+const questSignature = computed(() =>
+  quest.tasks
+    .map((task) => `${task.id}:${task.status}:${task.updated_at}`)
+    .join('|'),
+);
+
+watch(questSignature, () => {
+  void notifyQuestsChanged('main').catch(() => {});
+});
 
 onMounted(() => {
   theme.syncChrome();
@@ -55,6 +77,45 @@ onMounted(() => {
   void skill.loadDecks();
   void refreshReminders();
 
+  void listenQuestsChanged('main', () => {
+    void quest.refresh().catch(() => {});
+  }).then((unlisten) => {
+    unsubscribeQuests = unlisten;
+  });
+
+  void listenOpenTask((taskId) => {
+    void router.push({ path: '/quests', query: { task: taskId } });
+  }).then((unlisten) => {
+    unsubscribeOpenTask = unlisten;
+  });
+
+  void listenStartFocus((request) => {
+    if (focus.active) {
+      void router.push('/focus');
+      return;
+    }
+    void focus
+      .start({
+        taskId: request.taskId,
+        taskTitle: request.taskTitle,
+        tags: request.tags,
+        mode: 'countdown',
+        plannedMs: request.minutes * 60_000,
+      })
+      .then((started) => {
+        if (started || focus.active) void router.push('/focus');
+      })
+      .catch(() => {});
+  }).then((unlisten) => {
+    unsubscribeStartFocus = unlisten;
+  });
+
+  void listenOpenFocus(() => {
+    void router.push('/focus');
+  }).then((unlisten) => {
+    unsubscribeOpenFocus = unlisten;
+  });
+
   unsubscribeReminder = onReminderClick((task) => {
     if (!task.id) return;
     void router.push({ path: '/quests', query: { task: task.id } });
@@ -64,6 +125,10 @@ onMounted(() => {
 
 onUnmounted(() => {
   unsubscribeReminder?.();
+  unsubscribeQuests?.();
+  unsubscribeOpenTask?.();
+  unsubscribeStartFocus?.();
+  unsubscribeOpenFocus?.();
   document.removeEventListener('visibilitychange', onVisibilityChange);
 });
 </script>

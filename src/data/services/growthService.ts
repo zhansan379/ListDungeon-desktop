@@ -1,7 +1,6 @@
 import { levelFromTotalXP } from '../../domain/level';
-import { streakFromDates } from '../../domain/stats';
+import { bestStreakFromDates, streakFromDates } from '../../domain/stats';
 import {
-  DAY_MS,
   DEFAULT_TZ,
   localDate,
   localDateToEpochInZone,
@@ -30,9 +29,12 @@ export interface GrowthSnapshot {
   today: DailyStat;
   streak: number;
   activeDays: number;
-  totalUpgrades: number;
-  dueToday: number;
-  dueNext7: number;
+  /** 历史最长连续行动天数 */
+  bestStreak: number;
+  /** 累计完成任务次数 */
+  totalTasks: number;
+  /** 累计复习卡次 */
+  totalReviews: number;
   source: { task: number; review: number; focus: number; other: number };
   /** 下标即技能等级 0..5 */
   mastery: number[];
@@ -59,7 +61,6 @@ export async function readGrowth(
   db: AppDatabase,
   options: {
     today: string;
-    now: number;
     days?: number;
     studyDays?: number;
     tz?: string;
@@ -86,8 +87,12 @@ export async function readGrowth(
     const activeDays = await tx.get<{ n: number }>(
       'SELECT COUNT(*) AS n FROM daily_stat WHERE active_flag = 1',
     );
-    const upgrades = await tx.get<{ n: number }>(
-      'SELECT COALESCE(SUM(level_up_count), 0) AS n FROM daily_stat',
+    const taskTotal = await tx.get<{ n: number }>(
+      'SELECT COALESCE(SUM(task_count), 0) AS n FROM daily_stat',
+    );
+    // 卡表里的每一次评分都算复习，含提前复习（不计经验、不写事件）。
+    const reviewTotal = await tx.get<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM review',
     );
     const sources = await tx.all<{ source_type: string; xp: number }>(
       `SELECT source_type, COALESCE(SUM(xp), 0) AS xp
@@ -163,15 +168,6 @@ export async function readGrowth(
       if (key >= forecastEndDate) continue;
       forecastByDate.set(key, (forecastByDate.get(key) ?? 0) + 1);
     }
-
-    const due = await tx.get<{ due_now: number; due_7: number }>(
-      `SELECT
-         (SELECT COUNT(*) FROM memory_state
-            WHERE due_at IS NOT NULL AND due_at <= ?) AS due_now,
-         (SELECT COUNT(*) FROM memory_state
-            WHERE due_at IS NOT NULL AND due_at <= ?) AS due_7`,
-      [options.now, options.now + 7 * DAY_MS],
-    );
 
     const byDate = new Map<string, DailyStat>();
     for (const row of dailyRows) {
@@ -261,9 +257,9 @@ export async function readGrowth(
         options.today,
       ),
       activeDays: Number(activeDays?.n ?? 0),
-      totalUpgrades: Number(upgrades?.n ?? 0),
-      dueToday: Number(due?.due_now ?? 0),
-      dueNext7: Number(due?.due_7 ?? 0),
+      bestStreak: bestStreakFromDates(activeRows.map((row) => row.local_date)),
+      totalTasks: Number(taskTotal?.n ?? 0),
+      totalReviews: Number(reviewTotal?.n ?? 0),
       source,
       mastery,
       days: series,

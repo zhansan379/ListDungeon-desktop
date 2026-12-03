@@ -15,6 +15,7 @@ import { useQuestStore } from '@/stores/quest';
 import { useFocusStore } from '@/stores/focus';
 import { useMottoStore } from '@/stores/motto';
 import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
+import { openFloatingWidget } from '@/platform/floatingWidget';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { QUADRANTS, parseQuadrant, type Quadrant } from '@/domain/quadrant';
 import type { FocusMode } from '@/domain/focus';
@@ -128,6 +129,18 @@ const viewTitle = computed(() =>
 
 function toggleViewMode(): void {
   viewMode.value = viewMode.value === 'list' ? 'calendar' : 'list';
+}
+
+/** 原生窗口在桌面右键菜单之上常驻；浏览器预览退化成独立小窗方便调试。 */
+async function toggleWidget(): Promise<void> {
+  try {
+    await openFloatingWidget('tasks');
+  } catch (errorValue) {
+    const message = messageOf(errorValue);
+    error.value = message;
+    quest.showToast(`悬浮窗打开失败：${message}`);
+    console.error('[ListDungeon] 悬浮窗打开失败', errorValue);
+  }
 }
 
 const boardTasks = computed(() =>
@@ -363,6 +376,11 @@ function openMenu(task: TaskListItem, event: MouseEvent): void {
   menu.value = { task, x: event.clientX, y: event.clientY };
 }
 
+/** 鼠标移出菜单即关闭，不用再点一下空白处。 */
+function closeMenu(): void {
+  menu.value = null;
+}
+
 function openFocus(task: TaskListItem): void {
   menu.value = null;
   if (focusActive.value) {
@@ -440,6 +458,16 @@ watch(
         <div class="page-sub">{{ motto.text }}</div>
       </div>
       <div class="page-header-actions">
+        <PixelButton
+          variant="ghost"
+          size="sm"
+          class="widget-btn"
+          title="打开桌面待办悬浮窗"
+          aria-label="打开桌面待办悬浮窗"
+          @click="toggleWidget"
+        >
+          <PixelIcon name="float" :size="15" aria-hidden="true" />
+        </PixelButton>
         <PixelButton
           v-if="questView.quadrantEnabled"
           variant="ghost"
@@ -668,6 +696,7 @@ watch(
         v-if="menu"
         class="ctx-menu"
         :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
+        @mouseleave="closeMenu"
       >
         <button
           v-if="menu.task.status !== 'done'"
@@ -720,7 +749,6 @@ watch(
 
     <FocusStartDialog
       :visible="focusDialog !== null"
-      :task-title="focusDialog?.title ?? ''"
       @close="focusDialog = null"
       @start="beginFocus"
     />
@@ -743,18 +771,14 @@ watch(
   height: 100%;
 }
 
+.widget-btn {
+  width: 30px;
+  padding: 0;
+}
+
 :global(body.is-reordering) {
   cursor: grabbing;
   user-select: none;
-}
-
-:global(body.is-resizing-pane) {
-  cursor: col-resize;
-  user-select: none;
-}
-
-:global(body.is-resizing-pane *) {
-  cursor: col-resize !important;
 }
 
 .quest-layout {

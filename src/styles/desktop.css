@@ -111,6 +111,16 @@ a {
   padding: 28px 28px 48px;
 }
 
+/* 可拖动分栏进行中：指针离开分界线也不闪烁。 */
+body.is-resizing-pane {
+  cursor: col-resize;
+  user-select: none;
+}
+
+body.is-resizing-pane * {
+  cursor: col-resize !important;
+}
+
 /* ---------- 侧边栏 ---------- */
 
 .app-sidebar {

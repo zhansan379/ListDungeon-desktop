@@ -83,16 +83,18 @@ onMounted(() => {
 
 <template>
   <div class="growth-page page-scroll">
-    <header class="page-header">
-      <div class="page-header-main">
-        <div class="page-eyebrow">GROWTH</div>
-        <h1 class="page-title">成长</h1>
-        <div class="page-sub">累计有效经验、活跃日历与学习节奏</div>
-      </div>
-      <div class="page-header-actions">
-        <PixelButton variant="ghost" size="sm" @click="refresh">
-          刷新
-        </PixelButton>
+    <header class="page-header growth-header">
+      <div class="growth-header-inner">
+        <div class="page-header-main">
+          <div class="page-eyebrow">GROWTH</div>
+          <h1 class="page-title">成长</h1>
+          <div class="page-sub">累计有效经验、活跃日历与学习节奏</div>
+        </div>
+        <div class="page-header-actions">
+          <PixelButton variant="ghost" size="sm" @click="refresh">
+            刷新
+          </PixelButton>
+        </div>
       </div>
     </header>
 
@@ -130,16 +132,16 @@ onMounted(() => {
               <div class="level-stat-label">活跃天数</div>
             </div>
             <div class="level-stat">
-              <div class="level-stat-num">{{ data.totalUpgrades }}</div>
-              <div class="level-stat-label">升级次数</div>
+              <div class="level-stat-num">{{ data.bestStreak }}</div>
+              <div class="level-stat-label">最长连续</div>
             </div>
             <div class="level-stat">
-              <div class="level-stat-num">{{ data.dueToday }}</div>
-              <div class="level-stat-label">今日到期卡</div>
+              <div class="level-stat-num">{{ data.totalReviews }}</div>
+              <div class="level-stat-label">累计复习</div>
             </div>
             <div class="level-stat">
-              <div class="level-stat-num">{{ data.dueNext7 }}</div>
-              <div class="level-stat-label">7 天内到期</div>
+              <div class="level-stat-num">{{ data.totalTasks }}</div>
+              <div class="level-stat-label">完成任务</div>
             </div>
           </div>
         </section>
@@ -207,26 +209,28 @@ onMounted(() => {
           <aside class="growth-col-side">
             <FocusStatsPanel />
 
-            <section class="panel">
-              <div class="panel-title">经验来源</div>
-              <div v-if="sourceItems.length === 0" class="hint">
-                还没有产生经验。
-              </div>
-              <StatBarList v-else :items="sourceItems" :total="sourceTotal" />
-            </section>
+            <div class="growth-side-stack">
+              <section class="panel">
+                <div class="panel-title">经验来源</div>
+                <div v-if="sourceItems.length === 0" class="hint">
+                  还没有产生经验。
+                </div>
+                <StatBarList v-else :items="sourceItems" :total="sourceTotal" />
+              </section>
 
-            <section class="panel">
-              <div class="panel-title">掌握分布</div>
-              <div v-if="masteryTotal === 0" class="hint">
-                还没有复习过的卡片。
-              </div>
-              <StatBarList
-                v-else
-                :items="masteryItems"
-                :total="masteryTotal"
-                tone="accent-2"
-              />
-            </section>
+              <section class="panel">
+                <div class="panel-title">掌握分布</div>
+                <div v-if="masteryTotal === 0" class="hint">
+                  还没有复习过的卡片。
+                </div>
+                <StatBarList
+                  v-else
+                  :items="masteryItems"
+                  :total="masteryTotal"
+                  tone="accent-2"
+                />
+              </section>
+            </div>
           </aside>
         </div>
       </template>
@@ -236,11 +240,27 @@ onMounted(() => {
 
 <style scoped>
 .growth-page {
+  --growth-max: 1280px;
   height: 100%;
 }
 
+/* 宽窗口下头部与内容同宽，避免标题贴左、内容居中。 */
+.growth-header {
+  padding: 0;
+}
+
+.growth-header-inner {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  width: 100%;
+  max-width: var(--growth-max);
+  margin: 0 auto;
+  padding: 22px 28px 14px;
+}
+
 .growth-inner {
-  max-width: 1120px;
+  max-width: var(--growth-max);
 }
 
 .level-panel {
@@ -362,7 +382,16 @@ onMounted(() => {
   min-width: 0;
 }
 
+/* 经验来源 + 掌握分布合成一列，单栏时才能和专注统计并排。 */
+.growth-side-stack {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+
 .growth-columns .panel {
+  min-width: 0;
   margin-top: 0;
 }
 
@@ -376,9 +405,21 @@ onMounted(() => {
   color: var(--ld-muted);
 }
 
-@media (max-width: 1279px) {
+@media (max-width: 1180px) {
+  .growth-header-inner {
+    padding: 18px 20px 12px;
+  }
+}
+
+@media (max-width: 1099px) {
   .growth-columns {
     grid-template-columns: 1fr;
+  }
+
+  /* 单栏时右侧三块放宽会显得很空：专注统计一列，经验来源 + 掌握分布叠另一列。 */
+  .growth-col-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
 }
 </style>

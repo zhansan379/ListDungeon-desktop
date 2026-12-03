@@ -357,6 +357,7 @@ export const useQuestStore = defineStore('quest', () => {
     busy,
     error,
     toast,
+    showToast,
     levelUp,
     init,
     refresh,

@@ -18,6 +18,8 @@ import { completeTask } from '@/data/commands/taskCommands';
 import { getDatabase } from '@/platform/db';
 import { makeCommandContext } from '@/platform/appContext';
 import { confirmModal } from '@/platform/confirm';
+import { openFloatingWidget } from '@/platform/floatingWidget';
+import { notifyQuestsChanged } from '@/platform/questSync';
 import { messageOf } from '@/utils/error';
 
 const focus = useFocusStore();
@@ -39,7 +41,6 @@ const {
 } = storeToRefs(focus);
 
 const setupOpen = ref(false);
-const setupTitle = ref('自由专注');
 const setupMode = ref<FocusMode>('countdown');
 const setupMinutes = ref(25);
 const taskDone = ref(false);
@@ -147,14 +148,9 @@ async function prepare(): Promise<void> {
   }
 }
 
-function openSetup(context?: {
-  taskTitle?: string | null;
-  mode?: FocusMode;
-  minutes?: number;
-}): void {
-  setupTitle.value = context?.taskTitle || '自由专注';
-  setupMode.value = context?.mode ?? 'countdown';
-  setupMinutes.value = context?.minutes ?? 25;
+function openSetup(): void {
+  setupMode.value = 'countdown';
+  setupMinutes.value = 25;
   setupOpen.value = true;
 }
 
@@ -179,11 +175,7 @@ async function startFromSetup(payload: {
 }
 
 function again(): void {
-  const context = lastResult.value ?? lastBreak.value;
-  openSetup({
-    taskTitle: context?.taskTitle || '自由专注',
-    minutes: 25,
-  });
+  openSetup();
 }
 
 async function takeBreak(): Promise<void> {
@@ -233,6 +225,7 @@ async function completeNow(): Promise<void> {
     if (result.status === 'completed') {
       taskDone.value = true;
       showToast(`+${result.xp} XP`);
+      void notifyQuestsChanged('main').catch(() => {});
     } else if (result.status === 'already') {
       taskDone.value = true;
     } else if (result.status === 'not_due') {
@@ -246,6 +239,14 @@ async function completeNow(): Promise<void> {
 function toggleSound(): void {
   const enabled = focus.toggleSound();
   showToast(enabled ? '专注声音已开启' : '专注声音已关闭');
+}
+
+async function openWidgetFocus(): Promise<void> {
+  try {
+    await openFloatingWidget('focus');
+  } catch (errorValue) {
+    showToast(messageOf(errorValue));
+  }
 }
 
 function leave(): void {
@@ -314,6 +315,16 @@ onUnmounted(() => {
         返回
       </button>
       <span class="focus-mode">{{ modeLabel }}</span>
+      <button
+        type="button"
+        class="focus-widget"
+        title="显示桌面专注组件"
+        aria-label="显示桌面专注组件"
+        @click="openWidgetFocus"
+      >
+        <PixelIcon name="float" :size="13" aria-hidden="true" />
+        桌面组件
+      </button>
       <button
         type="button"
         class="focus-sound"
@@ -455,7 +466,6 @@ onUnmounted(() => {
 
     <FocusStartDialog
       :visible="setupOpen"
-      :task-title="setupTitle"
       :initial-mode="setupMode"
       :initial-minutes="setupMinutes"
       @close="setupOpen = false"
@@ -544,6 +554,29 @@ onUnmounted(() => {
   font-size: var(--ld-fs-micro);
   color: rgba(255, 255, 255, 0.85);
   cursor: pointer;
+}
+
+.focus-widget {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 1px 10px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--ld-fs-micro);
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+}
+
+.focus-widget :deep(.pxi) {
+  background-color: currentColor;
+}
+
+.focus-widget:hover {
+  border-color: rgba(255, 255, 255, 0.6);
 }
 
 .focus-sound.is-off {

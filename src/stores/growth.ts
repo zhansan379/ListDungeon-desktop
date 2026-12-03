@@ -35,7 +35,6 @@ export const useGrowthStore = defineStore('growth', () => {
       const tz = getTimeZone();
       data.value = await readGrowth(db.value, {
         today: localDate(now, tz),
-        now,
         tz,
         // 活跃日历展示最近 12 个月；取满一年，避免年视图前几个月没有数据。
         days: 366,

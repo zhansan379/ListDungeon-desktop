@@ -18,6 +18,8 @@ export interface DeckSummary {
   masteredCount: number;
   deckXP: number;
   deckLevel: LevelInfo;
+  /** 二级菜单用：该技能系下的章节，按 sort_order 排序。 */
+  chapters: DeckRow[];
 }
 
 export interface DeckDetail {
@@ -119,6 +121,19 @@ export async function listDeckSummaries(
       [now],
     );
 
+    const chapterRows = await tx.all<DeckRow>(
+      `SELECT * FROM deck
+       WHERE deleted_at IS NULL AND parent_id IS NOT NULL
+       ORDER BY sort_order ASC, created_at ASC, rowid ASC`,
+    );
+    const chaptersByDeck = new Map<string, DeckRow[]>();
+    for (const chapter of chapterRows) {
+      if (!chapter.parent_id) continue;
+      const bucket = chaptersByDeck.get(chapter.parent_id);
+      if (bucket) bucket.push(chapter);
+      else chaptersByDeck.set(chapter.parent_id, [chapter]);
+    }
+
     return rows.map((row) => {
       const deckXP = Number(row.deck_xp ?? 0);
       return {
@@ -129,6 +144,7 @@ export async function listDeckSummaries(
         masteredCount: Number(row.mastered_count),
         deckXP,
         deckLevel: levelFromTotalXP(deckXP),
+        chapters: chaptersByDeck.get(row.id) ?? [],
       };
     });
   });

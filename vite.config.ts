@@ -22,5 +22,11 @@ export default defineConfig({
     target: ['chrome110', 'safari13'],
     minify: 'esbuild',
     sourcemap: false,
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        widget: fileURLToPath(new URL('./widget.html', import.meta.url)),
+      },
+    },
   },
 });

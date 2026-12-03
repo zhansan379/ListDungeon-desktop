@@ -17,21 +17,20 @@ describe('readGrowth', () => {
     const { db } = await openTestDb();
     const growth = await readGrowth(db, {
       today: '2026-11-29',
-      now: T0,
       days: 30,
     });
 
     expect(growth.level).toMatchObject({ level: 1, totalValidXP: 0 });
     expect(growth.activeDays).toBe(0);
     expect(growth.streak).toBe(0);
-    expect(growth.totalUpgrades).toBe(0);
+    expect(growth.totalTasks).toBe(0);
+    expect(growth.totalReviews).toBe(0);
+    expect(growth.bestStreak).toBe(0);
     expect(growth.today).toMatchObject({ taskCount: 0, reviewCount: 0 });
     expect(growth.source).toEqual({ task: 0, review: 0, focus: 0, other: 0 });
     expect(growth.mastery).toEqual([0, 0, 0, 0, 0, 0]);
     expect(growth.days).toHaveLength(30);
     expect(growth.days.every((day) => !day.active)).toBe(true);
-    expect(growth.dueToday).toBe(0);
-    expect(growth.dueNext7).toBe(0);
     // 没有历史学习记录时从今天开始，并保留未来 7 天预测窗口（含今天）。
     expect(growth.study).toHaveLength(7);
     expect(growth.study[0]?.localDate).toBe('2026-11-29');
@@ -65,7 +64,6 @@ describe('readGrowth', () => {
 
     const growth = await readGrowth(db, {
       today: '2026-11-29',
-      now: T0 + 5_000,
       days: 30,
     });
 
@@ -84,7 +82,9 @@ describe('readGrowth', () => {
     });
     expect(growth.activeDays).toBe(1);
     expect(growth.streak).toBe(1);
-    expect(growth.totalUpgrades).toBe(1);
+    expect(growth.totalTasks).toBe(3);
+    expect(growth.totalReviews).toBe(1);
+    expect(growth.bestStreak).toBe(1);
     expect(growth.source).toEqual({ task: 60, review: 4, focus: 0, other: 0 });
     expect(growth.mastery[1]).toBe(1);
     expect(growth.days).toHaveLength(30);
@@ -93,8 +93,6 @@ describe('readGrowth', () => {
       active: true,
       xpGained: 64,
     });
-    expect(growth.dueToday).toBe(0);
-    expect(growth.dueNext7).toBe(1);
     expect(growth.study[0]).toMatchObject({
       localDate: '2026-11-29',
       newCount: 1,
@@ -127,7 +125,6 @@ describe('readGrowth', () => {
 
     let growth = await readGrowth(db, {
       today: '2026-11-29',
-      now: T0 + 2_000,
       days: 30,
     });
     expect(
@@ -150,7 +147,6 @@ describe('readGrowth', () => {
 
     growth = await readGrowth(db, {
       today: '2026-11-30',
-      now: T0 + DAY + 1_000,
       days: 30,
     });
     expect(
@@ -188,7 +184,6 @@ describe('readGrowth', () => {
 
     const growth = await readGrowth(db, {
       today: '2026-11-29',
-      now: T0 + 1_000,
       days: 30,
       tz: 'Asia/Shanghai',
     });
@@ -217,7 +212,6 @@ describe('readGrowth', () => {
     );
     const overdue = await readGrowth(db, {
       today: '2026-11-29',
-      now: T0 + 1_000,
       days: 30,
       tz: 'Asia/Shanghai',
     });
@@ -235,13 +229,14 @@ describe('readGrowth', () => {
 
     const growth = await readGrowth(db, {
       today: '2026-11-29',
-      now: T0 + 2_000,
       days: 30,
     });
 
     expect(growth.level.totalValidXP).toBe(0);
     expect(growth.source).toEqual({ task: 0, review: 0, focus: 0, other: 0 });
     expect(growth.activeDays).toBe(0);
+    expect(growth.bestStreak).toBe(0);
+    expect(growth.totalTasks).toBe(0);
     expect(growth.streak).toBe(0);
     expect(growth.today.active).toBe(false);
   });

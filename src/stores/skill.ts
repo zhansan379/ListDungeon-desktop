@@ -8,9 +8,13 @@ import {
   deleteChapter,
   deleteDeck,
   deleteDeckGroup,
+  moveCardToChapterAt as moveCardToChapterAtCommand,
   moveDeckToGroup,
   renameDeckGroup,
   reorderCards,
+  reorderChapters,
+  reorderDeckGroups,
+  reorderDecks,
   setCardsStudyPool as setCardsStudyPoolCommand,
   setDeckBuiltinSource,
   toggleCardFavorite,
@@ -453,6 +457,61 @@ export const useSkillStore = defineStore('skill', () => {
     return result.ok;
   }
 
+  async function reorderDeckItems(orderedIds: string[]): Promise<boolean> {
+    if (orderedIds.length === 0) return false;
+    const result = await runAction(
+      (database) => reorderDecks(database, makeCommandContext(), orderedIds),
+      { after: loadDecks },
+    );
+    return result.ok;
+  }
+
+  async function reorderGroupItems(orderedIds: string[]): Promise<boolean> {
+    if (orderedIds.length === 0) return false;
+    const result = await runAction(
+      (database) =>
+        reorderDeckGroups(database, makeCommandContext(), orderedIds),
+      { after: loadDecks },
+    );
+    return result.ok;
+  }
+
+  async function reorderChapterItems(
+    deckId: string,
+    orderedIds: string[],
+  ): Promise<boolean> {
+    if (orderedIds.length === 0) return false;
+    const result = await runAction(
+      (database) => reorderChapters(database, makeCommandContext(), orderedIds),
+      {
+        after: async () => {
+          await loadDecks();
+          if (deck.value?.id === deckId) await loadDeck(deckId);
+        },
+      },
+    );
+    return result.ok;
+  }
+
+  async function moveCardToChapterAt(
+    cardId: string,
+    chapterId: string | null,
+    index: number,
+  ): Promise<boolean> {
+    const current = deck.value;
+    if (!current) return false;
+    const result = await runAction(
+      (database) =>
+        moveCardToChapterAtCommand(database, makeCommandContext(), {
+          cardId,
+          chapterId,
+          index,
+        }),
+      { after: () => loadDeck(current.id) },
+    );
+    return result.ok;
+  }
+
   async function setCardsStudyPool(
     cardIds: string[],
     inPool: boolean,
@@ -499,7 +558,12 @@ export const useSkillStore = defineStore('skill', () => {
           name: trimmed,
           parentId: current.id,
         }),
-      { after: () => loadDeck(current.id) },
+      {
+        after: async () => {
+          await loadDeck(current.id);
+          await loadDecks();
+        },
+      },
     );
     return result.ok;
   }
@@ -520,6 +584,7 @@ export const useSkillStore = defineStore('skill', () => {
       {
         after: async () => {
           if (deck.value) await loadDeck(deck.value.id);
+          await loadDecks();
         },
       },
     );
@@ -532,6 +597,7 @@ export const useSkillStore = defineStore('skill', () => {
       {
         after: async () => {
           if (deck.value) await loadDeck(deck.value.id);
+          await loadDecks();
         },
       },
     );
@@ -556,6 +622,10 @@ export const useSkillStore = defineStore('skill', () => {
     renameDeckById,
     removeDeckById,
     reorderCardsInSection,
+    reorderDeckItems,
+    reorderGroupItems,
+    reorderChapterItems,
+    moveCardToChapterAt,
     addGroup,
     renameGroup,
     removeGroup,
