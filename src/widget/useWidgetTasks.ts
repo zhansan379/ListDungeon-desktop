@@ -12,6 +12,7 @@ import {
 } from '@/data/commands/taskCommands';
 import { listTaskItems, type TaskListItem } from '@/data/services/taskService';
 import { isTaskStarted } from '@/domain/taskSchedule';
+import type { Quadrant } from '@/domain/quadrant';
 import { reloadTaskTags } from '@/composables/useTaskTags';
 import { notifyQuestsChanged, listenQuestsChanged } from '@/platform/questSync';
 
@@ -52,7 +53,11 @@ export function useWidgetTasks() {
     }
   }
 
-  async function addTask(title: string, tags: string[]): Promise<boolean> {
+  async function addTask(
+    title: string,
+    tags: string[],
+    quadrant: Quadrant | null = null,
+  ): Promise<boolean> {
     const value = title.trim();
     if (!value || adding.value) return false;
     adding.value = true;
@@ -63,7 +68,7 @@ export function useWidgetTasks() {
         title: value,
         difficulty: 'normal',
         tags,
-        quadrant: null,
+        quadrant,
         dueAt: null,
         repeatRule: 'none',
       });

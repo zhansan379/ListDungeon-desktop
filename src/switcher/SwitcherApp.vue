@@ -9,6 +9,15 @@ import { parseTaskTags } from '@/domain/taskMeta';
 import { isTaskStarted } from '@/domain/taskSchedule';
 import { sortTagCounts, summarizeTaskTags } from '@/domain/tagStats';
 import { reloadTaskTags, useTaskTags } from '@/composables/useTaskTags';
+import { useQuadrantEnabled } from '@/composables/useQuadrantEnabled';
+import {
+  QUADRANTS,
+  matchesQuadrantFilter,
+  parseQuadrant,
+  summarizeQuadrants,
+  type Quadrant,
+  type QuadrantFilter,
+} from '@/domain/quadrant';
 import { listTaskItems, type TaskListItem } from '@/data/services/taskService';
 import { readActiveFocus } from '@/data/services/focusService';
 import {
@@ -32,17 +41,30 @@ interface CategoryTab {
   label: string;
   count: number;
   color?: string;
+  hint?: string;
+  /** 数字直达键；超过 9 个分类后不再显示。 */
+  shortcut?: string;
 }
 
 const ALL_KEY = '@all';
 const UNTAGGED_KEY = '@untagged';
 const TAG_PREFIX = 'tag:';
+const QUADRANT_PREFIX = 'quad:';
+const UNCLASSIFIED_QUADRANT_KEY = `${QUADRANT_PREFIX}unclassified`;
 const CATEGORY_KEY = 'listdungeon.widgetCategory';
 const FOCUS_MINUTES_KEY = 'listdungeon.widgetFocusMinutes';
 const THEME_KEY = 'listdungeon.theme';
 
+const QUADRANT_DOTS: Record<Quadrant, string> = {
+  q1: 'red',
+  q2: 'orange',
+  q3: 'blue',
+  q4: 'green',
+};
+
 const tasks = ref<TaskListItem[]>([]);
 const { tags, colorOf } = useTaskTags();
+const { visible: quadrantVisible } = useQuadrantEnabled();
 const activeTimer = ref<ActiveFocusTimer | null>(null);
 const query = ref('');
 const activeCategory = ref<string>(ALL_KEY);
@@ -80,29 +102,88 @@ function readFocusMinutes(): number {
 
 const themeClass = computed(() => `theme-${theme.value}`);
 
-const categoryList = computed<CategoryTab[]>(() => {
+const allCategory = computed<CategoryTab>(() => ({
+  key: ALL_KEY,
+  label: '全部',
+  count: tasks.value.length,
+  shortcut: '1',
+}));
+
+/** 四象限筛选与标签并列；由主窗口开关和 Windows 组件自己的开关共同控制。 */
+const quadrantCategories = computed<CategoryTab[]>(() => {
+  if (!quadrantVisible.value) return [];
+  const summary = summarizeQuadrants(tasks.value);
+  const tabs: CategoryTab[] = QUADRANTS.map((meta, index) => ({
+    key: `${QUADRANT_PREFIX}${meta.key}`,
+    label: meta.label,
+    count: summary.counts[meta.key],
+    color: QUADRANT_DOTS[meta.key],
+    hint: meta.action,
+    shortcut: String(index + 2),
+  }));
+  if (summary.unclassified > 0) {
+    tabs.push({
+      key: UNCLASSIFIED_QUADRANT_KEY,
+      label: '未分类',
+      count: summary.unclassified,
+      shortcut: String(tabs.length + 2),
+    });
+  }
+  return tabs;
+});
+
+const tagCategories = computed<CategoryTab[]>(() => {
   const summary = summarizeTaskTags(tasks.value);
   const counts = new Map(summary.counts);
   for (const definition of tags.value) {
     if (!counts.has(definition.name)) counts.set(definition.name, 0);
   }
-  const tabs: CategoryTab[] = [
-    { key: ALL_KEY, label: '全部', count: tasks.value.length },
-    ...sortTagCounts(counts).map(({ tag, count }) => ({
-      key: `${TAG_PREFIX}${tag}`,
-      label: tag,
-      count,
-      color: colorOf(tag),
-    })),
-  ];
+  const start = 1 + quadrantCategories.value.length;
+  const tabs: CategoryTab[] = sortTagCounts(counts).map(
+    ({ tag, count }, index) => {
+      const position = start + index;
+      return {
+        key: `${TAG_PREFIX}${tag}`,
+        label: tag,
+        count,
+        color: colorOf(tag),
+        shortcut: position < 9 ? String(position + 1) : undefined,
+      };
+    },
+  );
   if (summary.untagged > 0) {
-    tabs.push({ key: UNTAGGED_KEY, label: '无标签', count: summary.untagged });
+    const position = start + tabs.length;
+    tabs.push({
+      key: UNTAGGED_KEY,
+      label: '无标签',
+      count: summary.untagged,
+      shortcut: position < 9 ? String(position + 1) : undefined,
+    });
   }
   return tabs;
 });
 
+const categoryList = computed<CategoryTab[]>(() => [
+  allCategory.value,
+  ...quadrantCategories.value,
+  ...tagCategories.value,
+]);
+
+function quadrantFilterOfKey(key: string): QuadrantFilter | null {
+  if (!key.startsWith(QUADRANT_PREFIX)) return null;
+  const value = key.slice(QUADRANT_PREFIX.length);
+  if (value === 'unclassified') return 'unclassified';
+  return parseQuadrant(value);
+}
+
 const categoryTasks = computed(() => {
   if (activeCategory.value === ALL_KEY) return tasks.value;
+  const quadrant = quadrantVisible.value
+    ? quadrantFilterOfKey(activeCategory.value)
+    : null;
+  if (quadrant) {
+    return tasks.value.filter((task) => matchesQuadrantFilter(task, quadrant));
+  }
   if (activeCategory.value === UNTAGGED_KEY) {
     return tasks.value.filter((task) => parseTaskTags(task.tags).length === 0);
   }
@@ -141,6 +222,12 @@ const currentCategoryTag = computed(() =>
     ? activeCategory.value.slice(TAG_PREFIX.length)
     : null,
 );
+
+const currentQuadrant = computed<Quadrant | null>(() => {
+  if (!quadrantVisible.value) return null;
+  const filter = quadrantFilterOfKey(activeCategory.value);
+  return filter && filter !== 'unclassified' ? filter : null;
+});
 
 const inlineEditing = computed(
   () =>
@@ -251,6 +338,7 @@ async function refresh(selectTaskId?: string): Promise<void> {
   } finally {
     loading.value = false;
     await scrollSelectedIntoView();
+    await scrollCategoryIntoView(activeCategory.value);
   }
 }
 
@@ -259,6 +347,15 @@ async function scrollSelectedIntoView(): Promise<void> {
   document
     .querySelector('.switcher-task.is-selected')
     ?.scrollIntoView({ block: 'nearest' });
+}
+
+/** 分类栏也可能滚动：快捷键切到下面的标签时，把当前分类带进视野。 */
+async function scrollCategoryIntoView(key: string): Promise<void> {
+  await nextTick();
+  const target = Array.from(
+    document.querySelectorAll<HTMLElement>('.switcher-category'),
+  ).find((element) => element.dataset.category === key);
+  target?.scrollIntoView({ block: 'nearest' });
 }
 
 function focusSearch(): void {
@@ -274,6 +371,7 @@ function selectCategory(key: string): void {
     notice.value = '';
     armedTaskId.value = null;
   }
+  void scrollCategoryIntoView(key);
   focusSearch();
 }
 
@@ -362,7 +460,7 @@ async function createTaskFromForm(): Promise<void> {
       title,
       tags: tag ? [tag] : [],
       difficulty: 'normal',
-      quadrant: null,
+      quadrant: currentQuadrant.value,
       dueAt: null,
       repeatRule: 'none',
     });
@@ -621,6 +719,27 @@ function onKeydown(event: KeyboardEvent): void {
       return;
     }
   }
+  if (event.altKey && !event.ctrlKey && !event.metaKey) {
+    if (!event.shiftKey) {
+      if (event.key === '0') {
+        event.preventDefault();
+        selectCategory(ALL_KEY);
+        return;
+      }
+      if (quadrantVisible.value && /^[1-5]$/.test(event.key)) {
+        const key =
+          event.key === '5'
+            ? UNCLASSIFIED_QUADRANT_KEY
+            : `${QUADRANT_PREFIX}q${event.key}`;
+        if (categoryList.value.some((tab) => tab.key === key)) {
+          event.preventDefault();
+          selectCategory(key);
+        }
+        return;
+      }
+    }
+    return;
+  }
   if (event.key === 'F2' && !event.ctrlKey && !event.altKey && !event.metaKey) {
     event.preventDefault();
     startEditTaskTitle();
@@ -681,6 +800,11 @@ watch(filteredTasks, (list) => {
   void scrollSelectedIntoView();
 });
 
+// ↑/↓ 只改 selectedIndex，filteredTasks 不变，需要单独跟踪。
+watch(safeSelectedIndex, () => {
+  void scrollSelectedIntoView();
+});
+
 watch(
   () => selectedTask.value?.id ?? null,
   () => {
@@ -696,6 +820,13 @@ watch([query, activeCategory], () => {
     armedTaskId.value = null;
     notice.value = '';
   }
+});
+
+// 关闭四象限或隐藏象限筛选后，当前选中的象限分类会消失，退回「全部」。
+watch(categoryList, (list) => {
+  if (list.some((tab) => tab.key === activeCategory.value)) return;
+  activeCategory.value = ALL_KEY;
+  storage.set(CATEGORY_KEY, ALL_KEY);
 });
 
 onMounted(async () => {
@@ -811,15 +942,61 @@ onUnmounted(() => {
       <div class="switcher-body">
         <nav class="switcher-categories" aria-label="分类">
           <button
-            v-for="(tab, index) in categoryList"
+            type="button"
+            class="switcher-category"
+            :class="{ 'is-active': allCategory.key === activeCategory }"
+            :data-category="allCategory.key"
+            :aria-pressed="allCategory.key === activeCategory"
+            @click="selectCategory(allCategory.key)"
+          >
+            <span class="switcher-key">{{ allCategory.shortcut }}</span>
+            <span class="switcher-category-label">{{ allCategory.label }}</span>
+            <span class="switcher-category-count">{{ allCategory.count }}</span>
+          </button>
+
+          <button
+            v-for="tab in quadrantCategories"
             :key="tab.key"
             type="button"
             class="switcher-category"
             :class="{ 'is-active': tab.key === activeCategory }"
+            :data-category="tab.key"
+            :title="tab.hint ? `${tab.label} · ${tab.hint}` : tab.label"
             :aria-pressed="tab.key === activeCategory"
             @click="selectCategory(tab.key)"
           >
-            <span v-if="index < 9" class="switcher-key">{{ index + 1 }}</span>
+            <span v-if="tab.shortcut" class="switcher-key">{{
+              tab.shortcut
+            }}</span>
+            <span
+              v-if="tab.color"
+              class="tag-dot"
+              :class="`is-${tab.color}`"
+              aria-hidden="true"
+            />
+            <span class="switcher-category-label">{{ tab.label }}</span>
+            <span class="switcher-category-count">{{ tab.count }}</span>
+          </button>
+
+          <div
+            v-if="quadrantCategories.length > 0 && tagCategories.length > 0"
+            class="switcher-category-divider"
+            role="separator"
+          />
+
+          <button
+            v-for="tab in tagCategories"
+            :key="tab.key"
+            type="button"
+            class="switcher-category"
+            :class="{ 'is-active': tab.key === activeCategory }"
+            :data-category="tab.key"
+            :aria-pressed="tab.key === activeCategory"
+            @click="selectCategory(tab.key)"
+          >
+            <span v-if="tab.shortcut" class="switcher-key">{{
+              tab.shortcut
+            }}</span>
             <span
               v-if="tab.color"
               class="tag-dot"
@@ -1051,7 +1228,11 @@ onUnmounted(() => {
 
       <footer class="switcher-foot">
         <span class="switcher-hint">
-          ↑/↓ 选择 · ←/→ 或 1–9 分类 · Enter 切换 · Esc 关闭<br />
+          ↑/↓ 选择 · ←/→ 或 1–9 分类
+          <template v-if="quadrantVisible">
+            · Alt+1–4 象限 · Alt+0 全部</template
+          >
+          · Enter 切换 · Esc 关闭<br />
           Ctrl+Enter 完成 · Ctrl+Shift+Enter 完成下一子步骤 · Ctrl+N 新建任务 ·
           Ctrl+Shift+N 新建子步骤 · F2 重命名
         </span>
@@ -1327,6 +1508,13 @@ onUnmounted(() => {
 .switcher-category.is-active {
   background-color: var(--ld-accent);
   color: var(--ld-on-accent);
+}
+
+.switcher-category-divider {
+  flex: none;
+  height: 1px;
+  margin: 6px 8px;
+  background-color: var(--ld-line);
 }
 
 .switcher-category .tag-dot {

@@ -8,9 +8,12 @@ const props = defineProps<{
   opacity: number;
   autoHideRail: boolean;
   showSteps: boolean;
+  showQuadrants: boolean;
   showFocusRing: boolean;
   focusMinutes: number;
   focusAutoHide: boolean;
+  /** 主窗口开启四象限后，才提供 Windows 组件自己的显示开关。 */
+  quadrantAvailable: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -18,6 +21,7 @@ const emit = defineEmits<{
   'update:opacity': [value: number];
   'update:autoHideRail': [value: boolean];
   'update:showSteps': [value: boolean];
+  'update:showQuadrants': [value: boolean];
   'update:showFocusRing': [value: boolean];
   'update:focusMinutes': [value: number];
   'update:focusAutoHide': [value: boolean];
@@ -40,6 +44,11 @@ const autoHideRailValue = computed({
 const showStepsValue = computed({
   get: () => props.showSteps,
   set: (value: boolean) => emit('update:showSteps', value),
+});
+
+const showQuadrantsValue = computed({
+  get: () => props.showQuadrants,
+  set: (value: boolean) => emit('update:showQuadrants', value),
 });
 
 const showFocusRingValue = computed({
@@ -96,6 +105,14 @@ watch(
     <label class="widget-setting-toggle">
       <span class="widget-setting-label">显示子任务</span>
       <input v-model="showStepsValue" class="widget-checkbox" type="checkbox" />
+    </label>
+    <label v-if="quadrantAvailable" class="widget-setting-toggle">
+      <span class="widget-setting-label">四象限筛选</span>
+      <input
+        v-model="showQuadrantsValue"
+        class="widget-checkbox"
+        type="checkbox"
+      />
     </label>
     <label class="widget-setting-toggle">
       <span class="widget-setting-label">环形倒计时</span>

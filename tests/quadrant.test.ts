@@ -13,7 +13,12 @@ import {
   parseBundle,
   serializeBundle,
 } from '../src/data/transfer/exportImport';
-import { groupByQuadrant, parseQuadrant } from '../src/domain/quadrant';
+import {
+  groupByQuadrant,
+  matchesQuadrantFilter,
+  parseQuadrant,
+  summarizeQuadrants,
+} from '../src/domain/quadrant';
 import { DAY, T0, ctxAt, openTestDb } from './helpers/testDb';
 
 describe('quadrant', () => {
@@ -135,5 +140,27 @@ describe('quadrant', () => {
     expect(groups.map((group) => group.tasks.length)).toEqual([1, 2, 0, 1, 3]);
     expect(parseQuadrant('Q1')).toBeNull();
     expect(parseQuadrant('q3')).toBe('q3');
+  });
+
+  it('summarizes and filters quadrant buckets for the widget and switcher', () => {
+    const tasks = [
+      { quadrant: 'q1' },
+      { quadrant: 'q2' },
+      { quadrant: 'q2' },
+      { quadrant: 'q4' },
+      { quadrant: null },
+      { quadrant: 'unknown' },
+    ];
+
+    const summary = summarizeQuadrants(tasks);
+    expect(summary.counts).toEqual({ q1: 1, q2: 2, q3: 0, q4: 1 });
+    expect(summary.unclassified).toBe(2);
+
+    expect(
+      tasks.filter((task) => matchesQuadrantFilter(task, 'q2')),
+    ).toHaveLength(2);
+    expect(
+      tasks.filter((task) => matchesQuadrantFilter(task, 'unclassified')),
+    ).toHaveLength(2);
   });
 });

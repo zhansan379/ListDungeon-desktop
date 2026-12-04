@@ -7,11 +7,21 @@ import { useWidgetTasks } from './useWidgetTasks';
 import { storage } from '@/platform/storage';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { useTaskTags } from '@/composables/useTaskTags';
+import { useQuadrantEnabled } from '@/composables/useQuadrantEnabled';
 import { sortTagCounts, summarizeTaskTags } from '@/domain/tagStats';
+import {
+  QUADRANTS,
+  matchesQuadrantFilter,
+  parseQuadrant,
+  summarizeQuadrants,
+  type Quadrant,
+  type QuadrantFilter,
+} from '@/domain/quadrant';
 import type { TaskListItem } from '@/data/services/taskService';
 
 const props = defineProps<{
   showSteps: boolean;
+  showQuadrants: boolean;
   railVisible: boolean;
   focusMinutes: number;
   settingsOpen: boolean;
@@ -30,10 +40,20 @@ const emit = defineEmits<{
 const ALL_KEY = '@all';
 const UNTAGGED_KEY = '@untagged';
 const TAG_PREFIX = 'tag:';
+const QUADRANT_PREFIX = 'quad:';
+const UNCLASSIFIED_QUADRANT_KEY = `${QUADRANT_PREFIX}unclassified`;
 const CATEGORY_KEY = 'listdungeon.widgetCategory';
 const TASK_COLOR_KEY = 'listdungeon.widgetTaskColors';
 const MENU_WIDTH = 152;
 const MENU_HEIGHT = 176;
+
+/** 悬浮窗侧栏窄，象限用动作短语当标签，完整名称放在 title 里。 */
+const QUADRANT_DOTS: Record<Quadrant, string> = {
+  q1: 'red',
+  q2: 'orange',
+  q3: 'blue',
+  q4: 'green',
+};
 
 const TASK_COLORS = [
   { key: 'red', label: '红色' },
@@ -51,6 +71,8 @@ interface CategoryTab {
   label: string;
   count: number;
   color?: string;
+  /** 悬停提示用；象限标签在窄栏里会缩写成动作短语。 */
+  hint?: string;
 }
 
 function readTaskColors(): Record<string, string> {
@@ -74,7 +96,16 @@ const {
   deleteTask,
 } = useWidgetTasks();
 
-const activeTab = ref(storage.get(CATEGORY_KEY) || ALL_KEY);
+const { enabled: quadrantEnabled } = useQuadrantEnabled();
+const quadrantVisible = computed(
+  () => quadrantEnabled.value && props.showQuadrants,
+);
+const storedTab = storage.get(CATEGORY_KEY) || ALL_KEY;
+const activeTab = ref(
+  storedTab.startsWith(QUADRANT_PREFIX) && !quadrantVisible.value
+    ? ALL_KEY
+    : storedTab,
+);
 const draft = ref('');
 const inputRef = ref<HTMLInputElement | null>(null);
 const menu = ref<{ task: TaskListItem; x: number; y: number } | null>(null);
@@ -85,31 +116,61 @@ const taskColors = ref<Record<string, string>>(readTaskColors());
 const displayError = computed(() => error.value || props.externalError);
 const { tags: tagDefinitions, colorOf: tagColorOf } = useTaskTags();
 
+const allTab = computed<CategoryTab>(() => ({
+  key: ALL_KEY,
+  label: '全部',
+  count: tasks.value.length,
+}));
+
+/** 四象限筛选与标签并列，但只在主窗口开启该功能时出现。 */
+const quadrantTabs = computed<CategoryTab[]>(() => {
+  if (!quadrantVisible.value) return [];
+  const summary = summarizeQuadrants(tasks.value);
+  const tabs: CategoryTab[] = QUADRANTS.map((meta) => ({
+    key: `${QUADRANT_PREFIX}${meta.key}`,
+    label: meta.action,
+    count: summary.counts[meta.key],
+    color: QUADRANT_DOTS[meta.key],
+    hint: meta.label,
+  }));
+  if (summary.unclassified > 0) {
+    tabs.push({
+      key: UNCLASSIFIED_QUADRANT_KEY,
+      label: '未分类',
+      count: summary.unclassified,
+      hint: '未分类',
+    });
+  }
+  return tabs;
+});
+
 /**
  * 标签是筛选维度而不是归属：一个任务带几个标签，就同时出现在几个分类里。
- * 「全部」只按任务本身列出一次，「无标签」收没有标签的任务。
- * 已定义但还没有任务的空标签也保留在分类栏里。
+ * 「无标签」收没有标签的任务；已定义但还没有任务的空标签也保留在分类栏里。
  */
-const categoryTabs = computed<CategoryTab[]>(() => {
+const tagTabs = computed<CategoryTab[]>(() => {
   const summary = summarizeTaskTags(tasks.value);
   const counts = new Map(summary.counts);
   for (const definition of tagDefinitions.value) {
     if (!counts.has(definition.name)) counts.set(definition.name, 0);
   }
-  const tabs: CategoryTab[] = [
-    { key: ALL_KEY, label: '全部', count: tasks.value.length },
-    ...sortTagCounts(counts).map(({ tag, count }) => ({
-      key: `${TAG_PREFIX}${tag}`,
-      label: tag,
-      count,
-      color: tagColorOf(tag),
-    })),
-  ];
+  const tabs: CategoryTab[] = sortTagCounts(counts).map(({ tag, count }) => ({
+    key: `${TAG_PREFIX}${tag}`,
+    label: tag,
+    count,
+    color: tagColorOf(tag),
+  }));
   if (summary.untagged > 0) {
     tabs.push({ key: UNTAGGED_KEY, label: '无标签', count: summary.untagged });
   }
   return tabs;
 });
+
+const categoryTabs = computed<CategoryTab[]>(() => [
+  allTab.value,
+  ...quadrantTabs.value,
+  ...tagTabs.value,
+]);
 
 const activeTabMeta = computed(
   () =>
@@ -117,8 +178,21 @@ const activeTabMeta = computed(
     categoryTabs.value[0],
 );
 
+function quadrantFilterOfKey(key: string): QuadrantFilter | null {
+  if (!key.startsWith(QUADRANT_PREFIX)) return null;
+  const value = key.slice(QUADRANT_PREFIX.length);
+  if (value === 'unclassified') return 'unclassified';
+  return parseQuadrant(value);
+}
+
 const tabTasks = computed(() => {
   if (activeTab.value === ALL_KEY) return tasks.value;
+  const quadrant = quadrantVisible.value
+    ? quadrantFilterOfKey(activeTab.value)
+    : null;
+  if (quadrant) {
+    return tasks.value.filter((task) => matchesQuadrantFilter(task, quadrant));
+  }
   if (activeTab.value === UNTAGGED_KEY) {
     return tasks.value.filter((task) => parseTaskTags(task.tags).length === 0);
   }
@@ -250,11 +324,22 @@ function tagForActiveTab(): string[] {
   return [activeTab.value.slice(TAG_PREFIX.length)];
 }
 
+/** 在象限页里新增时直接归入当前象限，「未分类」保持为空。 */
+function quadrantForActiveTab(): Quadrant | null {
+  if (!quadrantVisible.value) return null;
+  const filter = quadrantFilterOfKey(activeTab.value);
+  return filter && filter !== 'unclassified' ? filter : null;
+}
+
 async function addTask(): Promise<void> {
   const title = draft.value.trim();
   if (!title || adding.value) return;
   emit('clearError');
-  const ok = await addTaskCommand(title, tagForActiveTab());
+  const ok = await addTaskCommand(
+    title,
+    tagForActiveTab(),
+    quadrantForActiveTab(),
+  );
   if (!ok) return;
   draft.value = '';
   await nextTick();
@@ -331,13 +416,51 @@ onUnmounted(() => {
     >
       <div class="widget-rail-inner">
         <button
-          v-for="tab in categoryTabs"
+          type="button"
+          class="widget-tab"
+          :class="{ 'is-active': activeTab === allTab.key }"
+          :title="`${allTab.label} · ${allTab.count} 项`"
+          :aria-label="`${allTab.label}，${allTab.count} 项`"
+          :aria-pressed="activeTab === allTab.key"
+          @click="selectTab(allTab.key)"
+        >
+          <span class="widget-tab-label">{{ allTab.label }}</span>
+        </button>
+
+        <button
+          v-for="tab in quadrantTabs"
           :key="tab.key"
           type="button"
           class="widget-tab"
           :class="{ 'is-active': activeTab === tab.key }"
-          :title="`${tab.label} · ${tab.count} 项`"
-          :aria-label="`${tab.label}，${tab.count} 项`"
+          :title="`${tab.hint ?? tab.label} · ${tab.count} 项`"
+          :aria-label="`${tab.hint ?? tab.label}，${tab.count} 项`"
+          :aria-pressed="activeTab === tab.key"
+          @click="selectTab(tab.key)"
+        >
+          <span
+            v-if="tab.color"
+            class="tag-dot"
+            :class="`is-${tab.color}`"
+            aria-hidden="true"
+          />
+          <span class="widget-tab-label">{{ tab.label }}</span>
+        </button>
+
+        <div
+          v-if="quadrantTabs.length > 0 && tagTabs.length > 0"
+          class="widget-rail-divider"
+          role="separator"
+        />
+
+        <button
+          v-for="tab in tagTabs"
+          :key="tab.key"
+          type="button"
+          class="widget-tab"
+          :class="{ 'is-active': activeTab === tab.key }"
+          :title="`${tab.hint ?? tab.label} · ${tab.count} 项`"
+          :aria-label="`${tab.hint ?? tab.label}，${tab.count} 项`"
           :aria-pressed="activeTab === tab.key"
           @click="selectTab(tab.key)"
         >
@@ -639,6 +762,13 @@ onUnmounted(() => {
 
 .widget-tab .tag-dot {
   margin-right: 6px;
+}
+
+.widget-rail-divider {
+  flex: none;
+  height: 1px;
+  margin: 3px 6px;
+  background-color: var(--wg-line);
 }
 
 .widget-content {

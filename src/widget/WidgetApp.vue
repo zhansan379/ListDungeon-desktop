@@ -9,6 +9,11 @@ import type { TaskListItem } from '@/data/services/taskService';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { messageOf } from '@/utils/error';
 import { storage } from '@/platform/storage';
+import {
+  WIDGET_SHOW_QUADRANTS_KEY,
+  readWidgetShowQuadrants,
+} from '@/platform/quadrantPref';
+import { useQuadrantEnabled } from '@/composables/useQuadrantEnabled';
 import { isTauriRuntime } from '@/platform/env';
 import {
   FLOATING_WIDGET_HEIGHT,
@@ -50,6 +55,8 @@ const theme = ref<ThemeId>(
 );
 const autoHideRail = ref(storage.get(RAIL_AUTO_HIDE_KEY) !== '0');
 const showSteps = ref(storage.get(SHOW_STEPS_KEY) !== '0');
+const showQuadrants = ref(readWidgetShowQuadrants());
+const { enabled: quadrantEnabled } = useQuadrantEnabled();
 const showFocusRing = ref(storage.get(FOCUS_RING_KEY) !== '0');
 const focusAutoHide = ref(storage.get(FOCUS_AUTO_HIDE_KEY) !== '0');
 const widgetMode = ref<FloatingWidgetMode>(
@@ -340,6 +347,10 @@ watch(showSteps, (value) => {
   storage.set(SHOW_STEPS_KEY, value ? '1' : '0');
 });
 
+watch(showQuadrants, (value) => {
+  storage.set(WIDGET_SHOW_QUADRANTS_KEY, value ? '1' : '0');
+});
+
 watch(focusMinutes, (value) => {
   storage.set(FOCUS_MINUTES_KEY, String(Math.round(value)));
 });
@@ -474,6 +485,7 @@ onUnmounted(() => {
       <WidgetTaskPanel
         v-if="widgetMode === 'tasks'"
         :show-steps="showSteps"
+        :show-quadrants="showQuadrants"
         :rail-visible="railVisible"
         :focus-minutes="focusMinutes"
         :settings-open="settingsOpen"
@@ -515,9 +527,11 @@ onUnmounted(() => {
         v-model:opacity="opacity"
         v-model:auto-hide-rail="autoHideRail"
         v-model:show-steps="showSteps"
+        v-model:show-quadrants="showQuadrants"
         v-model:show-focus-ring="showFocusRing"
         v-model:focus-minutes="focusMinutes"
         v-model:focus-auto-hide="focusAutoHide"
+        :quadrant-available="quadrantEnabled"
         :visible="settingsOpen"
         @close="closeSettings"
       />
