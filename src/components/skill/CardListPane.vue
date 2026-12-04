@@ -1066,30 +1066,44 @@ function isOverdue(item: CardWithState): boolean {
             今日 {{ quota.used }}/{{ quota.limit }} · 已加入 {{ addedToday }} 张
           </span>
         </div>
-        <PixelButton
-          size="sm"
-          variant="ghost"
-          aria-label="新建章节"
-          @click="emit('createChapter')"
-        >
-          <PixelIcon name="plus" :size="14" aria-hidden="true" />
-          章节
-        </PixelButton>
+        <div class="card-pane-actions">
+          <PixelButton
+            size="sm"
+            variant="ghost"
+            aria-label="新建章节"
+            @click="emit('createChapter')"
+          >
+            <PixelIcon name="plus" :size="14" aria-hidden="true" />
+            章节
+          </PixelButton>
+          <PixelButton size="sm" aria-label="新建卡片" @click="emit('create')">
+            <PixelIcon name="plus" :size="14" aria-hidden="true" />
+            卡片
+          </PixelButton>
+        </div>
       </div>
 
       <div class="card-tools-row">
-        <input
-          class="text-input search-input"
-          :value="query"
-          type="search"
-          placeholder="搜索卡片"
-          aria-label="搜索卡片"
-          autocomplete="off"
-          spellcheck="false"
-          @input="
-            emit('update:query', ($event.target as HTMLInputElement).value)
-          "
-        />
+        <div class="search-field">
+          <PixelIcon
+            class="search-field-icon"
+            name="search"
+            :size="15"
+            aria-hidden="true"
+          />
+          <input
+            class="text-input search-input"
+            :value="query"
+            type="search"
+            placeholder="搜索卡片"
+            aria-label="搜索卡片"
+            autocomplete="off"
+            spellcheck="false"
+            @input="
+              emit('update:query', ($event.target as HTMLInputElement).value)
+            "
+          />
+        </div>
         <div
           ref="viewSegRef"
           class="segmented view-seg"
@@ -1129,53 +1143,56 @@ function isOverdue(item: CardWithState): boolean {
             />
           </button>
         </div>
-        <PixelButton size="sm" variant="ghost" @click="emit('create')">
-          <PixelIcon name="plus" :size="14" aria-hidden="true" />
-          卡片
-        </PixelButton>
       </div>
 
-      <div v-show="viewMode === 'list'" class="pool-bar">
-        <div class="pool-filters" role="group" aria-label="学习卡池筛选">
-          <button
-            type="button"
-            class="pool-filter"
-            :class="{ 'is-active': poolFilter === 'all' }"
-            @click="setPoolFilter('all')"
-          >
-            全部 {{ items.length }}
-          </button>
-          <button
-            type="button"
-            class="pool-filter"
-            :class="{ 'is-active': poolFilter === 'in' }"
-            @click="setPoolFilter('in')"
-          >
-            在学 {{ inPoolCount }}
-          </button>
-          <button
-            type="button"
-            class="pool-filter"
-            :class="{ 'is-active': poolFilter === 'out' }"
-            @click="setPoolFilter('out')"
-          >
-            未学 {{ unselectedCount }}
-          </button>
-        </div>
-        <div class="pool-actions">
-          <template v-if="poolFilter !== 'in'">
-            <PixelButton size="sm" variant="ghost" @click="fillPool('order')">
-              顺选
-            </PixelButton>
-            <PixelButton size="sm" variant="ghost" @click="fillPool('random')">
-              随机
-            </PixelButton>
-          </template>
-          <PixelButton size="sm" variant="ghost" @click="toggleAllPool">
+      <div v-show="viewMode === 'list'" class="pool-toolbar">
+        <div class="pool-tools" role="group" aria-label="学习卡池筛选">
+          <button type="button" class="pool-tool" @click="toggleAllPool">
+            <span
+              class="pool-tool-check"
+              :class="{
+                'is-checked': allPoolSelected,
+                'is-partial': !allPoolSelected && selectedPoolCount > 0,
+              }"
+              aria-hidden="true"
+            >
+              <PixelIcon
+                v-if="allPoolSelected"
+                name="check"
+                :size="11"
+                tone="on-accent"
+                aria-hidden="true"
+              />
+              <PixelIcon
+                v-else-if="selectedPoolCount > 0"
+                name="minus"
+                :size="11"
+                tone="on-accent"
+                aria-hidden="true"
+              />
+            </span>
             {{ allPoolSelected ? '取消全选' : '全选' }}
-          </PixelButton>
-          <PixelButton
-            size="sm"
+          </button>
+          <template v-if="poolFilter !== 'in'">
+            <button type="button" class="pool-tool" @click="fillPool('order')">
+              顺选
+            </button>
+            <button type="button" class="pool-tool" @click="fillPool('random')">
+              随机
+            </button>
+          </template>
+        </div>
+        <div class="pool-toolbar-end">
+          <span class="pool-toolbar-count">
+            {{
+              selectedPoolCount > 0
+                ? `已选 ${selectedPoolCount} 张`
+                : `共 ${items.length} 张 · 在学 ${inPoolCount}`
+            }}
+          </span>
+          <button
+            type="button"
+            class="pool-apply"
             :disabled="selectedPoolCount === 0 || poolBusy"
             @click="applyPool"
           >
@@ -1184,8 +1201,49 @@ function isOverdue(item: CardWithState): boolean {
                 ? `移出学习 ${selectedPoolCount} 张`
                 : `加入学习 ${selectedPoolCount} 张`
             }}
-          </PixelButton>
+          </button>
         </div>
+      </div>
+
+      <div
+        v-show="viewMode === 'list'"
+        class="pool-tabs"
+        role="tablist"
+        aria-label="学习卡池分类"
+      >
+        <button
+          type="button"
+          class="pool-tab"
+          :class="{ 'is-active': poolFilter === 'all' }"
+          role="tab"
+          :aria-selected="poolFilter === 'all'"
+          @click="setPoolFilter('all')"
+        >
+          全部
+          <span class="pool-tab-count">{{ items.length }}</span>
+        </button>
+        <button
+          type="button"
+          class="pool-tab"
+          :class="{ 'is-active': poolFilter === 'in' }"
+          role="tab"
+          :aria-selected="poolFilter === 'in'"
+          @click="setPoolFilter('in')"
+        >
+          在学
+          <span class="pool-tab-count">{{ inPoolCount }}</span>
+        </button>
+        <button
+          type="button"
+          class="pool-tab"
+          :class="{ 'is-active': poolFilter === 'out' }"
+          role="tab"
+          :aria-selected="poolFilter === 'out'"
+          @click="setPoolFilter('out')"
+        >
+          未学
+          <span class="pool-tab-count">{{ unselectedCount }}</span>
+        </button>
       </div>
 
       <div
@@ -1376,6 +1434,16 @@ function isOverdue(item: CardWithState): boolean {
                 aria-hidden="true"
               />
 
+              <span class="card-star" aria-hidden="true">
+                <PixelIcon
+                  v-if="entry.item.card.is_favorite === 1"
+                  class="star"
+                  name="star"
+                  :size="12"
+                  aria-hidden="true"
+                />
+              </span>
+
               <button
                 type="button"
                 class="card-main"
@@ -1385,13 +1453,6 @@ function isOverdue(item: CardWithState): boolean {
                   <span class="card-item-front">{{
                     entry.front || '（图片卡）'
                   }}</span>
-                  <PixelIcon
-                    v-if="entry.item.card.is_favorite === 1"
-                    class="star"
-                    name="star"
-                    :size="12"
-                    aria-hidden="true"
-                  />
                 </span>
                 <span
                   v-if="entry.item.state.review_count > 0"
@@ -1463,14 +1524,24 @@ function isOverdue(item: CardWithState): boolean {
 
 .card-pane-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 12px 14px 6px;
 }
 
 .card-pane-title {
+  flex: 1 1 200px;
   min-width: 0;
+}
+
+.card-pane-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .deck-title {
@@ -1486,8 +1557,14 @@ function isOverdue(item: CardWithState): boolean {
 .card-tools-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 14px;
+  gap: 6px;
+  padding: 4px 14px 2px;
+}
+
+.view-seg {
+  flex: none;
+  background-color: transparent;
+  border-color: transparent;
 }
 
 .view-seg .segmented-item {
@@ -1498,16 +1575,43 @@ function isOverdue(item: CardWithState): boolean {
   padding: 0 6px;
 }
 
+.search-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.search-field-icon {
+  position: absolute;
+  left: 11px;
+  background-color: var(--ld-muted);
+  pointer-events: none;
+}
+
 .search-input {
   flex: 1;
-  height: 30px;
+  height: 32px;
   min-width: 0;
-  font-size: var(--ld-fs-caption);
+  padding: 0 12px 0 33px;
+  font-size: var(--ld-fs-body-sm);
+  background-color: var(--ld-bg-alt);
+  border-color: transparent;
+}
+
+.search-input:hover {
+  border-color: var(--ld-line);
+}
+
+.search-input:focus {
+  background-color: var(--ld-surface);
+  border-color: var(--ld-accent);
 }
 
 /* 章节折叠面板：标题行就是章节名，卡片收在下面。 */
 .chapter-group {
-  padding-bottom: 2px;
+  padding-bottom: 0;
 }
 
 .chapter-group.is-drop-target {
@@ -1516,24 +1620,23 @@ function isOverdue(item: CardWithState): boolean {
 }
 
 .chapter-group.is-drop-target .chapter-head {
-  border-color: var(--ld-accent);
   background-color: var(--ld-accent-soft);
 }
 
 .chapter-group + .chapter-group {
-  margin-top: 6px;
-  border-top: 1px dashed var(--ld-line);
+  margin-top: 2px;
+  border-top: 1px solid var(--ld-line);
 }
 
 .chapter-head {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 4px;
-  padding: 0 2px 0 4px;
-  background-color: var(--ld-bg-alt);
-  border: 1px solid var(--ld-line);
-  border-radius: var(--ld-radius);
+  height: 36px;
+  margin-top: 0;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 0;
 }
 
 .chapter-check {
@@ -1566,8 +1669,8 @@ function isOverdue(item: CardWithState): boolean {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  min-height: 30px;
-  padding: 2px 4px;
+  min-height: 32px;
+  padding: 0 4px;
   background: transparent;
   border: 0;
   border-radius: var(--ld-radius);
@@ -1585,27 +1688,26 @@ function isOverdue(item: CardWithState): boolean {
 }
 
 .chapter-name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: var(--ld-fs-body-sm);
+  font-size: var(--ld-fs-caption);
   font-weight: 700;
-  color: var(--ld-ink);
+  color: var(--ld-text-soft);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+.chapter-toggle:hover .chapter-name {
+  color: var(--ld-ink);
+}
+
 .chapter-count {
   flex: none;
-  min-width: 20px;
-  padding: 0 5px;
+  margin-left: 2px;
   font-size: var(--ld-fs-micro);
   font-variant-numeric: tabular-nums;
-  text-align: center;
   color: var(--ld-muted);
-  background-color: var(--ld-panel);
-  border: 1px solid var(--ld-line);
-  border-radius: 999px;
 }
 
 .chapter-menu-btn {
@@ -1616,18 +1718,23 @@ function isOverdue(item: CardWithState): boolean {
   width: 24px;
   height: 24px;
   padding: 0;
-  background-color: var(--ld-panel);
-  border: 1px solid var(--ld-line);
+  background-color: transparent;
+  border: 0;
   border-radius: var(--ld-radius);
   color: var(--ld-muted);
+  opacity: 0;
   cursor: pointer;
+}
+
+.chapter-head:hover .chapter-menu-btn,
+.chapter-menu-btn:focus-visible {
+  opacity: 1;
 }
 
 .chapter-menu-btn:hover,
 .chapter-menu-btn:focus-visible {
   color: var(--ld-ink);
   background-color: var(--ld-hover);
-  border-color: var(--ld-accent);
 }
 
 .chapter-menu-btn :deep(.pxi) {
@@ -1635,56 +1742,153 @@ function isOverdue(item: CardWithState): boolean {
 }
 
 .chapter-body {
-  padding: 5px 0 2px;
+  padding: 0 0 6px;
 }
 
 .chapter-empty {
-  padding: 8px 4px 10px;
+  padding: 8px 12px 10px;
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
 }
 
-.pool-bar {
+.pool-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 0 14px 6px;
+  padding: 4px 14px 2px;
 }
 
-.pool-filters {
+.pool-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 2px;
 }
 
-.pool-filter {
-  min-height: 24px;
-  padding: 1px 8px;
-  background-color: var(--ld-bg-alt);
-  border: 1px solid var(--ld-line);
+.pool-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 8px;
+  background-color: transparent;
+  border: 0;
+  border-radius: var(--ld-radius);
   font: inherit;
-  font-size: var(--ld-fs-micro);
+  font-size: var(--ld-fs-caption);
   color: var(--ld-text-soft);
   cursor: pointer;
 }
 
-.pool-filter:hover {
+.pool-tool:hover {
   color: var(--ld-ink);
+  background-color: var(--ld-hover);
+}
+
+.pool-tool-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--ld-line);
+  background-color: transparent;
+}
+
+.pool-tool-check.is-checked,
+.pool-tool-check.is-partial {
+  background-color: var(--ld-accent);
   border-color: var(--ld-accent);
 }
 
-.pool-filter.is-active {
-  color: var(--ld-on-accent);
+.pool-toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.pool-toolbar-count {
+  font-size: var(--ld-fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-muted);
+}
+
+.pool-apply {
+  min-height: 26px;
+  padding: 0 12px;
   background-color: var(--ld-accent);
-  border-color: var(--ld-stroke);
+  border: 0;
+  border-radius: var(--ld-radius);
+  font: inherit;
+  font-size: var(--ld-fs-caption);
+  font-weight: 600;
+  color: var(--ld-on-accent);
+  cursor: pointer;
+}
+
+.pool-apply:hover:not(:disabled) {
+  background-color: var(--ld-accent-dark);
+}
+
+.pool-apply:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 卡池分类：整行等分的下划线标签，替代原来的胶囊按钮。 */
+.pool-tabs {
+  display: flex;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--ld-line);
+}
+
+.pool-tab {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-bottom: -1px;
+  padding: 0 4px;
+  background-color: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font: inherit;
+  font-size: var(--ld-fs-caption);
+  font-weight: 600;
+  color: var(--ld-text-soft);
+  cursor: pointer;
+}
+
+.pool-tab:hover {
+  color: var(--ld-ink);
+  background-color: color-mix(in srgb, var(--ld-hover) 60%, transparent);
+}
+
+.pool-tab.is-active {
+  color: var(--ld-accent-deep);
+  border-bottom-color: var(--ld-accent);
+}
+
+.pool-tab-count {
+  font-size: var(--ld-fs-micro);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-muted);
 }
 
 .pool-quota {
   display: block;
   margin-top: 2px;
+  overflow: hidden;
   font-size: var(--ld-fs-micro);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--ld-muted);
 }
 
@@ -1698,35 +1902,33 @@ function isOverdue(item: CardWithState): boolean {
   border: 1px solid var(--ld-warn);
 }
 
-.pool-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-left: auto;
-}
-
 .card-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 14px 24px;
+  padding: 0 8px 24px;
 }
 
 .card-item {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 8px 10px;
-  background-color: var(--ld-surface);
-  border: var(--ld-stroke-w) solid transparent;
-  border-radius: var(--ld-radius);
+  min-height: 40px;
+  padding: 0 10px 0 6px;
+  background-color: transparent;
+  border: 0;
+  border-radius: 0;
   text-align: left;
 }
 
 .card-main {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
+  min-height: 38px;
   padding: 0;
   background: transparent;
   border: 0;
@@ -1743,7 +1945,7 @@ function isOverdue(item: CardWithState): boolean {
   justify-content: center;
   width: 18px;
   height: 18px;
-  margin-top: 1px;
+  margin-top: 0;
   padding: 0;
   background-color: transparent;
   border: 2px solid var(--ld-line);
@@ -1763,7 +1965,17 @@ function isOverdue(item: CardWithState): boolean {
   flex: none;
   width: 18px;
   height: 18px;
-  margin-top: 1px;
+  margin-top: 0;
+}
+
+/* 收藏星标固定占位，紧跟勾选列，未收藏也保持标题左缘对齐。 */
+.card-star {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 18px;
 }
 
 .card-pie {
@@ -1807,7 +2019,7 @@ function isOverdue(item: CardWithState): boolean {
 }
 
 .card-item + .card-item {
-  margin-top: 4px;
+  margin-top: 0;
 }
 
 .card-item.is-sortable {
@@ -1818,22 +2030,19 @@ function isOverdue(item: CardWithState): boolean {
   position: relative;
   z-index: 20;
   background-color: var(--ld-surface);
-  border-color: var(--ld-accent);
-  box-shadow: var(--ld-drag-shadow);
+  box-shadow:
+    var(--ld-drag-shadow),
+    inset 3px 0 0 var(--ld-accent);
   will-change: transform;
 }
 
 .card-item:hover {
-  border-color: var(--ld-line);
+  background-color: var(--ld-hover);
 }
 
 .card-item.is-active {
-  background-color: color-mix(
-    in srgb,
-    var(--ld-accent-soft) 34%,
-    var(--ld-surface)
-  );
-  border-color: var(--ld-accent);
+  background-color: color-mix(in srgb, var(--ld-accent) 8%, var(--ld-hover));
+  box-shadow: inset 3px 0 0 var(--ld-accent);
 }
 
 .card-item-front {
@@ -1842,6 +2051,7 @@ function isOverdue(item: CardWithState): boolean {
   min-width: 0;
   overflow: hidden;
   font-size: var(--ld-fs-body-sm);
+  font-weight: 600;
   color: var(--ld-ink);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1849,6 +2059,7 @@ function isOverdue(item: CardWithState): boolean {
 
 .card-title-row {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -1936,9 +2147,11 @@ function isOverdue(item: CardWithState): boolean {
 
 .card-item-meta {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 5px;
-  margin-top: 4px;
+  margin-top: 0;
+  margin-left: auto;
 }
 
 .star {

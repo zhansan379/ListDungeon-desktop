@@ -60,8 +60,8 @@ function onSelect(chapterId: string): void {
 
 <style scoped>
 .deck-chapters {
-  margin: 0 0 4px 12px;
-  padding-left: 8px;
+  margin: 0 0 4px 26px;
+  padding-left: 9px;
   border-left: 1px solid var(--ld-line);
 }
 

@@ -486,25 +486,12 @@ onUnmounted(() => {
         @deck-menu="openDeckMenu"
         @group-menu="openGroupMenu"
         @new-group="dialog = { kind: 'newGroup' }"
+        @new-deck="dialog = { kind: 'newDeck' }"
         @pane-change="setPane"
       />
     </aside>
 
     <div class="skill-main">
-      <header v-if="pane === 'deck'" class="page-header">
-        <div class="page-header-actions">
-          <PixelButton @click="dialog = { kind: 'newDeck' }">
-            <PixelIcon
-              name="plus"
-              :size="16"
-              tone="on-accent"
-              aria-hidden="true"
-            />
-            新建技能系
-          </PixelButton>
-        </div>
-      </header>
-
       <div
         v-if="pane === 'deck'"
         ref="layoutRef"
@@ -541,18 +528,6 @@ onUnmounted(() => {
           />
 
           <section id="skill-detail-pane" class="detail-pane">
-            <div class="detail-topbar">
-              <button
-                type="button"
-                class="detail-close"
-                aria-label="关闭详情"
-                title="关闭详情"
-                @click="closeDetail"
-              >
-                <PixelIcon name="close" :size="16" aria-hidden="true" />
-              </button>
-            </div>
-
             <div class="detail-pane-body page-scroll">
               <CardEditorPanel
                 v-if="editor"
@@ -575,9 +550,19 @@ onUnmounted(() => {
                 @toggle-pool="togglePool"
                 @edit="startEditCard"
                 @remove="removeCard"
+                @close="closeDetail"
               />
 
               <div v-else class="detail-empty">
+                <button
+                  type="button"
+                  class="detail-close detail-empty-close"
+                  aria-label="关闭详情"
+                  title="关闭详情"
+                  @click="closeDetail"
+                >
+                  <PixelIcon name="close" :size="16" aria-hidden="true" />
+                </button>
                 <div class="detail-empty-mark">
                   <PixelIcon
                     :name="deck ? 'cards' : 'skill'"
@@ -658,6 +643,12 @@ onUnmounted(() => {
   display: flex;
   height: 100%;
   min-height: 0;
+  /* 技能页信息密度高，页内字号整体上调一档；数值对齐 theme.css 的字号阶梯。 */
+  --ld-fs-micro: 12px;
+  --ld-fs-caption: 13px;
+  --ld-fs-body-sm: 14px;
+  --ld-fs-body: 15px;
+  --ld-fs-section: 16px;
 }
 
 :global(body.is-reordering) {
@@ -713,14 +704,6 @@ onUnmounted(() => {
   min-height: 0;
 }
 
-.detail-topbar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 4px 8px 0;
-}
-
 .detail-close {
   display: inline-flex;
   align-items: center;
@@ -748,6 +731,7 @@ onUnmounted(() => {
 }
 
 .detail-empty {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -756,6 +740,12 @@ onUnmounted(() => {
   min-height: 100%;
   padding: 48px 28px;
   text-align: center;
+}
+
+.detail-empty-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
 }
 
 .detail-empty-mark {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import PixelButton from '@/components/pixel/PixelButton.vue';
 import DeckGroupList from './DeckGroupList.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useSkillStore } from '@/stores/skill';
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   deckMenu: [deckId: string, event: MouseEvent];
   groupMenu: [groupId: string, event: MouseEvent];
   newGroup: [];
+  newDeck: [];
   paneChange: [pane: 'favorites' | 'builtin'];
 }>();
 
@@ -93,6 +95,13 @@ const {
 
 <template>
   <section class="deck-pane">
+    <div class="pane-new">
+      <PixelButton variant="ghost" size="sm" block @click="emit('newDeck')">
+        <PixelIcon name="plus" :size="14" aria-hidden="true" />
+        新建技能系
+      </PixelButton>
+    </div>
+
     <nav class="pane-nav">
       <button
         type="button"
@@ -101,6 +110,7 @@ const {
         :aria-current="activePane === 'favorites' ? 'true' : undefined"
         @click="emit('paneChange', 'favorites')"
       >
+        <PixelIcon name="star" :size="13" aria-hidden="true" />
         收藏
       </button>
       <button
@@ -110,6 +120,7 @@ const {
         :aria-current="activePane === 'builtin' ? 'true' : undefined"
         @click="emit('paneChange', 'builtin')"
       >
+        <PixelIcon name="cards" :size="13" aria-hidden="true" />
         内置题库
       </button>
     </nav>
@@ -196,39 +207,66 @@ const {
   min-height: 0;
 }
 
-/* 顶部入口和技能系标题同一套文字样式，分割线把它们与列表分开。 */
+/* 顶部操作区：低调的次级按钮，避免和列表标题抢视觉。 */
+.pane-new {
+  flex: none;
+  padding: 12px 10px 6px;
+}
+
+.pane-new :deep(.pixel-btn) {
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: var(--ld-fs-caption);
+  letter-spacing: 0;
+  color: var(--ld-accent-deep);
+}
+
 .pane-nav {
   display: flex;
   flex: none;
   flex-direction: column;
-  padding: 6px 0 4px;
+  gap: 1px;
+  padding: 0 8px 7px;
   border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
 .pane-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  padding: 8px 14px;
+  height: 32px;
+  padding: 0 6px;
   background: transparent;
   border: 0;
+  border-radius: var(--ld-radius);
   font-family: inherit;
-  font-size: var(--ld-fs-body);
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  line-height: 1.4;
-  color: var(--ld-ink);
+  font-size: var(--ld-fs-caption);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ld-text-soft);
   text-align: left;
   cursor: pointer;
 }
 
+.pane-link :deep(.pxi) {
+  background-color: currentColor;
+}
+
 .pane-link:hover,
 .pane-link:focus-visible {
-  color: var(--ld-accent-deep);
+  color: var(--ld-ink);
   background-color: var(--ld-hover);
 }
 
 .pane-link.is-active {
   color: var(--ld-accent-deep);
-  background-color: var(--ld-accent-soft);
+  background-color: color-mix(
+    in srgb,
+    var(--ld-accent-soft) 34%,
+    var(--ld-surface)
+  );
 }
 
 .pane-head {
@@ -237,7 +275,7 @@ const {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px 8px 14px;
+  padding: 10px 10px 9px 12px;
   border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
@@ -251,20 +289,25 @@ const {
 .mini-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-height: 24px;
-  padding: 2px 8px;
+  gap: 3px;
+  min-height: 22px;
+  padding: 1px 7px;
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-line);
   border-radius: var(--ld-radius);
-  font-size: var(--ld-fs-caption);
+  font-size: var(--ld-fs-micro);
   letter-spacing: 0;
-  color: var(--ld-accent-deep);
+  color: var(--ld-muted);
   cursor: pointer;
+}
+
+.mini-btn :deep(.pxi) {
+  background-color: currentColor;
 }
 
 .mini-btn:hover,
 .mini-btn:focus-visible {
+  color: var(--ld-accent-deep);
   background-color: var(--ld-hover);
   border-color: var(--ld-accent);
 }
@@ -273,11 +316,13 @@ const {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 10px 24px;
+  padding: 6px 8px 24px;
 }
 
 .group-block + .group-block {
-  margin-top: 12px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--ld-line);
 }
 
 .group-block.is-sortable .group-head {
@@ -302,14 +347,14 @@ const {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 6px;
+  padding: 3px 2px 3px 6px;
 }
 
 .group-name {
   font-size: var(--ld-fs-micro);
   font-weight: 700;
-  letter-spacing: 1px;
-  color: var(--ld-muted);
+  letter-spacing: 0.8px;
+  color: var(--ld-text-soft);
 }
 
 .mini-btn :deep(.pxi),
@@ -321,11 +366,11 @@ const {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  background-color: var(--ld-panel);
-  border: 1px solid var(--ld-line);
+  background-color: transparent;
+  border: 1px solid transparent;
   border-radius: var(--ld-radius);
   color: var(--ld-muted);
   cursor: pointer;
@@ -335,14 +380,6 @@ const {
 .deck-menu-btn:focus-visible {
   color: var(--ld-ink);
   background-color: var(--ld-hover);
-  border-color: var(--ld-accent);
-}
-
-@media (max-width: 1180px) {
-  .pane-link,
-  .pane-head {
-    padding-right: 8px;
-    padding-left: 12px;
-  }
+  border-color: var(--ld-line);
 }
 </style>

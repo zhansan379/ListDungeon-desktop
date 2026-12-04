@@ -18,6 +18,7 @@ const emit = defineEmits<{
   togglePool: [];
   edit: [];
   remove: [];
+  close: [];
 }>();
 
 const preview = computed(() =>
@@ -41,7 +42,15 @@ watch(
 
 <template>
   <div class="card-detail">
-    <div class="card-detail-head">
+    <header class="card-detail-head">
+      <div class="card-meta">
+        <span class="card-meta-item">{{ chapterText }}</span>
+        <span>{{ dueText }}</span>
+        <span>复习 {{ item.state.review_count }} 次</span>
+        <span v-if="item.state.review_count > 0">上次 {{ ratingText }}</span>
+        <span v-else>未复习</span>
+      </div>
+
       <div class="detail-buttons">
         <PixelButton size="sm" variant="ghost" @click="emit('favorite')">
           <PixelIcon
@@ -64,89 +73,84 @@ watch(
         >
           删除
         </PixelButton>
+        <button
+          type="button"
+          class="detail-close"
+          aria-label="关闭详情"
+          title="关闭详情"
+          @click="emit('close')"
+        >
+          <PixelIcon name="close" :size="16" aria-hidden="true" />
+        </button>
       </div>
-    </div>
+    </header>
 
-    <div class="card-meta">
-      <span class="card-meta-item">{{ chapterText }}</span>
-      <span>{{ dueText }}</span>
-      <span>复习 {{ item.state.review_count }} 次</span>
-      <span v-if="item.state.review_count > 0">上次 {{ ratingText }}</span>
-      <span v-else>未复习</span>
-    </div>
+    <article class="card-sheet">
+      <div class="card-block is-question">
+        <div class="card-label">正面</div>
+        <MarkdownBody :html="preview.questionHtml" />
+      </div>
 
-    <div class="card-block is-question">
-      <div class="card-label">正面</div>
-      <MarkdownBody :html="preview.questionHtml" />
-    </div>
+      <FlashcardChoiceList
+        v-if="preview.isChoice"
+        :choices="preview.choices"
+        :revealed="revealed"
+      />
 
-    <FlashcardChoiceList
-      v-if="preview.isChoice"
-      :choices="preview.choices"
-      :revealed="revealed"
-    />
+      <div class="answer-bar">
+        <PixelButton
+          v-if="canReveal"
+          size="sm"
+          variant="ghost"
+          :aria-expanded="revealed"
+          aria-controls="card-answer"
+          @click="revealed = !revealed"
+        >
+          {{ revealed ? '收起答案' : '查看答案' }}
+        </PixelButton>
+        <span v-else class="answer-empty">这张卡还没有答案</span>
+      </div>
 
-    <div class="answer-bar">
-      <PixelButton
-        v-if="canReveal"
-        size="sm"
-        variant="ghost"
-        :aria-expanded="revealed"
-        aria-controls="card-answer"
-        @click="revealed = !revealed"
+      <div
+        v-if="revealed && hasAnswer"
+        id="card-answer"
+        class="card-block is-answer"
       >
-        {{ revealed ? '收起答案' : '查看答案' }}
-      </PixelButton>
-      <span v-else class="answer-empty">这张卡还没有答案</span>
-    </div>
-
-    <div
-      v-if="revealed && hasAnswer"
-      id="card-answer"
-      class="card-block is-answer"
-    >
-      <div class="card-label">背面</div>
-      <MarkdownBody :html="preview.answerHtml" />
-    </div>
+        <div class="card-label">背面</div>
+        <MarkdownBody :html="preview.answerHtml" />
+      </div>
+    </article>
   </div>
 </template>
 
 <style scoped>
 .card-detail {
-  padding: 24px 28px 48px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 18px 28px 48px;
 }
 
+/* 顶栏一行：左边记忆状态，右边操作；关闭固定在右上角，不参与换行。 */
 .card-detail-head {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  padding-bottom: 14px;
-  border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
-}
-
-.detail-buttons {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
-}
-
-.detail-danger {
-  color: var(--ld-danger-text);
-}
-
-.detail-danger:hover {
-  border-color: var(--ld-danger);
-  color: var(--ld-danger-deep);
+  align-items: center;
+  gap: 8px 16px;
+  padding-right: 34px;
+  padding-bottom: 12px;
+  border-bottom: var(--ld-stroke-w) solid var(--ld-line);
 }
 
 .card-meta {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 8px;
-  padding-top: 10px;
+  min-width: 0;
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
 }
@@ -162,16 +166,75 @@ watch(
   color: var(--ld-accent-deep);
 }
 
+.detail-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.detail-danger {
+  color: var(--ld-danger-text);
+}
+
+.detail-danger:hover {
+  border-color: var(--ld-danger);
+  color: var(--ld-danger-deep);
+}
+
+.detail-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ld-radius);
+  color: var(--ld-muted);
+  cursor: pointer;
+}
+
+.detail-close:hover {
+  color: var(--ld-ink);
+}
+
+.detail-close :deep(.pxi) {
+  background-color: currentColor;
+}
+
+/* 正反面收进一张阅读卡，宽面板下不会贴着左上角散开。 */
+.card-sheet {
+  margin-top: 20px;
+  padding: 24px 28px;
+  background-color: var(--ld-surface);
+  border: var(--ld-stroke-w) solid var(--ld-line);
+  border-radius: var(--ld-radius);
+}
+
 .card-block {
   margin-top: 18px;
 }
 
 .card-block.is-question {
-  margin-top: 20px;
+  margin-top: 0;
+}
+
+.card-block.is-question :deep(.markdown-body) {
+  font-size: var(--ld-fs-reading);
+  line-height: 1.7;
 }
 
 .card-block.is-answer {
-  padding-top: 14px;
+  margin-top: 20px;
+  padding-top: 16px;
   border-top: var(--ld-stroke-w) dashed var(--ld-line);
 }
 
@@ -186,7 +249,7 @@ watch(
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .answer-empty {
@@ -196,7 +259,11 @@ watch(
 
 @media (max-width: 1180px) {
   .card-detail {
-    padding: 18px 18px 40px;
+    padding: 14px 18px 40px;
+  }
+
+  .card-sheet {
+    padding: 20px;
   }
 }
 </style>
