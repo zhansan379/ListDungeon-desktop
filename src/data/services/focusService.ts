@@ -12,7 +12,8 @@ import { localDateToEpochInZone, shiftLocalDate } from '../../domain/time';
 import type { FocusSessionRow } from '../rows';
 import type { AppDatabase } from '../sqlite/appDatabase';
 
-const ACTIVE_KEY = 'focus_active_v1';
+export const ACTIVE_FOCUS_META_KEY = 'focus_active_v1';
+const ACTIVE_KEY = ACTIVE_FOCUS_META_KEY;
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);

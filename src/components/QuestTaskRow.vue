@@ -5,7 +5,7 @@ import type { TaskListItem } from '@/data/services/taskService';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { useTaskTags } from '@/composables/useTaskTags';
 import { parseQuadrant } from '@/domain/quadrant';
-import { formatDayLabel } from '@/ui/display';
+import { formatDayLabel, xpOfDifficulty } from '@/ui/display';
 
 const props = withDefaults(
   defineProps<{
@@ -14,6 +14,7 @@ const props = withDefaults(
     busy?: boolean;
     sortable?: boolean;
     dragging?: boolean;
+    completing?: boolean;
     showQuadrant?: boolean;
   }>(),
   {
@@ -21,6 +22,7 @@ const props = withDefaults(
     busy: false,
     sortable: false,
     dragging: false,
+    completing: false,
     showQuadrant: false,
   },
 );
@@ -33,6 +35,8 @@ const emit = defineEmits<{
 }>();
 
 const done = computed(() => props.task.status === 'done');
+const visuallyDone = computed(() => done.value || props.completing);
+const xp = computed(() => xpOfDifficulty(props.task.difficulty));
 const tags = computed(() => parseTaskTags(props.task.tags));
 const { colorOf } = useTaskTags();
 const quadrant = computed(() =>
@@ -40,7 +44,9 @@ const quadrant = computed(() =>
 );
 const note = computed(() => (props.task.note ?? '').trim());
 const dueLabel = computed(() =>
-  !done.value && props.task.due_at ? formatDayLabel(props.task.due_at) : '',
+  !visuallyDone.value && props.task.due_at
+    ? formatDayLabel(props.task.due_at)
+    : '',
 );
 const steps = computed(() => props.task.steps.slice(0, 3));
 const moreSteps = computed(() =>
@@ -69,7 +75,8 @@ function onMenu(event: MouseEvent): void {
       quadrant ? `is-${quadrant}` : null,
       {
         'is-selected': selected,
-        'is-done': done,
+        'is-done': visuallyDone,
+        'is-completing': completing,
         'is-dragging': dragging,
         'is-sortable': sortable,
       },
@@ -80,15 +87,21 @@ function onMenu(event: MouseEvent): void {
     <button
       type="button"
       class="check"
-      :class="{ 'is-checked': done }"
+      :class="{ 'is-checked': visuallyDone }"
       role="checkbox"
-      :aria-checked="done"
-      :aria-label="done ? '撤销完成' : '标记完成'"
-      :title="done ? '撤销完成' : '标记完成'"
+      :aria-checked="visuallyDone"
+      :aria-label="completing ? '正在完成任务' : done ? '撤销完成' : '标记完成'"
+      :title="completing ? '正在完成' : done ? '撤销完成' : '标记完成'"
+      :disabled="completing"
       @click="onCheck"
       @dblclick.stop
     >
-      <PixelIcon v-if="done" name="check" :size="14" aria-hidden="true" />
+      <PixelIcon
+        v-if="visuallyDone"
+        name="check"
+        :size="14"
+        aria-hidden="true"
+      />
     </button>
 
     <div class="task-body">
@@ -148,7 +161,8 @@ function onMenu(event: MouseEvent): void {
       </div>
     </div>
 
-    <span v-if="done" class="task-xp">已完成</span>
+    <span v-if="completing" class="task-xp is-float">+{{ xp }}</span>
+    <span v-else-if="done" class="task-xp">已完成</span>
   </div>
 </template>
 
@@ -297,6 +311,58 @@ function onMenu(event: MouseEvent): void {
 
 .task-row.is-sortable.is-dragging {
   cursor: grabbing;
+}
+
+.task-row.is-completing {
+  opacity: 1;
+}
+
+.task-row.is-completing .check :deep(.pxi) {
+  animation: task-check-pop 180ms var(--ld-ease-arrive) both;
+}
+
+.task-xp.is-float {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-weight: 700;
+  color: var(--ld-accent);
+  pointer-events: none;
+  animation: task-xp-float 700ms var(--ld-ease-arrive) both;
+}
+
+@keyframes task-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes task-xp-float {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
 }
 
 .check :deep(.pxi) {

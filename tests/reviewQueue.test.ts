@@ -2,16 +2,19 @@ import { describe, expect, it } from 'vitest';
 import {
   createCard,
   createDeck,
+  deleteDeck,
   recordReview,
   setCardStudyPool,
 } from '../src/data/commands/skillCommands';
 import { insertEvent } from '../src/data/commands/common';
 import {
+  filterExistingCardIds,
   getNewCardsByIds,
   getReviewBudget,
   getReviewQueue,
   getTodayPlan,
   listNewCardCandidates,
+  pruneRemovedCards,
 } from '../src/data/services/reviewQueue';
 import { writeSettings } from '../src/data/services/settingsService';
 import { getStudyQuota } from '../src/data/services/skillService';
@@ -172,6 +175,24 @@ describe('getReviewQueue', () => {
 
     expect(queue).toHaveLength(1);
     expect(queue[0]?.card.deck_id).toBe(deck.id);
+  });
+
+  it('drops pooled cards when their deck is deleted', async () => {
+    const { db, deck } = await setupDeck();
+    const cards = await addCards(db, deck.id, 2);
+    for (const card of cards) {
+      await setCardStudyPool(db, ctxAt(), card.id, true);
+    }
+    const ids = cards.map((card) => card.id);
+
+    let queue = await getReviewQueue(db, { now: T0, today: TODAY });
+    expect(queue).toHaveLength(2);
+
+    await deleteDeck(db, ctxAt(T0 + 1_000), deck.id);
+
+    queue = await getReviewQueue(db, { now: T0 + 2_000, today: TODAY });
+    expect(queue).toHaveLength(0);
+    expect(await filterExistingCardIds(db, ids)).toEqual(new Set());
   });
 
   it('treats a reward reversed by server reconcile as unrewarded', async () => {
@@ -377,5 +398,47 @@ describe('new-card candidates', () => {
     expect(items).toHaveLength(2);
     expect(items.every((item) => item.isNew)).toBe(true);
     expect(items.map((item) => item.card.id)).toEqual(ids);
+  });
+});
+
+describe('pruneRemovedCards', () => {
+  it('keeps the current position when the current card is removed', () => {
+    const pruned = pruneRemovedCards(
+      ['a', 'b', 'c', 'd'],
+      1,
+      new Set(['a', 'c', 'd']),
+    );
+
+    expect(pruned.kept).toEqual([0, 2, 3]);
+    expect(pruned.index).toBe(1);
+    expect(pruned.removed).toBe(1);
+  });
+
+  it('shifts the current position back when earlier cards are removed', () => {
+    const pruned = pruneRemovedCards(['a', 'b', 'c'], 2, new Set(['b', 'c']));
+
+    expect(pruned.kept).toEqual([1, 2]);
+    expect(pruned.index).toBe(1);
+    expect(pruned.removed).toBe(1);
+  });
+
+  it('clamps to the end when every remaining card is removed', () => {
+    const pruned = pruneRemovedCards(['a', 'b', 'c'], 1, new Set(['a']));
+
+    expect(pruned.kept).toEqual([0]);
+    expect(pruned.index).toBe(1);
+    expect(pruned.removed).toBe(2);
+  });
+
+  it('leaves the queue untouched when nothing was removed', () => {
+    const pruned = pruneRemovedCards(
+      ['a', 'b', 'c'],
+      2,
+      new Set(['a', 'b', 'c']),
+    );
+
+    expect(pruned.kept).toEqual([0, 1, 2]);
+    expect(pruned.index).toBe(2);
+    expect(pruned.removed).toBe(0);
   });
 });

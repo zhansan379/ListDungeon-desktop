@@ -270,6 +270,63 @@ export async function listNewCardCandidates(
   });
 }
 
+/**
+ * 返回仍然存在（未 tombstone）的卡片 id。
+ * 复习会话是内存快照，期间卡片/技能系可能被删除，回到页面时用它清理队列。
+ */
+export async function filterExistingCardIds(
+  db: AppDatabase,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  return db.read(async (tx) => {
+    const placeholders = ids.map(() => '?').join(',');
+    const rows = await tx.all<{ id: string }>(
+      `SELECT id FROM card
+       WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+      ids,
+    );
+    return new Set(rows.map((row) => row.id));
+  });
+}
+
+export interface PrunedQueueIndexes {
+  /** 删除后仍在队列中的原下标，按原顺序 */
+  kept: number[];
+  /** 当前卡在删除后队列中的位置（可能等于队列长度表示已结束） */
+  index: number;
+  /** 被移除的卡片数 */
+  removed: number;
+}
+
+/**
+ * 计算从复习队列移除已删卡后的下标变化：
+ * 当前卡被删时，下一张顺位补上；当前卡之前的卡被删时，下标前移。
+ */
+export function pruneRemovedCards(
+  cardIds: readonly string[],
+  index: number,
+  existing: ReadonlySet<string>,
+): PrunedQueueIndexes {
+  const kept: number[] = [];
+  let removedBefore = 0;
+  let removed = 0;
+  for (let position = 0; position < cardIds.length; position += 1) {
+    const id = cardIds[position];
+    if (id !== undefined && existing.has(id)) {
+      kept.push(position);
+    } else {
+      removed += 1;
+      if (position < index) removedBefore += 1;
+    }
+  }
+  return {
+    kept,
+    index: Math.max(0, Math.min(index - removedBefore, kept.length)),
+    removed,
+  };
+}
+
 /** 选卡后把指定卡片加入当前队列。 */
 export async function getNewCardsByIds(
   db: AppDatabase,

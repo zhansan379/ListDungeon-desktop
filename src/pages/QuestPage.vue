@@ -56,6 +56,8 @@ const selectedId = ref('');
 const detailOpen = ref(true);
 const quickTitle = ref('');
 const quickBusy = ref(false);
+const completingIds = ref<string[]>([]);
+const completeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const calendarDate = ref('');
 const query = ref('');
 type DateSort = 'none' | 'asc' | 'desc';
@@ -365,6 +367,25 @@ async function toggleTask(task: TaskListItem): Promise<void> {
   await quest.toggleTask(task);
 }
 
+/** 列表里的完成动作先亮 260ms 勾选，再写库让行退出；其它视图保持即时。 */
+async function toggleListTask(task: TaskListItem): Promise<void> {
+  if (task.status === 'done' || completingIds.value.includes(task.id)) return;
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    await quest.toggleTask(task);
+    return;
+  }
+  completingIds.value = [...completingIds.value, task.id];
+  const timer = setTimeout(() => {
+    completeTimers.delete(task.id);
+    completingIds.value = completingIds.value.filter((id) => id !== task.id);
+    void quest.toggleTask(task);
+  }, 260);
+  completeTimers.set(task.id, timer);
+}
+
 async function removeTask(task: TaskListItem): Promise<void> {
   menu.value = null;
   const ok = await confirmModal({
@@ -460,6 +481,8 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('click', onGlobalClick);
   window.removeEventListener('keydown', onKeydown);
+  completeTimers.forEach((timer) => clearTimeout(timer));
+  completeTimers.clear();
 });
 
 watch(
@@ -655,21 +678,30 @@ watch(
           />
 
           <template v-else>
-            <QuestTaskRow
-              v-for="task in displayList"
-              :key="task.id"
-              :task="task"
-              :selected="task.id === selectedId"
-              :sortable="canReorder"
-              :dragging="draggingId === task.id"
-              :show-quadrant="questView.quadrantEnabled"
-              :style="rowStyle(task.id)"
-              @select="selectTask"
-              @toggle="toggleTask"
-              @menu="openMenu"
-              @step-toggle="quest.toggleStep"
-              @pointerdown="onPointerDown(task.id, $event)"
-            />
+            <TransitionGroup
+              v-if="displayList.length > 0"
+              name="task"
+              tag="div"
+              class="task-list"
+              :class="{ 'is-reordering': Boolean(draggingId) }"
+            >
+              <QuestTaskRow
+                v-for="task in displayList"
+                :key="task.id"
+                :task="task"
+                :selected="task.id === selectedId"
+                :sortable="canReorder"
+                :dragging="draggingId === task.id"
+                :completing="completingIds.includes(task.id)"
+                :show-quadrant="questView.quadrantEnabled"
+                :style="rowStyle(task.id)"
+                @select="selectTask"
+                @toggle="toggleListTask"
+                @menu="openMenu"
+                @step-toggle="quest.toggleStep"
+                @pointerdown="onPointerDown(task.id, $event)"
+              />
+            </TransitionGroup>
 
             <div v-if="filteredList.length === 0" class="empty">
               <div class="empty-title">

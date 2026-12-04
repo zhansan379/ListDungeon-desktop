@@ -170,8 +170,14 @@ function onKeydown(event: KeyboardEvent): void {
 
 let bound = false;
 
+/** 窗口重新聚焦时清理队列里已被删除的卡，避免评分时反复报 CARD_NOT_FOUND。 */
+function onWindowFocus(): void {
+  void review.dropDeletedCards();
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
+  window.addEventListener('focus', onWindowFocus);
   bound = true;
   void skill.loadDecks().then(() => {
     const deckQuery =
@@ -184,7 +190,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  if (bound) window.removeEventListener('keydown', onKeydown);
+  if (bound) {
+    window.removeEventListener('keydown', onKeydown);
+    window.removeEventListener('focus', onWindowFocus);
+  }
 });
 </script>
 
@@ -307,47 +316,60 @@ onUnmounted(() => {
         :class="{ 'is-revealed': revealed }"
         @click="review.toggleReveal()"
       >
-        <div class="card-body">
-          <div class="card-face">
-            <div class="card-label">问题</div>
-            <MarkdownBody :html="parsed.questionHtml" />
-            <FlashcardChoiceList
-              v-if="parsed.isChoice"
-              :choices="parsed.choices"
-              :revealed="revealed"
-            />
-          </div>
+        <Transition name="review-swap" mode="out-in">
+          <div :key="current.card.id" class="card-body">
+            <div class="card-face">
+              <div class="card-label">问题</div>
+              <MarkdownBody :html="parsed.questionHtml" />
+              <FlashcardChoiceList
+                v-if="parsed.isChoice"
+                :choices="parsed.choices"
+                :revealed="revealed"
+              />
+            </div>
 
-          <div v-if="revealed" class="card-answer" aria-live="polite">
-            <div class="card-label">答案</div>
-            <MarkdownBody :html="parsed.answerHtml" />
+            <Transition name="answer">
+              <div v-if="revealed" class="card-answer" aria-live="polite">
+                <div class="card-label">答案</div>
+                <MarkdownBody :html="parsed.answerHtml" />
+              </div>
+            </Transition>
           </div>
-        </div>
+        </Transition>
       </div>
 
       <div class="review-actions">
-        <template v-if="revealed">
-          <button
-            v-for="item in ratingMeta"
-            :key="item.rating"
-            type="button"
-            class="rate-btn"
-            :class="`is-${item.tone}`"
-            :disabled="busy"
-            @click="rate(item.rating)"
+        <Transition name="review-actions" mode="out-in">
+          <div v-if="revealed" key="ratings" class="review-actions-inner">
+            <button
+              v-for="item in ratingMeta"
+              :key="item.rating"
+              type="button"
+              class="rate-btn"
+              :class="`is-${item.tone}`"
+              :disabled="busy"
+              @click="rate(item.rating)"
+            >
+              <span class="rate-key">{{ item.key }}</span>
+              <span class="rate-label">
+                {{ previews.find((p) => p.rating === item.rating)?.label }}
+              </span>
+              <span class="rate-interval">
+                {{
+                  previews.find((p) => p.rating === item.rating)?.intervalText
+                }}
+              </span>
+            </button>
+          </div>
+          <PixelButton
+            v-else
+            key="reveal"
+            class="reveal-btn"
+            @click="review.reveal()"
           >
-            <span class="rate-key">{{ item.key }}</span>
-            <span class="rate-label">
-              {{ previews.find((p) => p.rating === item.rating)?.label }}
-            </span>
-            <span class="rate-interval">
-              {{ previews.find((p) => p.rating === item.rating)?.intervalText }}
-            </span>
-          </button>
-        </template>
-        <PixelButton v-else class="reveal-btn" @click="review.reveal()">
-          揭晓答案（空格）
-        </PixelButton>
+            揭晓答案（空格）
+          </PixelButton>
+        </Transition>
       </div>
 
       <div class="card-tools">
@@ -496,6 +518,28 @@ onUnmounted(() => {
   margin: auto 0;
 }
 
+.review-swap-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.review-swap-enter-active {
+  transition:
+    opacity var(--ld-dur-enter) var(--ld-ease-arrive),
+    transform var(--ld-dur-enter) var(--ld-ease-arrive);
+}
+
+.review-swap-leave-active {
+  transition:
+    opacity 100ms var(--ld-ease-feedback),
+    transform 100ms var(--ld-ease-feedback);
+}
+
+.review-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
 .card-label {
   margin-bottom: 8px;
   font-size: var(--ld-fs-micro);
@@ -555,12 +599,59 @@ onUnmounted(() => {
   line-height: 1.75;
 }
 
+.answer-enter-from {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.answer-enter-active {
+  transition:
+    opacity var(--ld-dur-feedback) var(--ld-ease-arrive),
+    transform var(--ld-dur-feedback) var(--ld-ease-arrive);
+}
+
+.answer-leave-active {
+  transition:
+    opacity 100ms var(--ld-ease-feedback),
+    transform 100ms var(--ld-ease-feedback);
+}
+
+.answer-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
 .review-actions {
   display: flex;
   gap: 10px;
   width: 100%;
   max-width: 820px;
   margin: 14px auto 0;
+}
+
+.review-actions-inner {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+.review-actions-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.review-actions-enter-active {
+  transition:
+    opacity 140ms var(--ld-ease-arrive),
+    transform 140ms var(--ld-ease-arrive);
+}
+
+.review-actions-leave-active {
+  transition: opacity 100ms var(--ld-ease-feedback);
+}
+
+.review-actions-leave-to {
+  opacity: 0;
 }
 
 .reveal-btn {
@@ -580,6 +671,13 @@ onUnmounted(() => {
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
   cursor: pointer;
+  transition:
+    transform var(--ld-dur-tap) var(--ld-ease-feedback),
+    filter var(--ld-dur-tap) linear;
+}
+
+.rate-btn:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .rate-btn:hover {

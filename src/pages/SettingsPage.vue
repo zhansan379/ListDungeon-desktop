@@ -8,6 +8,7 @@ import LdToast from '@/components/LdToast.vue';
 import { useThemeStore, THEME_OPTIONS } from '@/stores/theme';
 import { useSettingsStore } from '@/stores/settings';
 import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
+import { useMottoStore, type MottoItem } from '@/stores/motto';
 import { getReviewBudget } from '@/data/services/reviewQueue';
 import { localDate } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
@@ -17,6 +18,7 @@ import {
   parseBundle,
   serializeBundle,
 } from '@/data/transfer/exportImport';
+import { resetUserData } from '@/data/services/resetService';
 import { makeCommandContext } from '@/platform/appContext';
 import { getDatabase, getDatabaseBytes } from '@/platform/db';
 import {
@@ -73,7 +75,10 @@ import { useToast } from '@/composables/useToast';
 const theme = useThemeStore();
 const settingsStore = useSettingsStore();
 const questView = useQuestViewPrefsStore();
-const { toast } = useToast();
+const mottoStore = useMottoStore();
+const { items: mottoItems, customized: mottoCustomized } =
+  storeToRefs(mottoStore);
+const { toast, showToast } = useToast();
 
 const {
   settings,
@@ -81,7 +86,7 @@ const {
   savedHint,
 } = storeToRefs(settingsStore);
 
-const busy = ref<'' | 'export' | 'import'>('');
+const busy = ref<'' | 'export' | 'import' | 'clear'>('');
 const desktopSupported = isDesktopSystemSupported();
 const autostartEnabled = ref(false);
 const autostartBusy = ref(false);
@@ -119,6 +124,69 @@ const tagError = ref('');
 const newTagName = ref('');
 const tagEditName = ref('');
 const tagEditDraft = ref('');
+
+const MAX_MOTTO_LENGTH = 60;
+const mottoDialogVisible = ref(false);
+const mottoEditId = ref('');
+const mottoDraft = ref('');
+const mottoError = ref('');
+
+function openMottoCreate(): void {
+  mottoEditId.value = '';
+  mottoDraft.value = '';
+  mottoError.value = '';
+  mottoDialogVisible.value = true;
+}
+
+function openMottoEdit(item: MottoItem): void {
+  mottoEditId.value = item.id;
+  mottoDraft.value = item.text;
+  mottoError.value = '';
+  mottoDialogVisible.value = true;
+}
+
+function saveMotto(value: string): void {
+  const saved = mottoEditId.value
+    ? mottoStore.update(mottoEditId.value, value)
+    : mottoStore.add(value);
+  if (!saved) {
+    mottoError.value = '内容为空或与已有语句重复';
+    return;
+  }
+  mottoError.value = '';
+  mottoDialogVisible.value = false;
+  showToast(mottoEditId.value ? '已保存' : '已添加');
+}
+
+async function removeMotto(item: MottoItem): Promise<void> {
+  if (mottoItems.value.length <= 1) {
+    mottoError.value = '至少保留一句励志语句';
+    return;
+  }
+  const ok = await confirmModal({
+    title: '删除励志语句',
+    content: `「${item.text}」删除后不可恢复。`,
+    confirmText: '删除',
+  });
+  if (!ok) return;
+  if (!mottoStore.remove(item.id)) {
+    mottoError.value = '至少保留一句励志语句';
+    return;
+  }
+  mottoError.value = '';
+}
+
+async function resetMottos(): Promise<void> {
+  const ok = await confirmModal({
+    title: '恢复默认语句',
+    content: '会用内置的 12 句替换当前列表，自定义内容将丢失。',
+    confirmText: '恢复默认',
+  });
+  if (!ok) return;
+  mottoStore.reset();
+  mottoError.value = '';
+  showToast('已恢复默认语句');
+}
 
 async function refreshTags(): Promise<void> {
   try {
@@ -374,6 +442,30 @@ async function importBackup(): Promise<void> {
   } catch (error) {
     dataMessage.value = `导入失败：${importErrorText(error)}`;
   } finally {
+    busy.value = '';
+  }
+}
+
+async function clearAllData(): Promise<void> {
+  if (busy.value) return;
+  const ok = await confirmModal({
+    title: '清空全部数据',
+    content:
+      '会删除所有任务、技能卡、复习、专注和成长记录；学习计划、标签配色方案等设置会保留。此操作不可恢复，建议先导出备份。',
+    confirmText: '清空数据',
+    danger: true,
+  });
+  if (!ok) return;
+
+  busy.value = 'clear';
+  dataMessage.value = '正在清空数据…';
+  try {
+    const db = await getDatabase();
+    await resetUserData(db);
+    dataMessage.value = '已清空，正在重新加载…';
+    window.location.reload();
+  } catch (errorValue) {
+    dataMessage.value = `清空失败：${messageOf(errorValue)}`;
     busy.value = '';
   }
 }
@@ -680,6 +772,50 @@ onMounted(() => {
             </div>
             <div v-if="tagError" class="setting-error">{{ tagError }}</div>
           </section>
+
+          <section class="panel">
+            <div class="panel-title">励志语句</div>
+            <div v-if="mottoItems.length" class="motto-list">
+              <div
+                v-for="item in mottoItems"
+                :key="item.id"
+                class="motto-row"
+              >
+                <button
+                  type="button"
+                  class="motto-text"
+                  :title="`编辑「${item.text}」`"
+                  @click="openMottoEdit(item)"
+                >
+                  {{ item.text }}
+                </button>
+                <button
+                  type="button"
+                  class="motto-delete"
+                  :aria-label="`删除励志语句 ${item.text}`"
+                  title="删除语句"
+                  @click="removeMotto(item)"
+                >
+                  <PixelIcon name="trash" :size="14" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <div v-else class="hint">还没有励志语句。</div>
+            <div class="panel-actions">
+              <PixelButton size="sm" @click="openMottoCreate">
+                添加语句
+              </PixelButton>
+              <button
+                v-if="mottoCustomized"
+                type="button"
+                class="link-btn"
+                @click="resetMottos"
+              >
+                恢复默认
+              </button>
+            </div>
+            <div v-if="mottoError" class="setting-error">{{ mottoError }}</div>
+          </section>
         </div>
 
         <div class="settings-col">
@@ -826,6 +962,16 @@ onMounted(() => {
               >
                 {{ busy === 'import' ? '导入中…' : '从文件导入' }}
               </PixelButton>
+              <PixelButton
+                variant="danger"
+                :disabled="busy !== ''"
+                @click="clearAllData"
+              >
+                {{ busy === 'clear' ? '清空中…' : '清空全部数据' }}
+              </PixelButton>
+            </div>
+            <div class="hint">
+              清空会删除所有任务、卡片和记录，学习计划与外观设置保留；不可恢复，建议先导出备份。
             </div>
 
             <div v-if="dataMessage" class="data-message">{{ dataMessage }}</div>
@@ -853,6 +999,17 @@ onMounted(() => {
       unit="卡/天"
       @close="limitDialog = ''"
       @confirm-number="saveLimit"
+    />
+
+    <PromptDialog
+      :visible="mottoDialogVisible"
+      :title="mottoEditId ? '编辑励志语句' : '添加励志语句'"
+      :text-value="mottoDraft"
+      placeholder="一句短句，最多 60 字"
+      :maxlength="MAX_MOTTO_LENGTH"
+      confirm-text="保存"
+      @close="mottoDialogVisible = false"
+      @confirm-text="saveMotto"
     />
 
     <LdToast v-if="toast" :text="toast.text" />
@@ -1354,6 +1511,62 @@ onMounted(() => {
 }
 
 .tag-delete :deep(.pxi) {
+  background-color: currentColor;
+}
+
+/* ---------- 励志语句 ---------- */
+
+.motto-list {
+  margin-top: 4px;
+}
+
+.motto-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 0;
+  border-top: 1px dashed var(--ld-line);
+}
+
+.motto-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: var(--ld-fs-body-sm);
+  line-height: 1.5;
+  color: var(--ld-ink);
+  text-align: left;
+  word-break: break-word;
+  cursor: text;
+}
+
+.motto-text:hover {
+  color: var(--ld-accent-deep);
+}
+
+.motto-delete {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  color: var(--ld-muted);
+  cursor: pointer;
+}
+
+.motto-delete:hover {
+  color: var(--ld-danger);
+}
+
+.motto-delete :deep(.pxi) {
   background-color: currentColor;
 }
 </style>

@@ -7,10 +7,12 @@ import {
   setCardStudyPool,
 } from '@/data/commands/skillCommands';
 import {
+  filterExistingCardIds,
   getNewCardsByIds,
   getReviewBudget,
   getReviewQueue,
   listNewCardCandidates,
+  pruneRemovedCards,
   type NewCardCandidate,
   type ReviewBudget,
   type ReviewQueueItem,
@@ -287,6 +289,41 @@ export const useReviewStore = defineStore('review', () => {
     }
   }
 
+  /**
+   * 清理本轮队列里已被删除的卡片（例如在技能页删掉了卡片/技能系）。
+   * 回到复习页或窗口重新聚焦时调用，避免评分时反复报 CARD_NOT_FOUND。
+   */
+  async function dropDeletedCards(): Promise<void> {
+    if (queue.value.length === 0) return;
+    try {
+      const database = await ensureDb();
+      const currentQueue = queue.value;
+      const existing = await filterExistingCardIds(
+        database,
+        currentQueue.map((item) => item.card.id),
+      );
+      if (existing.size === currentQueue.length) return;
+
+      const pruned = pruneRemovedCards(
+        currentQueue.map((item) => item.card.id),
+        index.value,
+        existing,
+      );
+      queue.value = pruned.kept.flatMap((position) => {
+        const item = currentQueue[position];
+        return item ? [item] : [];
+      });
+      index.value = pruned.index;
+      revealedCardId.value = '';
+      empty.value = queue.value.length === 0;
+      finished.value = index.value >= queue.value.length;
+      if (pruned.removed > 0) error.value = '';
+      await refreshBudget();
+    } catch {
+      // 校验失败时保留原队列，按正常流程继续评分会给出错误提示
+    }
+  }
+
   async function removeFromStudy(): Promise<void> {
     const item = current.value;
     if (!item || busy.value) return;
@@ -443,6 +480,7 @@ export const useReviewStore = defineStore('review', () => {
     rate,
     skip,
     markKnown,
+    dropDeletedCards,
     removeFromStudy,
     switchDeck,
     loadCandidates,

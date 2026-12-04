@@ -147,6 +147,8 @@ body,
   --ld-dur-tap: 120ms;
   --ld-dur-feedback: 160ms;
   --ld-dur-move: 220ms;
+  --ld-dur-enter: 180ms;
+  --ld-dur-exit: 120ms;
 }
 
 /* 晴空：白底 + 淡紫卡片 + 晴空主卡 + 荧光绿小标签（参考 Adaptly） */

@@ -133,7 +133,13 @@ function barLabel(bar: StudyChartBar): string {
             @click="pick(bar.localDate)"
             @keydown="onKeydown($event, index)"
           >
-            <div class="study-bar" :style="{ height: `${bar.height}%` }">
+            <div
+              class="study-bar"
+              :style="{
+                height: `${bar.height}%`,
+                '--bar-delay': `${80 + index * 10}ms`,
+              }"
+            >
               <div
                 v-if="bar.forecastCount > 0"
                 class="study-seg is-forecast"
@@ -289,6 +295,23 @@ function barLabel(bar: StudyChartBar): string {
   max-width: 22px;
   overflow: hidden;
   border-radius: 2px 2px 0 0;
+  transform-origin: bottom center;
+  animation: study-bar-rise 300ms var(--ld-ease-arrive) var(--bar-delay) both;
+}
+
+@keyframes study-bar-rise {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .study-bar {
+    animation: none;
+  }
 }
 
 .study-seg {

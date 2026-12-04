@@ -553,6 +553,7 @@ body.is-resizing-pane * {
 /* ---------- 任务行 ---------- */
 
 .task-row {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -587,6 +588,50 @@ body.is-resizing-pane * {
 
 .task-row.is-done {
   opacity: 0.72;
+}
+
+/* 任务列表的进出场；move 只给非拖拽状态，避免和自定义 FLIP 抢 transform。 */
+.task-list {
+  display: block;
+}
+
+.task-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.task-enter-active {
+  transition:
+    opacity var(--ld-dur-enter) var(--ld-ease-arrive),
+    transform var(--ld-dur-enter) var(--ld-ease-arrive);
+}
+
+.task-enter-to,
+.task-leave-from {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.task-leave-active {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  transition:
+    opacity var(--ld-dur-exit) var(--ld-ease-feedback),
+    transform var(--ld-dur-exit) var(--ld-ease-feedback);
+}
+
+.task-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.task-move {
+  transition: transform var(--ld-dur-move) var(--ld-ease-travel);
+}
+
+.task-list.is-reordering .task-move {
+  transition: none;
 }
 
 /* 四象限用整行浅色底区分；选中与已完成保留各自的状态色。 */
