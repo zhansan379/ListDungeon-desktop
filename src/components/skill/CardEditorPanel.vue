@@ -4,8 +4,9 @@ import PixelButton from '@/components/pixel/PixelButton.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import type { CardWithState } from '@/data/services/skillService';
 import type { DeckRow } from '@/data/rows';
-import { parseFlashcard } from '@/utils/flashcardMarkdown';
+import { parseFlashcard, splitAnswerLineText } from '@/utils/flashcardMarkdown';
 import { getDatabase } from '@/platform/db';
+import { pickImageAsDataUrl } from '@/platform/image';
 import { makeCommandContext } from '@/platform/appContext';
 import { moveCardToChapter, updateCard } from '@/data/commands/skillCommands';
 import { useSkillStore } from '@/stores/skill';
@@ -24,50 +25,125 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: []; saved: [] }>();
 
-const MARKUP_SNIPPETS = {
-  highlight: '==高亮==',
-  cloze: '{{填空}}',
-  choice: '\n\n- [ ] 选项 A\n- [ ] 选项 B\n- [x] 正确选项\n',
-} as const;
+const BODY_MAX = 200000;
 
 const skill = useSkillStore();
 const { showToast } = useToast();
 
-const front = ref(props.card?.card.front ?? '');
-const back = ref(props.card?.card.back ?? '');
+/** 把分开存储的正面/背面拼回单框文本；已有答案线时也合并成一条。 */
+function composeBody(question: string, answer: string): string {
+  const normalized = question.replace(/\r\n/g, '\n');
+  const split = splitAnswerLineText(normalized);
+  const head = (split ? split.question : normalized).trim();
+  const parts = [split?.answer ?? '', answer.replace(/\r\n/g, '\n')]
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+  if (parts.length === 0) return head;
+  return `${head}\n?\n${parts.join('\n\n')}`;
+}
+
+const body = ref(
+  composeBody(props.card?.card.front ?? '', props.card?.card.back ?? ''),
+);
 const chapterId = ref(props.card?.card.chapter_id ?? props.defaultChapterId);
 const originalChapterId = ref(chapterId.value);
 const busy = ref(false);
 const viewMode = ref<'edit' | 'preview'>('edit');
-const activeField = ref<'front' | 'back'>('front');
-const frontRef = ref<HTMLTextAreaElement | null>(null);
-const backRef = ref<HTMLTextAreaElement | null>(null);
+const previewRevealed = ref(false);
+const bodyRef = ref<HTMLTextAreaElement | null>(null);
+const imageInputRef = ref<HTMLInputElement | null>(null);
+const imageOpen = ref(false);
+const imageUrl = ref('');
+const pickingImage = ref(false);
 
-const preview = computed(() => parseFlashcard(front.value, back.value));
+const answerSplit = computed(() => splitAnswerLineText(body.value));
+const questionText = computed(() =>
+  (answerSplit.value ? answerSplit.value.question : body.value).trim(),
+);
+const answerText = computed(() => (answerSplit.value?.answer ?? '').trim());
+const hasAnswer = computed(() => answerText.value !== '');
+const charCount = computed(() => body.value.length);
+const preview = computed(() =>
+  parseFlashcard(questionText.value, answerText.value),
+);
 
-/** 把 Markdown 片段插到当前聚焦的输入框光标处。 */
-function insertMarkup(text: string): void {
-  const isBack = activeField.value === 'back';
-  const element = isBack ? backRef.value : frontRef.value;
-  const current = isBack ? back.value : front.value;
-  const start = element?.selectionStart ?? current.length;
-  const end = element?.selectionEnd ?? current.length;
-  const next = current.slice(0, start) + text + current.slice(end);
-  if (isBack) back.value = next;
-  else front.value = next;
+function setViewMode(next: 'edit' | 'preview'): void {
+  viewMode.value = next;
+  previewRevealed.value = false;
+}
+
+function insert(text: string): void {
+  if (body.value.length + text.length > BODY_MAX) {
+    showToast('内容超出长度上限');
+    return;
+  }
+  const element = bodyRef.value;
+  const start = element?.selectionStart ?? body.value.length;
+  const end = element?.selectionEnd ?? body.value.length;
+  body.value = body.value.slice(0, start) + text + body.value.slice(end);
+  const caret = start + text.length;
   void nextTick(() => {
     element?.focus();
-    const caret = start + text.length;
     element?.setSelectionRange(caret, caret);
   });
 }
 
+function insertAnswerLine(): void {
+  insert('\n?\n');
+}
+
+function insertHighlight(): void {
+  insert('==高亮==');
+}
+
+function insertCloze(): void {
+  insert('{{填空}}');
+}
+
+function insertChoice(): void {
+  insert('\n\n- [ ] 选项 A\n- [ ] 选项 B\n- [x] 正确选项\n');
+}
+
+function toggleImage(): void {
+  imageOpen.value = !imageOpen.value;
+  imageUrl.value = '';
+  if (imageOpen.value) {
+    void nextTick(() => imageInputRef.value?.focus());
+  }
+}
+
+function insertImageMarkdown(url: string): void {
+  insert(`\n![图片](${url})\n`);
+  imageOpen.value = false;
+  imageUrl.value = '';
+}
+
+function insertImageUrl(): void {
+  const url = imageUrl.value.trim();
+  if (!url) return;
+  insertImageMarkdown(url);
+}
+
+async function chooseLocalImage(): Promise<void> {
+  if (pickingImage.value) return;
+  pickingImage.value = true;
+  try {
+    const dataUrl = await pickImageAsDataUrl();
+    if (!dataUrl) return;
+    insertImageMarkdown(dataUrl);
+  } catch (errorValue) {
+    showToast(messageOf(errorValue));
+  } finally {
+    pickingImage.value = false;
+  }
+}
+
 async function save(): Promise<void> {
   if (busy.value) return;
-  const nextFront = front.value.trim();
-  const nextBack = back.value.trim();
-  if (!nextFront || !nextBack) {
-    showToast('正面和背面都要填');
+  const nextFront = questionText.value;
+  const nextBack = answerText.value;
+  if (!nextFront) {
+    showToast('先写题面');
     return;
   }
   const cardId = props.card?.card.id;
@@ -113,12 +189,13 @@ async function save(): Promise<void> {
           {{ mode === 'create' ? '新建卡片' : '编辑卡片' }}
         </h2>
         <span class="editor-order">{{ order }} / {{ total }}</span>
-        <div class="editor-mode">
+        <div class="editor-mode" role="group" aria-label="编辑或预览">
           <button
             type="button"
             class="editor-mode-btn"
             :class="{ 'is-active': viewMode === 'edit' }"
-            @click="viewMode = 'edit'"
+            :aria-pressed="viewMode === 'edit'"
+            @click="setViewMode('edit')"
           >
             编辑
           </button>
@@ -126,7 +203,8 @@ async function save(): Promise<void> {
             type="button"
             class="editor-mode-btn"
             :class="{ 'is-active': viewMode === 'preview' }"
-            @click="viewMode = 'preview'"
+            :aria-pressed="viewMode === 'preview'"
+            @click="setViewMode('preview')"
           >
             预览
           </button>
@@ -141,78 +219,124 @@ async function save(): Promise<void> {
     </div>
 
     <div v-if="viewMode === 'preview'" class="editor-preview">
-      <div class="card-block">
-        <div class="card-label">正面</div>
-        <MarkdownBody :html="preview.questionHtml" />
+      <div class="preview-card">
+        <div class="card-block is-question">
+          <div class="card-label">题面</div>
+          <MarkdownBody :html="preview.questionHtml" />
+        </div>
+        <div v-if="previewRevealed && hasAnswer" class="card-block is-answer">
+          <div class="card-label">答案</div>
+          <MarkdownBody :html="preview.answerHtml" />
+        </div>
       </div>
-      <div class="card-block is-answer">
-        <div class="card-label">背面</div>
-        <MarkdownBody :html="preview.answerHtml" />
+
+      <div class="preview-actions">
+        <PixelButton
+          v-if="hasAnswer"
+          size="sm"
+          variant="ghost"
+          @click="previewRevealed = !previewRevealed"
+        >
+          {{ previewRevealed ? '收起答案' : '查看答案' }}
+        </PixelButton>
+        <span v-else class="preview-empty">这张卡还没有答案</span>
       </div>
     </div>
 
     <template v-else>
       <div class="field">
-        <span class="field-label">正面 / 问题</span>
+        <span class="field-label">题面与答案</span>
         <textarea
-          ref="frontRef"
-          v-model="front"
-          class="text-area is-tall"
-          placeholder="支持 Markdown、图片、选择题标记"
-          @focus="activeField = 'front'"
+          ref="bodyRef"
+          v-model="body"
+          class="text-area body-area"
+          :maxlength="BODY_MAX"
+          placeholder="先写题面；另起一行输入 ?，下一行开始写答案"
         />
+        <div class="editor-foot">
+          <span class="editor-count">{{ charCount }} 字</span>
+          <span class="editor-foot-hint">用单独一行 ? 分隔题面和答案</span>
+        </div>
       </div>
-      <div class="field">
-        <span class="field-label">背面 / 答案</span>
-        <textarea
-          ref="backRef"
-          v-model="back"
-          class="text-area is-tall"
-          placeholder="答案、解析或补充说明"
-          @focus="activeField = 'back'"
-        />
-      </div>
+
       <div class="editor-tools">
-        <button
-          type="button"
-          class="editor-tool"
-          @click="insertMarkup(MARKUP_SNIPPETS.highlight)"
-        >
+        <button type="button" class="editor-tool" @click="insertHighlight">
           高亮
         </button>
+        <button type="button" class="editor-tool" @click="insertAnswerLine">
+          答案线
+        </button>
         <button
           type="button"
           class="editor-tool"
-          @click="insertMarkup(MARKUP_SNIPPETS.cloze)"
+          :class="{ 'is-active': imageOpen }"
+          @click="toggleImage"
         >
+          图片
+        </button>
+        <button type="button" class="editor-tool" @click="insertCloze">
           挖空
         </button>
-        <button
-          type="button"
-          class="editor-tool"
-          @click="insertMarkup(MARKUP_SNIPPETS.choice)"
-        >
+        <button type="button" class="editor-tool" @click="insertChoice">
           选择题
         </button>
-        <span class="editor-tools-hint">
-          插入到「{{ activeField === 'back' ? '背面' : '正面' }}」
-        </span>
+      </div>
+
+      <div v-if="imageOpen" class="image-panel">
+        <input
+          ref="imageInputRef"
+          v-model="imageUrl"
+          class="text-input image-input"
+          placeholder="图片链接"
+          aria-label="图片链接"
+          @keydown.enter.prevent="insertImageUrl"
+        />
+        <div class="image-actions">
+          <PixelButton
+            size="sm"
+            variant="ghost"
+            :disabled="pickingImage"
+            @click="chooseLocalImage"
+          >
+            {{ pickingImage ? '读取中…' : '本地图片' }}
+          </PixelButton>
+          <PixelButton
+            size="sm"
+            :disabled="!imageUrl.trim()"
+            @click="insertImageUrl"
+          >
+            插入链接
+          </PixelButton>
+          <PixelButton size="sm" variant="ghost" @click="imageOpen = false">
+            取消
+          </PixelButton>
+        </div>
+      </div>
+
+      <div v-if="chapters.length" class="field">
+        <span class="field-label">章节</span>
+        <div class="chapter-chips">
+          <button
+            type="button"
+            class="chapter-chip"
+            :class="{ 'is-active': chapterId === '' }"
+            @click="chapterId = ''"
+          >
+            未分章
+          </button>
+          <button
+            v-for="chapter in chapters"
+            :key="chapter.id"
+            type="button"
+            class="chapter-chip"
+            :class="{ 'is-active': chapterId === chapter.id }"
+            @click="chapterId = chapter.id"
+          >
+            {{ chapter.name }}
+          </button>
+        </div>
       </div>
     </template>
-
-    <div v-if="chapters.length" class="field">
-      <span class="field-label">章节</span>
-      <select v-model="chapterId" class="select-input">
-        <option value="">未分章</option>
-        <option
-          v-for="chapter in chapters"
-          :key="chapter.id"
-          :value="chapter.id"
-        >
-          {{ chapter.name }}
-        </option>
-      </select>
-    </div>
   </div>
 </template>
 
@@ -278,6 +402,32 @@ async function save(): Promise<void> {
   gap: 8px;
 }
 
+.body-area {
+  min-height: 280px;
+  line-height: 1.7;
+}
+
+.editor-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 5px;
+}
+
+.editor-count {
+  flex: none;
+  font-size: var(--ld-fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-muted);
+}
+
+.editor-foot-hint {
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-faint);
+  text-align: right;
+}
+
 .editor-tools {
   display: flex;
   flex-wrap: wrap;
@@ -296,23 +446,67 @@ async function save(): Promise<void> {
   cursor: pointer;
 }
 
-.editor-tool:hover {
+.editor-tool:hover,
+.editor-tool.is-active {
   border-color: var(--ld-accent);
   color: var(--ld-ink);
 }
 
-.editor-tools-hint {
-  margin-left: auto;
-  font-size: var(--ld-fs-micro);
-  color: var(--ld-muted);
+.image-panel {
+  margin-top: 8px;
+  padding: 8px;
+  background-color: var(--ld-bg-alt);
+  border: 1px solid var(--ld-line);
 }
 
-.editor-preview .card-block:first-child {
-  margin-top: 0;
+.image-input {
+  width: 100%;
+  height: 30px;
+  font-size: var(--ld-fs-caption);
+}
+
+.image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.chapter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.chapter-chip {
+  padding: 3px 8px;
+  background-color: var(--ld-panel);
+  border: 1px solid var(--ld-line);
+  font: inherit;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-text-soft);
+  cursor: pointer;
+}
+
+.chapter-chip.is-active {
+  font-weight: 700;
+  color: var(--ld-accent-deep);
+  background-color: var(--ld-accent-soft);
+  border-color: var(--ld-accent);
+}
+
+.editor-preview .preview-card {
+  padding: 14px;
+  background-color: var(--ld-panel);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
 .card-block {
   margin-top: 18px;
+}
+
+.card-block.is-question {
+  margin-top: 0;
 }
 
 .card-block.is-answer {
@@ -327,8 +521,16 @@ async function save(): Promise<void> {
   color: var(--ld-muted);
 }
 
-.text-area.is-tall {
-  min-height: 160px;
+.preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.preview-empty {
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-faint);
 }
 
 @media (max-width: 1180px) {
