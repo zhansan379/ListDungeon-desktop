@@ -12,6 +12,7 @@ const props = defineProps<{
   groups: DeckGroupRow[];
   selectedDeckId: string;
   activeChapterId: string;
+  activePane: 'deck' | 'favorites' | 'builtin';
 }>();
 
 const emit = defineEmits<{
@@ -20,33 +21,19 @@ const emit = defineEmits<{
   deckMenu: [deckId: string, event: MouseEvent];
   groupMenu: [groupId: string, event: MouseEvent];
   newGroup: [];
+  paneChange: [pane: 'favorites' | 'builtin'];
 }>();
 
 const skill = useSkillStore();
 
-const deckQuery = ref('');
-const searching = computed(() => deckQuery.value.trim() !== '');
-
-const filteredDecks = computed(() => {
-  const keyword = deckQuery.value.trim().toLowerCase();
-  if (!keyword) return props.decks;
-  return props.decks.filter((item) =>
-    item.deck.name.toLowerCase().includes(keyword),
-  );
-});
-
 /** 分组顺序跟随后端，未分组的技能系永远排在最后。 */
 const buckets = computed(() => {
-  const grouped = props.groups
-    .map((group) => ({
-      key: group.id,
-      group,
-      decks: filteredDecks.value.filter(
-        (item) => item.deck.group_id === group.id,
-      ),
-    }))
-    .filter((bucket) => !searching.value || bucket.decks.length > 0);
-  const ungrouped = filteredDecks.value.filter((item) => !item.deck.group_id);
+  const grouped = props.groups.map((group) => ({
+    key: group.id,
+    group,
+    decks: props.decks.filter((item) => item.deck.group_id === group.id),
+  }));
+  const ungrouped = props.decks.filter((item) => !item.deck.group_id);
   return ungrouped.length
     ? [...grouped, { key: '__ungrouped', group: null, decks: ungrouped }]
     : grouped;
@@ -94,7 +81,7 @@ const {
 } = useDragReorder({
   root: () => scrollRef.value,
   rowSelector: '.group-block.is-sortable',
-  ids: () => (searching.value ? [] : props.groups.map((group) => group.id)),
+  ids: () => props.groups.map((group) => group.id),
   commit: async (orderedIds) => {
     await skill.reorderGroupItems(orderedIds);
   },
@@ -106,33 +93,32 @@ const {
 
 <template>
   <section class="deck-pane">
+    <nav class="pane-nav">
+      <button
+        type="button"
+        class="pane-link"
+        :class="{ 'is-active': activePane === 'favorites' }"
+        :aria-current="activePane === 'favorites' ? 'true' : undefined"
+        @click="emit('paneChange', 'favorites')"
+      >
+        收藏
+      </button>
+      <button
+        type="button"
+        class="pane-link"
+        :class="{ 'is-active': activePane === 'builtin' }"
+        :aria-current="activePane === 'builtin' ? 'true' : undefined"
+        @click="emit('paneChange', 'builtin')"
+      >
+        内置题库
+      </button>
+    </nav>
+
     <div class="pane-head">
       <span class="pane-title">技能系</span>
       <button type="button" class="mini-btn" @click="emit('newGroup')">
         <PixelIcon name="plus" :size="12" aria-hidden="true" />
         分组
-      </button>
-    </div>
-
-    <div class="deck-search-row">
-      <input
-        v-model="deckQuery"
-        class="text-input deck-search"
-        type="search"
-        placeholder="搜索技能系"
-        aria-label="搜索技能系"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      <button
-        v-if="searching"
-        type="button"
-        class="deck-search-clear"
-        aria-label="清除搜索"
-        title="清除搜索"
-        @click="deckQuery = ''"
-      >
-        <PixelIcon name="close" :size="14" aria-hidden="true" />
       </button>
     </div>
 
@@ -142,7 +128,7 @@ const {
         :key="bucket.key"
         class="group-block"
         :class="{
-          'is-sortable': Boolean(bucket.group) && !searching,
+          'is-sortable': Boolean(bucket.group),
           'is-dragging': bucket.group?.id === draggingGroupId,
           'is-drop-target':
             deckHoverKey === bucket.key && deckHoverKey !== deckDragSourceKey,
@@ -159,9 +145,7 @@ const {
               : undefined
           "
           @pointerdown="
-            bucket.group && !searching
-              ? onGroupPointerDown(bucket.key, $event)
-              : undefined
+            bucket.group ? onGroupPointerDown(bucket.key, $event) : undefined
           "
         >
           <span class="group-name">{{ bucket.group?.name ?? '未分组' }}</span>
@@ -184,7 +168,7 @@ const {
           :selected-deck-id="selectedDeckId"
           :expanded-deck-ids="expandedDeckIds"
           :active-chapter-id="activeChapterId"
-          :reorder-enabled="!searching"
+          :reorder-enabled="true"
           @select="emit('select', $event)"
           @select-chapter="
             (deckId, chapterId) => emit('selectChapter', deckId, chapterId)
@@ -199,9 +183,6 @@ const {
         <div class="empty-title">还没有技能系</div>
         <div>新建一个，或从内置题库导入。</div>
       </div>
-      <div v-else-if="searching && filteredDecks.length === 0" class="empty">
-        没有匹配的技能系。
-      </div>
     </div>
   </section>
 </template>
@@ -215,19 +196,56 @@ const {
   min-height: 0;
 }
 
-/* 与页面头同一条基线：二级菜单从窗口顶部开始，不做页面内嵌面板。 */
+/* 顶部入口和技能系标题同一套文字样式，分割线把它们与列表分开。 */
+.pane-nav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: 6px 0 4px;
+  border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
+}
+
+.pane-link {
+  width: 100%;
+  padding: 8px 14px;
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  font-size: var(--ld-fs-body);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  line-height: 1.4;
+  color: var(--ld-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pane-link:hover,
+.pane-link:focus-visible {
+  color: var(--ld-accent-deep);
+  background-color: var(--ld-hover);
+}
+
+.pane-link.is-active {
+  color: var(--ld-accent-deep);
+  background-color: var(--ld-accent-soft);
+}
+
 .pane-head {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
-  padding: 22px 14px 6px;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
 .pane-title {
-  font-size: var(--ld-fs-micro);
+  font-size: var(--ld-fs-body);
   font-weight: 700;
-  letter-spacing: 1.5px;
-  color: var(--ld-muted);
+  letter-spacing: 0.5px;
+  color: var(--ld-ink);
 }
 
 .mini-btn {
@@ -235,55 +253,27 @@ const {
   align-items: center;
   gap: 4px;
   min-height: 24px;
-  padding: 2px 6px;
-  background: transparent;
-  border: none;
-  font-size: var(--ld-fs-micro);
+  padding: 2px 8px;
+  background-color: var(--ld-panel);
+  border: var(--ld-stroke-w) solid var(--ld-line);
+  border-radius: var(--ld-radius);
+  font-size: var(--ld-fs-caption);
+  letter-spacing: 0;
   color: var(--ld-accent-deep);
   cursor: pointer;
 }
 
-.mini-btn:hover {
-  text-decoration: underline;
-}
-
-.deck-search-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 10px 0;
-}
-
-.deck-search {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  font-size: var(--ld-fs-caption);
-}
-
-.deck-search-clear {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  color: var(--ld-muted);
-  cursor: pointer;
-}
-
-.deck-search-clear :deep(.pxi) {
-  background-color: currentColor;
+.mini-btn:hover,
+.mini-btn:focus-visible {
+  background-color: var(--ld-hover);
+  border-color: var(--ld-accent);
 }
 
 .deck-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 10px 24px;
+  padding: 8px 10px 24px;
 }
 
 .group-block + .group-block {
@@ -349,8 +339,10 @@ const {
 }
 
 @media (max-width: 1180px) {
+  .pane-link,
   .pane-head {
-    padding: 18px 12px 6px;
+    padding-right: 8px;
+    padding-left: 12px;
   }
 }
 </style>

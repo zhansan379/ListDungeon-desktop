@@ -11,6 +11,8 @@ import CardListPane from '@/components/skill/CardListPane.vue';
 import CardDetailPanel from '@/components/skill/CardDetailPanel.vue';
 import CardEditorPanel from '@/components/skill/CardEditorPanel.vue';
 import SkillContextMenu from '@/components/skill/SkillContextMenu.vue';
+import FavoritesPane from '@/components/skill/FavoritesPane.vue';
+import BuiltinDecksPane from '@/components/skill/BuiltinDecksPane.vue';
 import DetailResizer from '@/components/DetailResizer.vue';
 import { useSkillStore } from '@/stores/skill';
 import type { CardWithState, DeckSummary } from '@/data/services/skillService';
@@ -62,6 +64,8 @@ const { decks, groups, deck, chapters, cards, error } = storeToRefs(skill);
 const selectedDeckId = ref('');
 const selectedCardId = ref('');
 const query = ref('');
+/** 右侧面板：技能系卡片列表 / 收藏 / 内置题库。 */
+const pane = ref<'deck' | 'favorites' | 'builtin'>('deck');
 const viewMode = ref<CardViewMode>(
   storage.get(CARD_VIEW_KEY) === 'mindmap' ||
     storage.get(CARD_VIEW_KEY) === 'preview'
@@ -182,6 +186,7 @@ const contextMenu = computed(() => {
 });
 
 async function selectDeck(deckId: string): Promise<void> {
+  pane.value = 'deck';
   selectedDeckId.value = deckId;
   selectedCardId.value = '';
   activeChapterId.value = '';
@@ -191,17 +196,40 @@ async function selectDeck(deckId: string): Promise<void> {
   await skill.loadDeck(deckId);
 }
 
-/** 点击左侧章节：选中技能系 → 清掉会隐藏该章节的筛选 → 滚动到对应面板。 */
+/** 左侧章节属于技能系视图，点击时从收藏/内置题库返回。 */
 async function jumpToChapter(deckId: string, chapterId: string): Promise<void> {
   if (selectedDeckId.value !== deckId) {
     await selectDeck(deckId);
   } else {
+    pane.value = 'deck';
     query.value = '';
   }
   activeChapterId.value = chapterId;
   await nextTick();
   chapterJumpNonce += 1;
   chapterJump.value = { chapterId, nonce: chapterJumpNonce };
+}
+
+function setPane(next: 'deck' | 'favorites' | 'builtin'): void {
+  pane.value = next;
+  menu.value = null;
+}
+
+/** 收藏面板打开卡片：回到技能系视图并选中对应卡片。 */
+async function openFavoriteCard(deckId: string, cardId: string): Promise<void> {
+  if (selectedDeckId.value !== deckId) {
+    await selectDeck(deckId);
+  } else {
+    pane.value = 'deck';
+    query.value = '';
+  }
+  const item = cards.value.find((entry) => entry.card.id === cardId);
+  if (item) selectCard(item);
+}
+
+/** 内置题库添加/打开后回到技能系视图。 */
+async function openBuiltinDeck(deckId: string): Promise<void> {
+  await selectDeck(deckId);
 }
 
 function selectCard(item: CardWithState): void {
@@ -452,24 +480,19 @@ onUnmounted(() => {
         :groups="groups"
         :selected-deck-id="selectedDeckId"
         :active-chapter-id="activeChapterId"
+        :active-pane="pane"
         @select="selectDeck"
         @select-chapter="jumpToChapter"
         @deck-menu="openDeckMenu"
         @group-menu="openGroupMenu"
         @new-group="dialog = { kind: 'newGroup' }"
+        @pane-change="setPane"
       />
     </aside>
 
     <div class="skill-main">
-      <header class="page-header">
+      <header v-if="pane === 'deck'" class="page-header">
         <div class="page-header-actions">
-          <PixelButton variant="ghost" to="/skills/favorites">
-            <PixelIcon name="star" :size="14" aria-hidden="true" />
-            收藏
-          </PixelButton>
-          <PixelButton variant="ghost" to="/skills/builtin">
-            内置题库
-          </PixelButton>
           <PixelButton @click="dialog = { kind: 'newDeck' }">
             <PixelIcon
               name="plus"
@@ -483,6 +506,7 @@ onUnmounted(() => {
       </header>
 
       <div
+        v-if="pane === 'deck'"
         ref="layoutRef"
         class="skill-body"
         :style="{ '--detail-w': `${detailWidth}px` }"
@@ -580,7 +604,7 @@ onUnmounted(() => {
                     <PixelButton @click="dialog = { kind: 'newDeck' }">
                       新建技能系
                     </PixelButton>
-                    <PixelButton variant="ghost" to="/skills/builtin">
+                    <PixelButton variant="ghost" @click="setPane('builtin')">
                       内置题库
                     </PixelButton>
                   </template>
@@ -590,6 +614,13 @@ onUnmounted(() => {
           </section>
         </template>
       </div>
+
+      <FavoritesPane
+        v-else-if="pane === 'favorites'"
+        @open="openFavoriteCard"
+        @browse="setPane('deck')"
+      />
+      <BuiltinDecksPane v-else @open="openBuiltinDeck" />
 
       <div id="skill-editor-focus" class="skill-editor-focus" />
     </div>
