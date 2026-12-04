@@ -462,10 +462,6 @@ onUnmounted(() => {
 
     <div class="skill-main">
       <header class="page-header">
-        <div class="page-header-main">
-          <div class="page-eyebrow">SKILL TREE</div>
-          <h1 class="page-title">技能书</h1>
-        </div>
         <div class="page-header-actions">
           <PixelButton variant="ghost" to="/skills/favorites">
             <PixelIcon name="star" :size="14" aria-hidden="true" />

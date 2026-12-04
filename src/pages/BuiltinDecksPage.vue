@@ -220,8 +220,6 @@ onMounted(() => {
   <div class="builtin-page">
     <header class="page-header">
       <div class="page-header-main">
-        <div class="page-eyebrow">BUILTIN DECKS</div>
-        <h1 class="page-title">内置题库</h1>
         <div v-if="!loading" class="page-sub">
           {{ decks.length }} 个题库 · {{ totalCards }} 张卡
         </div>

@@ -86,8 +86,6 @@ onMounted(() => {
     <header class="page-header growth-header">
       <div class="growth-header-inner">
         <div class="page-header-main">
-          <div class="page-eyebrow">GROWTH</div>
-          <h1 class="page-title">成长</h1>
           <div class="page-sub">累计有效经验、活跃日历与学习节奏</div>
         </div>
         <div class="page-header-actions">
@@ -251,12 +249,12 @@ onMounted(() => {
 
 .growth-header-inner {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 16px;
   width: 100%;
   max-width: var(--growth-max);
   margin: 0 auto;
-  padding: 22px 28px 14px;
+  padding: 14px 28px 12px;
 }
 
 .growth-inner {
@@ -407,7 +405,7 @@ onMounted(() => {
 
 @media (max-width: 1180px) {
   .growth-header-inner {
-    padding: 18px 20px 12px;
+    padding: 12px 20px 10px;
   }
 }
 
