@@ -71,6 +71,8 @@ function confirm(): void {
       v-model="draft"
       class="text-input"
       :placeholder="placeholder"
+      :aria-label="title"
+      autocomplete="off"
       :maxlength="maxlength"
       @keydown.enter.prevent="confirm"
     />

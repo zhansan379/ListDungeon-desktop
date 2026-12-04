@@ -39,13 +39,13 @@ const PERIODS: Array<{ key: FocusPeriod; label: string }> = [
 ];
 
 const COLORS = [
-  'var(--ld-accent)',
-  'var(--ld-accent-2)',
-  'var(--ld-warn)',
-  'var(--ld-q1)',
-  'var(--ld-q4)',
-  'var(--ld-danger)',
-  'var(--ld-muted)',
+  'var(--ld-chart-1)',
+  'var(--ld-chart-2)',
+  'var(--ld-chart-3)',
+  'var(--ld-chart-4)',
+  'var(--ld-chart-5)',
+  'var(--ld-chart-6)',
+  'var(--ld-chart-7)',
 ];
 
 const HOUR_LABELS = ['0 时', '6 时', '12 时', '18 时', '23 时'];

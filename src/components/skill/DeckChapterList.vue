@@ -82,7 +82,7 @@ function onSelect(chapterId: string): void {
 }
 
 .deck-chapter:hover {
-  background-color: var(--ld-accent-soft);
+  background-color: var(--ld-hover);
   color: var(--ld-ink);
 }
 

@@ -214,7 +214,8 @@ onBeforeUnmount(() =>
 
 .select-trigger:focus-visible {
   border-color: var(--ld-accent);
-  box-shadow: 0 0 0 2px var(--ld-accent-soft);
+  outline: 2px solid var(--ld-ink);
+  outline-offset: 2px;
 }
 
 .select-label {

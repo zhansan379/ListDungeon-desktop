@@ -538,7 +538,12 @@ async function save(): Promise<void> {
   cursor: pointer;
 }
 
-.editor-expand:hover,
+.editor-expand:hover {
+  color: var(--ld-ink);
+  background-color: var(--ld-hover);
+  border-color: var(--ld-accent);
+}
+
 .editor-expand.is-active {
   color: var(--ld-ink);
   background-color: var(--ld-accent-soft);

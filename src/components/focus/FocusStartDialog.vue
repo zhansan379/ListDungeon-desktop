@@ -251,6 +251,10 @@ function start(): void {
 
 .setup-custom-input:focus {
   border-color: var(--ld-accent);
-  outline: none;
+}
+
+.setup-custom-input:focus-visible {
+  outline: 2px solid var(--ld-ink);
+  outline-offset: 2px;
 }
 </style>

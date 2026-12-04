@@ -57,6 +57,11 @@ function onInput(event: Event): void {
 
 .pixel-input:focus {
   border-color: var(--ld-accent);
-  box-shadow: 0 0 0 2px var(--ld-accent-soft);
+  box-shadow: 0 0 0 2px var(--ld-focus-halo);
+}
+
+.pixel-input:focus-visible {
+  outline: 2px solid var(--ld-ink);
+  outline-offset: 2px;
 }
 </style>

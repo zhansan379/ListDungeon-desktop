@@ -174,7 +174,7 @@ onMounted(() => {
 }
 
 .favorite-row:hover {
-  background-color: var(--ld-accent-soft);
+  background-color: var(--ld-hover);
 }
 
 .favorite-row.is-dragging {

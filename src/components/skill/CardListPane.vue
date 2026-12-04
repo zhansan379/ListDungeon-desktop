@@ -1075,7 +1075,11 @@ function isOverdue(item: CardWithState): boolean {
         <input
           class="text-input search-input"
           :value="query"
+          type="search"
           placeholder="搜索卡片"
+          aria-label="搜索卡片"
+          autocomplete="off"
+          spellcheck="false"
           @input="
             emit('update:query', ($event.target as HTMLInputElement).value)
           "
@@ -1623,7 +1627,7 @@ function isOverdue(item: CardWithState): boolean {
 .chapter-menu-btn:hover,
 .chapter-menu-btn:focus-visible {
   color: var(--ld-ink);
-  background-color: var(--ld-accent-soft);
+  background-color: var(--ld-hover);
   border-color: var(--ld-accent);
 }
 

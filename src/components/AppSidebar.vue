@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { storeToRefs } from 'pinia';
-import { useRoute, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import { storage } from '@/platform/storage';
 import { useFocusStore } from '@/stores/focus';
@@ -44,10 +44,6 @@ function isActive(path: string): boolean {
   return route.path === path || route.path.startsWith(`${path}/`);
 }
 
-function go(path: string): void {
-  if (route.path !== path) void router.push(path);
-}
-
 function toggleCollapsed(): void {
   collapsed.value = !collapsed.value;
   storage.set(COLLAPSE_KEY, collapsed.value ? '1' : '0');
@@ -75,22 +71,21 @@ function openFocus(): void {
 <template>
   <aside class="app-sidebar" :class="{ 'is-collapsed': collapsed }">
     <nav id="sidebar-nav" class="sidebar-nav" aria-label="主导航">
-      <button
+      <RouterLink
         v-for="item in navItems"
         :key="item.path"
-        type="button"
+        :to="item.path"
         class="nav-item"
         :class="{ 'is-active': isActive(item.path) }"
         :aria-current="isActive(item.path) ? 'page' : undefined"
         :title="collapsed ? item.label : undefined"
-        @click="go(item.path)"
       >
         <span class="nav-glyph">
           <PixelIcon :name="item.icon" :size="24" aria-hidden="true" />
         </span>
         <span class="nav-label">{{ item.label }}</span>
         <span v-if="item.count" class="nav-count">{{ item.count }}</span>
-      </button>
+      </RouterLink>
     </nav>
 
     <div class="sidebar-foot">

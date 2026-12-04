@@ -1152,6 +1152,11 @@ function onDetailKeydown(event: KeyboardEvent): void {
   color: var(--ld-muted);
 }
 
+.detail-tag-input:focus-visible {
+  outline: 2px solid var(--ld-ink);
+  outline-offset: 2px;
+}
+
 .detail-tag-suggest {
   display: flex;
   flex-wrap: wrap;

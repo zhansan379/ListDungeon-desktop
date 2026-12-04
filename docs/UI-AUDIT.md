@@ -85,9 +85,9 @@
 
 ## 仍待处理
 
-- `/focus` 没有标题元素（大标题是 `div`）；建议最小改动给主标题 `h1`。
+- `/focus` 没有标题元素（大标题是 `div`）—— **2026-12-04 已改为 `h1`**。
 - `z-index` 未令牌化：`1 / 20 / 60 / 70 / 100 / 200 / 500 / 600`，建议收进 `--ld-z-*`。
-- 详情里的标签输入、子任务草稿只有 placeholder，建议补 `aria-label`。
+- 详情里的标签输入、子任务草稿只有 placeholder —— **2026-12-04 已补 `aria-label` / `:aria-label`**。
 - `/focus` 的 `.focus-bg` 用 `scale(1.04)` 溢出 22px，被 `overflow: hidden` 裁掉；不影响操作，
   但构图左右各少 11px，可改 `scale(1.02)`。
 
@@ -97,3 +97,30 @@
 - 原版按 Tailwind/React 给规则；这里映射到 `--ld-*` 令牌、原生元素和既有 `Pixel*` 组件。
 - 原版“不新增动效”保留；额外加了一条本项目要求：新动效先出截图/GIF 确认。
 - 字号：本项目说明文字最小 11px，不再使用 10px。
+
+## 2026-12-04 · Vercel Web Interface Guidelines 复审
+
+新增 `web-interface-guidelines` skill（来源 `vercel-labs/web-interface-guidelines`，MIT），
+按它的 MUST / SHOULD 逐页复审，并补齐以下项：
+
+| # | 问题 | 处理 |
+| --- | --- | --- |
+| 1 | 侧栏导航与技能页头部用 `button` + `router.push` | 侧栏改 `RouterLink`；`PixelButton` 增加 `to`，渲染为 `RouterLink`；保留 `aria-current` |
+| 2 | 晴空主题 `--ld-muted` 3.47:1、`--ld-faint` 2.13:1 | `--ld-muted: #5f6390`（5.35:1）、`--ld-faint: #6b6f98`（4.52:1）；纸卷 `--ld-faint` 提到 `#736b5e`（4.63:1） |
+| 3 | 搜索/快速添加/悬浮窗输入只有 placeholder | 补 `aria-label`；搜索框改 `type="search"` + `autocomplete="off"` |
+| 4 | 页面标题固定为 ListDungeon | 路由 `meta.title` + `afterEach` 写 `document.title` |
+| 5 | 弹窗背景可被滚轮带走 | `PixelModal` / 悬浮窗遮罩加 `overflow-y:auto` + `overscroll-behavior:contain` |
+| 6 | 悬浮窗弹窗无焦点管理 | `WidgetDialog` 接入 `useDialogFocus`（Esc、Tab 循环、归还焦点） |
+| 7 | `prefers-reduced-motion` 只覆盖 3 个选择器 | `shared.css` 加全局 transition/animation 降级，覆盖侧栏、分段底块与悬浮窗 |
+| 8 | 任务页页签/视图刷新即丢 | `?tab=` / `?view=` 同步进 URL，路由加 `scrollBehavior` |
+| 9 | 单位空格不一致（`3天后` / `3 天后`） | `studyChart.ts` 统一为「数字 + 空格 + 单位」，同步测试 |
+| 10 | 图表红绿配色 | 新增 `--ld-chart-1..7`（Okabe-Ito 色盲友好），专注环形图改用 |
+| 11 | 输入焦点只靠 1px 边框 + 荧光光晕 | 文本输入/`PixelInput`/`SelectMenu` 补 2px `--ld-ink` 聚焦环；`--ld-focus-halo` 取代 `accent-soft` |
+| 12 | 晴空 `accent-soft` 同时当 hover 与选中 | 新增 `--ld-hover`，导航/勾选框/标签页/菜单等 hover 改用；荧光绿只留给选中态 |
+
+保留例外（已写入 skill）：
+
+- 侧栏折叠、分段底块、悬浮窗分类栏仍过渡 `width` / `flex-basis` / `gap` / `padding`（需要真实重排，
+  reduced-motion 下为瞬时）。
+- 任务/卡片列表不引入虚拟化（拖拽排序需要真实 DOM 测量）。
+

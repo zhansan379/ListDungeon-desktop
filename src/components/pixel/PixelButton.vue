@@ -1,40 +1,51 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router';
+
 const props = withDefaults(
   defineProps<{
     variant?: 'primary' | 'ghost' | 'danger';
     disabled?: boolean;
     block?: boolean;
     size?: 'sm' | 'md';
+    /** 传了就渲染成 RouterLink，保留链接语义（Ctrl/Cmd+点击、右键） */
+    to?: string;
   }>(),
   {
     variant: 'primary',
     disabled: false,
     block: false,
     size: 'md',
+    to: undefined,
   },
 );
 
 const emit = defineEmits<{ click: [] }>();
 
-function handleClick(): void {
-  if (!props.disabled) emit('click');
+function handleClick(event: MouseEvent): void {
+  if (props.disabled) {
+    event.preventDefault();
+    return;
+  }
+  emit('click');
 }
 </script>
 
 <template>
-  <button
-    type="button"
+  <component
+    :is="to ? RouterLink : 'button'"
+    v-bind="to ? { to } : { type: 'button' }"
     class="pixel-btn"
     :class="[
       `is-${variant}`,
       `is-${size}`,
       { 'is-block': block, 'is-disabled': disabled },
     ]"
-    :disabled="disabled"
+    :disabled="to ? undefined : disabled"
+    :aria-disabled="to && disabled ? 'true' : undefined"
     @click="handleClick"
   >
     <slot />
-  </button>
+  </component>
 </template>
 
 <style scoped>

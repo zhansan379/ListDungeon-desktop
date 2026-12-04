@@ -63,6 +63,8 @@ md.renderer.rules.hr = () =>
   '<hr style="border:none;border-top:1px dashed rgba(128,128,128,0.4);margin:12px 0;" />';
 md.renderer.rules.image = (tokens, idx, options, _env, self) => {
   tokens[idx]?.attrSet('style', 'max-width:100%;height:auto;');
+  tokens[idx]?.attrSet('loading', 'lazy');
+  tokens[idx]?.attrSet('decoding', 'async');
   return self.renderToken(tokens, idx, options);
 };
 md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {

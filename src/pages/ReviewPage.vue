@@ -726,7 +726,7 @@ onUnmounted(() => {
 
 .candidate-item:hover {
   border-color: var(--ld-accent);
-  background-color: var(--ld-accent-soft);
+  background-color: var(--ld-hover);
 }
 
 .candidate-front {

@@ -101,9 +101,11 @@ onUnmounted(() => {
   left: 0;
   z-index: 100;
   display: flex;
-  align-items: center;
+  align-items: safe center;
   justify-content: center;
   padding: 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background-color: var(--ld-mask);
   animation: ld-mask-in 0.16s ease-out both;
 }

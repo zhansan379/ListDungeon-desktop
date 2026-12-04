@@ -34,8 +34,8 @@ describe('formatStudyTick', () => {
     expect(formatStudyTick('2026-12-03', today)).toBe('明天');
     expect(formatStudyTick('2026-12-04', today)).toBe('后天');
     expect(formatStudyTick('2026-12-01', today)).toBe('昨天');
-    expect(formatStudyTick('2026-11-29', today)).toBe('3天前');
-    expect(formatStudyTick('2026-12-09', today)).toBe('7天后');
+    expect(formatStudyTick('2026-11-29', today)).toBe('3 天前');
+    expect(formatStudyTick('2026-12-09', today)).toBe('7 天后');
     expect(formatStudyTick('2026-11-20', today)).toBe('11/20');
   });
 });
@@ -139,8 +139,8 @@ describe('buildStudyChart', () => {
     expect(chart.ticks.map((tick) => tick.label)).toEqual([
       '11/19',
       '11/22',
-      '7天前',
-      '4天前',
+      '7 天前',
+      '4 天前',
       '今天',
     ]);
   });

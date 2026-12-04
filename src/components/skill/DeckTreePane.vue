@@ -118,8 +118,11 @@ const {
       <input
         v-model="deckQuery"
         class="text-input deck-search"
+        type="search"
         placeholder="搜索技能系"
         aria-label="搜索技能系"
+        autocomplete="off"
+        spellcheck="false"
       />
       <button
         v-if="searching"
@@ -341,7 +344,7 @@ const {
 .deck-menu-btn:hover,
 .deck-menu-btn:focus-visible {
   color: var(--ld-ink);
-  background-color: var(--ld-accent-soft);
+  background-color: var(--ld-hover);
   border-color: var(--ld-accent);
 }
 

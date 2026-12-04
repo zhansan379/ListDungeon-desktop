@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { useId } from 'vue';
+import { computed, ref, useId } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import { useDialogFocus } from '@/composables/useDialogFocus';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     visible: boolean;
     title: string;
@@ -14,11 +15,19 @@ withDefaults(
 const emit = defineEmits<{ close: [] }>();
 
 const titleId = useId();
+const box = ref<HTMLElement | null>(null);
+
+useDialogFocus(
+  computed(() => props.visible),
+  box,
+  () => emit('close'),
+);
 </script>
 
 <template>
   <div v-if="visible" class="widget-overlay" @click.self="emit('close')">
     <div
+      ref="box"
       class="widget-dialog"
       role="dialog"
       aria-modal="true"

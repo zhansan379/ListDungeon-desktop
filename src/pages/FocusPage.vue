@@ -341,7 +341,7 @@ onUnmounted(() => {
 
     <div v-if="view === 'empty'" class="focus-result focus-empty">
       <div class="result-eyebrow">NO ACTIVE SESSION</div>
-      <div class="result-title">现在没有进行中的专注</div>
+      <h1 class="result-title">现在没有进行中的专注</h1>
       <PixelButton @click="openSetup()">开始专注</PixelButton>
     </div>
 
@@ -349,7 +349,7 @@ onUnmounted(() => {
       v-else-if="view === 'work' || view === 'flow' || view === 'break'"
       class="focus-main"
     >
-      <div class="focus-task">{{ currentTask }}</div>
+      <h1 class="focus-task">{{ currentTask }}</h1>
       <div class="focus-clock" :class="{ 'is-flow': view === 'flow' }">
         {{ clock }}
       </div>
@@ -394,7 +394,7 @@ onUnmounted(() => {
 
     <div v-else-if="view === 'done' && lastResult" class="focus-result">
       <div class="result-eyebrow">SESSION COMPLETE</div>
-      <div class="result-title">这一轮结束了</div>
+      <h1 class="result-title">这一轮结束了</h1>
       <div class="result-task">{{ lastResult.taskTitle || '自由专注' }}</div>
 
       <div class="result-stats">
@@ -441,7 +441,7 @@ onUnmounted(() => {
 
     <div v-else-if="view === 'breakDone' && lastBreak" class="focus-result">
       <div class="result-eyebrow">BREAK COMPLETE</div>
-      <div class="result-title">休息结束</div>
+      <h1 class="result-title">休息结束</h1>
       <div class="result-task">{{ lastBreak.taskTitle || '自由专注' }}</div>
       <div class="result-stats">
         <div class="result-stat">
@@ -609,11 +609,13 @@ onUnmounted(() => {
 
 .focus-task {
   max-width: 760px;
+  margin: 0;
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   font-size: var(--ld-fs-section);
+  font-weight: 400;
   line-height: 1.6;
   letter-spacing: 1px;
   color: rgba(255, 255, 255, 0.85);
@@ -695,6 +697,7 @@ onUnmounted(() => {
 }
 
 .result-title {
+  margin: 0;
   font-size: var(--ld-fs-section);
   font-weight: 700;
   letter-spacing: 1px;

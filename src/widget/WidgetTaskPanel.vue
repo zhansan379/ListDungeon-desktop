@@ -346,6 +346,8 @@ onUnmounted(() => {
           type="text"
           maxlength="80"
           placeholder="添加待办，回车保存"
+          aria-label="添加待办"
+          autocomplete="off"
           :disabled="adding"
         />
       </form>
@@ -504,6 +506,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="widget-choice"
+          data-autofocus
           @click="deleteTarget = null"
         >
           取消

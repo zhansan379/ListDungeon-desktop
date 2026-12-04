@@ -187,7 +187,7 @@ onUnmounted(() => {
 }
 
 .window-btn:hover {
-  background-color: var(--ld-accent-soft);
+  background-color: var(--ld-hover);
   color: var(--ld-ink);
 }
 

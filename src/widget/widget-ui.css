@@ -75,9 +75,11 @@
   inset: 0;
   z-index: 20;
   display: flex;
-  align-items: center;
+  align-items: safe center;
   justify-content: center;
   padding: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background-color: rgba(0, 0, 0, 0.42);
 }
 
@@ -86,6 +88,7 @@
   max-width: 250px;
   max-height: calc(100vh - 36px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px 14px 16px;
   background-color: var(--wg-dialog);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -121,4 +124,12 @@
 .widget-root .widget-checkbox:focus-visible {
   outline: 2px solid var(--wg-accent);
   outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-root,
+  .widget-root * {
+    transition: none !important;
+    animation: none !important;
+  }
 }

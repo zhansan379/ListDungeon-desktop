@@ -19,11 +19,22 @@ body,
   --ld-text: #4a463f;
   --ld-text-soft: #655f55;
   --ld-muted: #6e6557;
-  --ld-faint: #8a8175;
+  --ld-faint: #736b5e;
   --ld-disabled: #a8a094;
   --ld-line: #d8cfc0;
   --ld-track: #e3dccd;
   --ld-bevel-dark: #d8cfc0;
+  /* 交互：hover 底与焦点光晕，避免和「选中」共用一个荧光色 */
+  --ld-hover: #ece6d9;
+  --ld-focus-halo: rgba(59, 58, 54, 0.16);
+  /* 图表：Okabe-Ito 色盲友好序列 */
+  --ld-chart-1: #0072b2;
+  --ld-chart-2: #e69f00;
+  --ld-chart-3: #009e73;
+  --ld-chart-4: #cc79a7;
+  --ld-chart-5: #56b4e9;
+  --ld-chart-6: #d55e00;
+  --ld-chart-7: #8a8175;
   /* 活跃日历：0=无经验，1..4 依次加深 */
   --ld-cal-0: #e7e0d1;
   --ld-cal-1: #cfd9c5;
@@ -137,13 +148,22 @@ body,
   --ld-ink: #12142e;
   --ld-text: #24264f;
   --ld-text-soft: #5b5f8c;
-  --ld-muted: #7e82ab;
-  --ld-faint: #a7aac9;
+  --ld-muted: #5f6390;
+  --ld-faint: #6b6f98;
   --ld-disabled: #b7bad8;
   --ld-line: #e3e0f6;
   --ld-track: #eceafc;
   --ld-bevel-dark: transparent;
   --ld-bevel-light: transparent;
+  --ld-hover: #eef0ff;
+  --ld-focus-halo: rgba(67, 87, 248, 0.18);
+  --ld-chart-1: #4357f8;
+  --ld-chart-2: #e0a232;
+  --ld-chart-3: #1f8a5b;
+  --ld-chart-4: #b05fae;
+  --ld-chart-5: #56b4e9;
+  --ld-chart-6: #d55e00;
+  --ld-chart-7: #7e82ab;
   /* 活跃日历：0=无经验，1..4 依次加深 */
   --ld-cal-0: #eceafc;
   --ld-cal-1: #d3d9ff;

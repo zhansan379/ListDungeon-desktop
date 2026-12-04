@@ -238,8 +238,11 @@ onMounted(() => {
       <input
         v-model="query"
         class="text-input builtin-search"
+        type="search"
         placeholder="搜索题库"
         aria-label="搜索题库"
+        autocomplete="off"
+        spellcheck="false"
       />
 
       <div class="builtin-cats" role="group" aria-label="题库分类">

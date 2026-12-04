@@ -41,7 +41,11 @@ const { openTasks, futureTasks, doneTasks, loading, busy, error, toast } =
   storeToRefs(quest);
 const { active: focusActive } = storeToRefs(focus);
 
-const tab = ref<'open' | 'future' | 'done'>('open');
+const initialTab = route.query.tab;
+const initialView = route.query.view;
+const tab = ref<'open' | 'future' | 'done'>(
+  initialTab === 'future' || initialTab === 'done' ? initialTab : 'open',
+);
 const tabSegRef = ref<HTMLElement | null>(null);
 useSegmentedThumb(tabSegRef);
 const selectedId = ref('');
@@ -55,8 +59,37 @@ const activeTags = ref<string[]>([]);
 const menu = ref<{ task: TaskListItem; x: number; y: number } | null>(null);
 const focusDialog = ref<TaskListItem | null>(null);
 const boardView = ref(false);
-const viewMode = ref<'list' | 'calendar'>('list');
+const viewMode = ref<'list' | 'calendar'>(
+  initialView === 'calendar' ? 'calendar' : 'list',
+);
 const assignQuadrant = ref<Quadrant | null>(null);
+
+// 页签与视图写进 URL，刷新、前进后退和从详情返回都不会丢。
+watch(
+  () => [route.query.tab, route.query.view] as const,
+  ([nextTab, nextView]) => {
+    const tabValue =
+      nextTab === 'future' || nextTab === 'done' ? nextTab : 'open';
+    const viewValue = nextView === 'calendar' ? 'calendar' : 'list';
+    if (tab.value !== tabValue) tab.value = tabValue;
+    if (viewMode.value !== viewValue) viewMode.value = viewValue;
+  },
+);
+
+watch([tab, viewMode], ([nextTab, nextView]) => {
+  const currentTab = typeof route.query.tab === 'string' ? route.query.tab : '';
+  const currentView =
+    typeof route.query.view === 'string' ? route.query.view : '';
+  const nextTabQuery = nextTab === 'open' ? '' : nextTab;
+  const nextViewQuery = nextView === 'list' ? '' : nextView;
+  if (currentTab === nextTabQuery && currentView === nextViewQuery) return;
+  const nextQuery = { ...route.query };
+  if (nextTabQuery) nextQuery.tab = nextTabQuery;
+  else delete nextQuery.tab;
+  if (nextViewQuery) nextQuery.view = nextViewQuery;
+  else delete nextQuery.view;
+  void router.replace({ query: nextQuery });
+});
 
 const tabItems = computed(() => [
   { key: 'open' as const, label: '待完成', count: openTasks.value.length },
@@ -477,7 +510,11 @@ watch(
           <input
             v-model="query"
             class="text-input search-input"
+            type="search"
             placeholder="搜索标题 / 标签"
+            aria-label="搜索任务"
+            autocomplete="off"
+            spellcheck="false"
           />
           <button
             v-if="!boardView && viewMode === 'list' && tab !== 'done'"
@@ -612,6 +649,8 @@ watch(
             type="text"
             maxlength="80"
             placeholder="添加任务，回车即可保存"
+            aria-label="添加任务"
+            autocomplete="off"
             :disabled="quickBusy"
             @keydown.enter.prevent="quickAddTask"
           />

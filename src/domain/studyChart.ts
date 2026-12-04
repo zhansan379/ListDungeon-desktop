@@ -65,8 +65,8 @@ export function formatStudyTick(localDate: string, today: string): string {
   if (diff === 1) return '明天';
   if (diff === 2) return '后天';
   if (diff === -1) return '昨天';
-  if (diff >= 3 && diff <= 7) return `${diff}天后`;
-  if (diff <= -2 && diff >= -7) return `${-diff}天前`;
+  if (diff >= 3 && diff <= 7) return `${diff} 天后`;
+  if (diff <= -2 && diff >= -7) return `${-diff} 天前`;
   return formatStudyDate(localDate);
 }
 

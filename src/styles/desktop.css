@@ -144,6 +144,7 @@ body.is-resizing-pane * {
   font-weight: 600;
   color: var(--ld-text-soft);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
   transition:
     background-color var(--ld-dur-feedback) var(--ld-ease-feedback),
@@ -170,7 +171,7 @@ body.is-resizing-pane * {
 }
 
 .nav-item:hover {
-  background-color: var(--ld-accent-soft);
+  background-color: var(--ld-hover);
   color: var(--ld-ink);
 }
 
@@ -241,7 +242,7 @@ body.is-resizing-pane * {
 }
 
 .sidebar-toggle:hover {
-  background-color: var(--ld-accent-soft);
+  background-color: var(--ld-hover);
   color: var(--ld-ink);
 }
 
@@ -474,7 +475,14 @@ body.is-resizing-pane * {
 .text-area:focus,
 .select-input:focus {
   border-color: var(--ld-accent);
-  box-shadow: 0 0 0 2px var(--ld-accent-soft);
+  box-shadow: 0 0 0 2px var(--ld-focus-halo);
+}
+
+.text-input:focus-visible,
+.text-area:focus-visible,
+.select-input:focus-visible {
+  outline: 2px solid var(--ld-ink);
+  outline-offset: 2px;
 }
 
 .input-row {
@@ -553,8 +561,11 @@ body.is-resizing-pane * {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .segmented::before {
-    transition: none;
+  .segmented::before,
+  .app-sidebar,
+  .app-sidebar * {
+    transition: none !important;
+    animation: none !important;
   }
 }
 
@@ -629,7 +640,7 @@ body.is-resizing-pane * {
 }
 
 .check:hover {
-  background-color: var(--ld-accent-soft);
+  background-color: var(--ld-hover);
 }
 
 .check.is-checked {
@@ -799,7 +810,7 @@ body.theme-paper *::-webkit-scrollbar-thumb {
 }
 
 .ctx-item:hover {
-  background-color: var(--ld-accent-soft);
+  background-color: var(--ld-hover);
 }
 
 .ctx-item.is-danger {

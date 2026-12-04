@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
@@ -55,7 +55,6 @@ const DIALOG_TITLES: Record<Exclude<DialogState, null>['kind'], string> = {
 
 const skill = useSkillStore();
 const route = useRoute();
-const router = useRouter();
 const { toast, showToast } = useToast();
 
 const { decks, groups, deck, chapters, cards, error } = storeToRefs(skill);
@@ -412,10 +411,6 @@ async function openFromQuery(): Promise<void> {
   if (item) selectCard(item);
 }
 
-function openBuiltin(): void {
-  void router.push('/skills/builtin');
-}
-
 function onGlobalClick(event: MouseEvent): void {
   if (!menu.value) return;
   const target = event.target as HTMLElement | null;
@@ -464,14 +459,11 @@ onUnmounted(() => {
           <h1 class="page-title">技能书</h1>
         </div>
         <div class="page-header-actions">
-          <PixelButton
-            variant="ghost"
-            @click="router.push('/skills/favorites')"
-          >
+          <PixelButton variant="ghost" to="/skills/favorites">
             <PixelIcon name="star" :size="14" aria-hidden="true" />
             收藏
           </PixelButton>
-          <PixelButton variant="ghost" @click="openBuiltin">
+          <PixelButton variant="ghost" to="/skills/builtin">
             内置题库
           </PixelButton>
           <PixelButton @click="dialog = { kind: 'newDeck' }">
@@ -583,7 +575,7 @@ onUnmounted(() => {
                     <PixelButton @click="dialog = { kind: 'newDeck' }">
                       新建技能系
                     </PixelButton>
-                    <PixelButton variant="ghost" @click="openBuiltin">
+                    <PixelButton variant="ghost" to="/skills/builtin">
                       内置题库
                     </PixelButton>
                   </template>
