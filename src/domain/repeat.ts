@@ -361,3 +361,22 @@ export function nextOccurrence(
   }
   return null;
 }
+
+/**
+ * 判断某天是否命中重复期次（含锚点当天，早于锚点的日期不算）。
+ * 日历投影未来重复任务时使用；range 规则直接按起止日期判断。
+ */
+export function occursOn(
+  rule: string,
+  anchorMs: number,
+  candidateMs: number,
+  tz: string,
+): boolean {
+  const spec = parseRepeatSpec(rule, anchorMs, tz);
+  if (!spec) return false;
+  if (spec.mode === 'range') {
+    const date = localDate(candidateMs, tz);
+    return date >= spec.start && date <= spec.end;
+  }
+  return matches(spec, anchorMs, candidateMs, tz);
+}

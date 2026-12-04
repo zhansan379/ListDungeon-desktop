@@ -3,7 +3,14 @@ import { computed, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import QuestTaskRow from '@/components/QuestTaskRow.vue';
 import type { TaskListItem } from '@/data/services/taskService';
-import { localDate, shiftLocalDate } from '@/domain/time';
+import {
+  localDate,
+  localDateToEpochInZone,
+  shiftLocalDate,
+} from '@/domain/time';
+import { isRepeatingRule, occursOn } from '@/domain/repeat';
+import { festivalOf } from '@/domain/festivals';
+import { parseQuadrant } from '@/domain/quadrant';
 import {
   MONTH_WEEKDAYS,
   buildMonthGrid,
@@ -80,6 +87,35 @@ const tasksByDate = computed(() => {
   return map;
 });
 
+/** 重复任务：从本期截止日往后投影，日历里每个命中日期都显示一次。 */
+const recurringTasks = computed(() =>
+  props.dateMode === 'due'
+    ? props.tasks.filter(
+        (task) => task.due_at !== null && isRepeatingRule(task.repeat_rule),
+      )
+    : [],
+);
+
+/** 某天的期次：原本落在当天的任务 + 重复任务投影到当天的期次。 */
+function tasksOnDate(date: string): TaskListItem[] {
+  const base = tasksByDate.value.get(date) ?? [];
+  if (!date || recurringTasks.value.length === 0) return base;
+  const candidate = localDateToEpochInZone(date, zone, 12);
+  const extra = recurringTasks.value.filter(
+    (task) =>
+      task.due_at !== null &&
+      localDate(task.due_at, zone) !== date &&
+      occursOn(task.repeat_rule, task.due_at, candidate, zone),
+  );
+  return extra.length > 0 ? [...base, ...extra] : base;
+}
+
+/** 任务条按四象限取浅色底，未分类沿用默认样式。 */
+function quadrantClass(value: string | null): string {
+  const quadrant = parseQuadrant(value);
+  return quadrant ? `is-${quadrant}` : '';
+}
+
 interface ArchiveGroup {
   date: string;
   label: string;
@@ -124,21 +160,11 @@ function toggleDate(date: string): void {
 
 interface CalendarDay extends MonthCell {
   tasks: TaskListItem[];
+  festival: string | null;
 }
 
 const visibleMonth = ref('');
 const selectedDate = ref('');
-
-const monthBounds = computed(() => {
-  let min = '';
-  let max = '';
-  for (const date of tasksByDate.value.keys()) {
-    const month = monthOf(date);
-    if (!min || month < min) min = month;
-    if (!max || month > max) max = month;
-  }
-  return { min, max };
-});
 
 function monthsWithTasks(): string[] {
   return [
@@ -158,62 +184,78 @@ function initialMonth(): string {
 }
 
 const monthGrid = computed(() =>
-  buildMonthGrid(
-    visibleMonth.value || monthBounds.value.max || today.slice(0, 7),
-  ),
+  buildMonthGrid(visibleMonth.value || today.slice(0, 7)),
 );
 
-const calendarWeeks = computed<CalendarDay[][]>(() =>
-  monthGrid.value.weeks.map((week) =>
+const calendarWeeks = computed<CalendarDay[][]>(() => {
+  const weeks = monthGrid.value.weeks.map((week) =>
     week.map((cell) => ({
       ...cell,
-      tasks: tasksByDate.value.get(cell.date) ?? [],
+      tasks: tasksOnDate(cell.date),
+      festival: festivalOf(cell.date),
     })),
-  ),
-);
+  );
 
-const canPrevMonth = computed(
-  () =>
-    Boolean(monthBounds.value.min) &&
-    visibleMonth.value > monthBounds.value.min,
-);
-
-const canNextMonth = computed(
-  () =>
-    Boolean(monthBounds.value.max) &&
-    visibleMonth.value < monthBounds.value.max,
-);
+  // 统计每条任务在本月网格里出现几天：多日重复的排前面，
+  // 并列时按列表里的原始顺序，保证同一任务在各天始终处于相同的相对位置。
+  const dayCounts = new Map<string, number>();
+  for (const week of weeks) {
+    for (const cell of week) {
+      for (const task of cell.tasks) {
+        dayCounts.set(task.id, (dayCounts.get(task.id) ?? 0) + 1);
+      }
+    }
+  }
+  const baseOrder = new Map(
+    props.tasks.map((task, index) => [task.id, index] as const),
+  );
+  const compare = (a: TaskListItem, b: TaskListItem): number => {
+    const byDays = (dayCounts.get(b.id) ?? 0) - (dayCounts.get(a.id) ?? 0);
+    if (byDays !== 0) return byDays;
+    return (baseOrder.get(a.id) ?? 0) - (baseOrder.get(b.id) ?? 0);
+  };
+  for (const week of weeks) {
+    for (const cell of week) cell.tasks = [...cell.tasks].sort(compare);
+  }
+  return weeks;
+});
 
 function latestDateInMonth(month: string): string {
   let latest = '';
-  for (const [date, tasks] of tasksByDate.value) {
-    if (tasks.length > 0 && monthOf(date) === month && date > latest) {
-      latest = date;
+  for (const week of buildMonthGrid(month).weeks) {
+    for (const cell of week) {
+      if (!cell.inMonth) continue;
+      if (tasksOnDate(cell.date).length > 0 && cell.date > latest) {
+        latest = cell.date;
+      }
     }
   }
   return latest;
 }
 
 function defaultDateForMonth(month: string): string {
-  if (monthOf(today) === month && tasksByDate.value.has(today)) return today;
+  if (monthOf(today) === month && tasksOnDate(today).length > 0) return today;
   return latestDateInMonth(month);
 }
 
 function moveMonth(delta: number): void {
-  const next = shiftMonth(visibleMonth.value, delta);
-  if (next < monthBounds.value.min || next > monthBounds.value.max) return;
+  const next = shiftMonth(visibleMonth.value || today.slice(0, 7), delta);
+  // 农历/节日数据覆盖 1900–2100，翻月限制在同一范围内。
+  if (next < '1900-01' || next > '2100-12') return;
   visibleMonth.value = next;
   selectedDate.value = defaultDateForMonth(next);
 }
 
 function selectDay(cell: CalendarDay): void {
   if (cell.tasks.length === 0) return;
-  const month = monthOf(cell.date);
-  if (month !== visibleMonth.value) {
-    if (month < monthBounds.value.min || month > monthBounds.value.max) return;
-    visibleMonth.value = month;
-  }
+  visibleMonth.value = monthOf(cell.date);
   selectedDate.value = cell.date;
+}
+
+/** 点日历里的任务标签：选中该日期，同时打开任务详情。 */
+function selectTaskAt(cell: CalendarDay, task: TaskListItem): void {
+  selectDay(cell);
+  emit('select', task);
 }
 
 watch(
@@ -225,24 +267,16 @@ watch(
       selectedDate.value = '';
       return;
     }
-    if (
-      !visibleMonth.value ||
-      !months.includes(visibleMonth.value) ||
-      visibleMonth.value < monthBounds.value.min ||
-      visibleMonth.value > monthBounds.value.max
-    ) {
-      visibleMonth.value = initialMonth();
-    }
-    if (!selectedDate.value || !tasksByDate.value.has(selectedDate.value)) {
+    // 翻月是用户操作：只在首次进入时定位到有任务的月份，之后保持当前月。
+    if (!visibleMonth.value) visibleMonth.value = initialMonth();
+    if (!selectedDate.value || tasksOnDate(selectedDate.value).length === 0) {
       selectedDate.value = defaultDateForMonth(visibleMonth.value);
     }
   },
   { immediate: true },
 );
 
-const selectedTasks = computed(
-  () => tasksByDate.value.get(selectedDate.value) ?? [],
-);
+const selectedTasks = computed(() => tasksOnDate(selectedDate.value));
 
 const emptyTitle = computed(() => {
   if (props.dateMode === 'due') {
@@ -275,9 +309,7 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
           <button
             type="button"
             class="cal-nav"
-            :class="{ 'is-disabled': !canPrevMonth }"
             aria-label="上个月"
-            :disabled="!canPrevMonth"
             @click="moveMonth(-1)"
           >
             <PixelIcon name="arrow-left" :size="16" aria-hidden="true" />
@@ -286,9 +318,7 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
           <button
             type="button"
             class="cal-nav"
-            :class="{ 'is-disabled': !canNextMonth }"
             aria-label="下个月"
-            :disabled="!canNextMonth"
             @click="moveMonth(1)"
           >
             <PixelIcon name="arrow-right" :size="16" aria-hidden="true" />
@@ -316,27 +346,50 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
               'is-selected': cell.date === selectedDate,
               'has-tasks': cell.tasks.length > 0,
             }"
-            :role="cell.tasks.length > 0 ? 'button' : undefined"
-            :tabindex="cell.tasks.length > 0 ? 0 : undefined"
-            :aria-label="
-              cell.tasks.length > 0
-                ? props.dateMode === 'due'
-                  ? `${cell.date} 有 ${cell.tasks.length} 个任务`
-                  : `${cell.date} 完成 ${cell.tasks.length} 项`
-                : undefined
-            "
             @click="selectDay(cell)"
-            @keydown.enter.prevent="selectDay(cell)"
           >
-            <span class="cal-day-num">{{ cell.day }}</span>
-            <template v-if="cell.tasks.length > 0">
-              <span class="cal-pill">
-                <span class="cal-pill-text">{{ cell.tasks[0].title }}</span>
-                <span v-if="cell.tasks.length > 1" class="cal-pill-more"
-                  >+{{ cell.tasks.length - 1 }}</span
-                >
+            <div class="cal-day-head">
+              <button
+                type="button"
+                class="cal-day-num"
+                :aria-label="
+                  cell.tasks.length > 0
+                    ? props.dateMode === 'due'
+                      ? `${cell.date} 有 ${cell.tasks.length} 个任务`
+                      : `${cell.date} 完成 ${cell.tasks.length} 项`
+                    : cell.date
+                "
+                @click.stop="selectDay(cell)"
+              >
+                {{ cell.day }}
+              </button>
+              <span
+                v-if="cell.date === today"
+                class="cal-today-tag"
+                aria-label="今天"
+                >今</span
+              >
+              <span v-if="cell.festival" class="cal-festival">
+                {{ cell.festival }}
               </span>
-            </template>
+            </div>
+            <button
+              v-for="task in cell.tasks"
+              :key="task.id"
+              type="button"
+              class="cal-pill"
+              :class="[
+                quadrantClass(task.quadrant),
+                {
+                  'is-selected':
+                    cell.date === selectedDate && task.id === selectedId,
+                },
+              ]"
+              :title="task.title"
+              @click.stop="selectTaskAt(cell, task)"
+            >
+              <span class="cal-pill-text">{{ task.title }}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -447,11 +500,6 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   cursor: pointer;
 }
 
-.cal-nav.is-disabled {
-  color: var(--ld-faint);
-  cursor: default;
-}
-
 .cal-month-label {
   font-size: var(--ld-fs-body);
   font-weight: 600;
@@ -481,7 +529,7 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 56px;
+  min-height: 112px;
   padding: 4px 3px 3px;
   border-right: 1px solid var(--ld-line);
 }
@@ -498,16 +546,48 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   background-color: var(--ld-bg-alt);
 }
 
+.cal-day-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cal-today-tag {
+  padding: 0 4px;
+  font-size: var(--ld-fs-micro);
+  line-height: 16px;
+  color: var(--ld-on-accent);
+  background-color: var(--ld-accent);
+  border-radius: 3px;
+}
+
+.cal-festival {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .cal-day-num {
   display: inline-flex;
+  flex-shrink: 0;
+  align-self: flex-start;
   align-items: center;
   justify-content: center;
   width: 20px;
   height: 20px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-family: inherit;
   font-size: var(--ld-fs-caption);
   font-variant-numeric: tabular-nums;
   color: var(--ld-ink);
   border-radius: 50%;
+  cursor: pointer;
 }
 
 .cal-cell.is-outside .cal-day-num {
@@ -529,12 +609,42 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   display: flex;
   align-items: center;
   gap: 2px;
+  width: 100%;
   margin-top: 2px;
   padding: 1px 3px;
   overflow: hidden;
-  background-color: var(--ld-bg-alt);
-  border-left: 2px solid var(--ld-accent);
+  background-color: transparent;
+  border: 0;
   border-radius: 2px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cal-pill:hover,
+.cal-pill.is-selected {
+  box-shadow: inset 0 0 0 1px var(--ld-accent);
+}
+
+.cal-pill.is-q1 {
+  background-color: var(--ld-q1-soft);
+}
+
+.cal-pill.is-q2 {
+  background-color: var(--ld-q2-soft);
+}
+
+.cal-pill.is-q3 {
+  background-color: var(--ld-q3-soft);
+}
+
+.cal-pill.is-q4 {
+  background-color: var(--ld-q4-soft);
+}
+
+.cal-pill.is-selected .cal-pill-text {
+  color: var(--ld-ink);
+  font-weight: 600;
 }
 
 .cal-pill-text {
@@ -543,17 +653,9 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   overflow: hidden;
   font-size: var(--ld-fs-micro);
   line-height: 1.3;
-  color: var(--ld-text-soft);
+  color: var(--ld-ink);
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.cal-pill-more {
-  flex-shrink: 0;
-  font-size: var(--ld-fs-micro);
-  line-height: 1.3;
-  color: var(--ld-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .archive-selected {
