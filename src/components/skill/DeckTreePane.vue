@@ -331,17 +331,18 @@ const {
   width: 24px;
   height: 24px;
   padding: 0;
-  background: transparent;
-  border: none;
-  font-size: var(--ld-fs-caption);
-  color: var(--ld-faint);
+  background-color: var(--ld-panel);
+  border: 1px solid var(--ld-line);
+  border-radius: var(--ld-radius);
+  color: var(--ld-muted);
   cursor: pointer;
-  opacity: 0;
 }
 
-.group-head:hover .deck-menu-btn,
-.group-head:focus-within .deck-menu-btn {
-  opacity: 1;
+.deck-menu-btn:hover,
+.deck-menu-btn:focus-visible {
+  color: var(--ld-ink);
+  background-color: var(--ld-accent-soft);
+  border-color: var(--ld-accent);
 }
 
 @media (max-width: 1180px) {

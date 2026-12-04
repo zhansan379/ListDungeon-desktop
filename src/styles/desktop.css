@@ -830,6 +830,7 @@ body.theme-paper *::-webkit-scrollbar-thumb {
   position: fixed;
   z-index: 600;
   min-width: 168px;
+  max-width: calc(100vw - 16px);
   padding: 4px;
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);

@@ -16,7 +16,6 @@ import { useThemeStore } from '@/stores/theme';
 import type { CardWithState, StudyQuota } from '@/data/services/skillService';
 import { getStudyQuota } from '@/data/services/skillService';
 import type { DeckRow } from '@/data/rows';
-import type { LevelInfo } from '@/domain/types';
 import { DAY_MS, localDate } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
 import { getDatabase } from '@/platform/db';
@@ -46,10 +45,6 @@ interface MindNode {
 
 const props = defineProps<{
   deck: DeckRow | null;
-  deckLevel: LevelInfo | null;
-  deckXp: number;
-  cardCount: number;
-  masteredCount: number;
   items: CardWithState[];
   chapters: DeckRow[];
   selectedCardId: string;
@@ -63,6 +58,7 @@ const emit = defineEmits<{
   'update:viewMode': [value: CardViewMode];
   select: [item: CardWithState];
   create: [];
+  createChapter: [];
   chapterMenu: [chapterId: string, event: MouseEvent];
 }>();
 
@@ -1039,11 +1035,16 @@ function isOverdue(item: CardWithState): boolean {
       <div class="card-pane-head">
         <div class="card-pane-title">
           <span class="deck-title">{{ deck.name }}</span>
-          <span v-if="deckLevel" class="deck-sub">
-            Lv.{{ deckLevel.level }} · {{ deckXp }} XP · {{ cardCount }} 张 ·
-            掌握 {{ masteredCount }}/{{ cardCount }}
-          </span>
         </div>
+        <PixelButton
+          size="sm"
+          variant="ghost"
+          aria-label="新建章节"
+          @click="emit('createChapter')"
+        >
+          <PixelIcon name="plus" :size="14" aria-hidden="true" />
+          章节
+        </PixelButton>
       </div>
 
       <div class="card-tools-row">
@@ -1444,13 +1445,6 @@ function isOverdue(item: CardWithState): boolean {
   text-overflow: ellipsis;
 }
 
-.deck-sub {
-  display: block;
-  margin-top: 2px;
-  font-size: var(--ld-fs-micro);
-  color: var(--ld-muted);
-}
-
 .card-tools-row {
   display: flex;
   align-items: center;
@@ -1584,20 +1578,18 @@ function isOverdue(item: CardWithState): boolean {
   width: 24px;
   height: 24px;
   padding: 0;
-  background: transparent;
-  border: 0;
-  color: var(--ld-faint);
+  background-color: var(--ld-panel);
+  border: 1px solid var(--ld-line);
+  border-radius: var(--ld-radius);
+  color: var(--ld-muted);
   cursor: pointer;
-  opacity: 0;
 }
 
-.chapter-head:hover .chapter-menu-btn,
-.chapter-head:focus-within .chapter-menu-btn {
-  opacity: 1;
-}
-
-.chapter-menu-btn:hover {
+.chapter-menu-btn:hover,
+.chapter-menu-btn:focus-visible {
   color: var(--ld-ink);
+  background-color: var(--ld-accent-soft);
+  border-color: var(--ld-accent);
 }
 
 .chapter-menu-btn :deep(.pxi) {

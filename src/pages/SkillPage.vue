@@ -35,6 +35,7 @@ type DialogState =
   | { kind: 'renameDeck'; deckId: string; value: string }
   | { kind: 'newGroup' }
   | { kind: 'renameGroup'; groupId: string; value: string }
+  | { kind: 'newChapter' }
   | { kind: 'renameChapter'; chapterId: string; value: string };
 
 type MenuState =
@@ -48,6 +49,7 @@ const DIALOG_TITLES: Record<Exclude<DialogState, null>['kind'], string> = {
   renameDeck: '重命名技能系',
   newGroup: '新建分组',
   renameGroup: '重命名分组',
+  newChapter: '新建章节',
   renameChapter: '重命名章节',
 };
 
@@ -56,8 +58,7 @@ const route = useRoute();
 const router = useRouter();
 const { toast, showToast } = useToast();
 
-const { decks, groups, deck, deckLevel, deckXP, chapters, cards, error } =
-  storeToRefs(skill);
+const { decks, groups, deck, chapters, cards, error } = storeToRefs(skill);
 
 const selectedDeckId = ref('');
 const selectedCardId = ref('');
@@ -112,11 +113,6 @@ const filteredCards = computed(() =>
   }),
 );
 
-const selectedDeckSummary = computed<DeckSummary | null>(
-  () =>
-    decks.value.find((item) => item.deck.id === selectedDeckId.value) ?? null,
-);
-
 const selectedCard = computed<CardWithState | null>(
   () =>
     cards.value.find((item) => item.card.id === selectedCardId.value) ?? null,
@@ -127,17 +123,6 @@ const chapterName = computed(() => {
   if (!item?.card.chapter_id) return '';
   return chapters.value.find((c) => c.id === item.card.chapter_id)?.name ?? '';
 });
-
-const totalCards = computed(() =>
-  decks.value.reduce((sum, item) => sum + item.cardCount, 0),
-);
-const totalDue = computed(() =>
-  decks.value.reduce((sum, item) => sum + item.dueCount, 0),
-);
-const totalNew = computed(() =>
-  decks.value.reduce((sum, item) => sum + item.newCount, 0),
-);
-const todayTotal = computed(() => totalDue.value + totalNew.value);
 
 const editorCard = computed(() =>
   editor.value?.mode === 'edit' ? selectedCard.value : null,
@@ -366,6 +351,8 @@ async function onDialogConfirm(value: string): Promise<void> {
     await skill.renameDeckById(current.deckId, value);
   } else if (current.kind === 'newGroup') {
     await skill.addGroup(value);
+  } else if (current.kind === 'newChapter') {
+    await skill.addChapter(value);
   } else if (current.kind === 'renameGroup') {
     await skill.renameGroup(current.groupId, value);
   } else if (current.kind === 'renameChapter') {
@@ -481,10 +468,6 @@ onUnmounted(() => {
         <div class="page-header-main">
           <div class="page-eyebrow">SKILL TREE</div>
           <h1 class="page-title">技能书</h1>
-          <div class="page-sub">
-            {{ decks.length }} 个技能系 · {{ totalCards }} 张卡 · 今日
-            {{ todayTotal }} 张（到期 {{ totalDue }} · 新卡 {{ totalNew }}）
-          </div>
         </div>
         <div class="page-header-actions">
           <PixelButton
@@ -518,10 +501,6 @@ onUnmounted(() => {
           v-model:query="query"
           :class="{ 'is-wide': !detailOpen }"
           :deck="deck"
-          :deck-level="deckLevel"
-          :deck-xp="deckXP"
-          :card-count="cards.length"
-          :mastered-count="selectedDeckSummary?.masteredCount ?? 0"
           :items="filteredCards"
           :chapters="chapters"
           :selected-card-id="selectedCardId"
@@ -530,6 +509,7 @@ onUnmounted(() => {
           @update:view-mode="setViewMode"
           @select="selectCard"
           @create="startCreateCard"
+          @create-chapter="dialog = { kind: 'newChapter' }"
           @chapter-menu="openChapterMenu"
         />
 
