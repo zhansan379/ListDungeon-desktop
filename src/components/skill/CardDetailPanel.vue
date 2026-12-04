@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
@@ -21,6 +21,15 @@ const emit = defineEmits<{
 
 const preview = computed(() =>
   parseFlashcard(props.item.card.front, props.item.card.back),
+);
+const hasAnswer = computed(() => preview.value.answer.trim() !== '');
+const revealed = ref(false);
+
+watch(
+  () => props.item.card.id,
+  () => {
+    revealed.value = false;
+  },
 );
 </script>
 
@@ -65,11 +74,30 @@ const preview = computed(() =>
       </div>
     </div>
 
-    <div class="card-block">
+    <div class="card-block is-question">
       <div class="card-label">正面</div>
       <MarkdownBody :html="preview.questionHtml" />
     </div>
-    <div class="card-block is-answer">
+
+    <div class="answer-bar">
+      <PixelButton
+        v-if="hasAnswer"
+        size="sm"
+        variant="ghost"
+        :aria-expanded="revealed"
+        aria-controls="card-answer"
+        @click="revealed = !revealed"
+      >
+        {{ revealed ? '收起答案' : '查看答案' }}
+      </PixelButton>
+      <span v-else class="answer-empty">这张卡还没有答案</span>
+    </div>
+
+    <div
+      v-if="revealed && hasAnswer"
+      id="card-answer"
+      class="card-block is-answer"
+    >
       <div class="card-label">背面</div>
       <MarkdownBody :html="preview.answerHtml" />
     </div>
@@ -108,6 +136,10 @@ const preview = computed(() =>
   margin-top: 18px;
 }
 
+.card-block.is-question {
+  margin-top: 20px;
+}
+
 .card-block.is-answer {
   padding-top: 14px;
   border-top: var(--ld-stroke-w) dashed var(--ld-line);
@@ -118,6 +150,18 @@ const preview = computed(() =>
   font-size: var(--ld-fs-micro);
   letter-spacing: 2px;
   color: var(--ld-muted);
+}
+
+.answer-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.answer-empty {
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-faint);
 }
 
 @media (max-width: 1180px) {
