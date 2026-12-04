@@ -1,12 +1,22 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import WidgetDialog from './WidgetDialog.vue';
 import type { ActiveFocusTimer, FocusTaskOption } from '@/domain/focus';
-import { getTaskDetail, listTaskItems } from '@/data/services/taskService';
+import {
+  getTaskDetail,
+  listTaskItems,
+  type TaskListItem,
+} from '@/data/services/taskService';
+import { toggleTaskStep } from '@/data/commands/taskCommands';
 import { isTaskStarted } from '@/domain/taskSchedule';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { getDatabase } from '@/platform/db';
 import { getTimeZone } from '@/platform/device';
+import { makeCommandContext } from '@/platform/appContext';
+import {
+  listenQuestsChanged,
+  notifyQuestsChanged,
+} from '@/platform/questSync';
 import { messageOf } from '@/utils/error';
 
 const props = defineProps<{
@@ -55,6 +65,13 @@ const confirmComplete = ref(false);
 const pendingSteps = ref(0);
 const completing = ref(false);
 const localError = ref('');
+const focusDetail = ref<TaskListItem | null>(null);
+const stepBusy = ref(false);
+let unlistenQuests: (() => void) | null = null;
+
+const currentStep = computed(
+  () => focusDetail.value?.steps.find((step) => step.done !== 1) ?? null,
+);
 
 /** 任何内部弹窗打开时，主窗口要暂停 T/C/B/F 快捷键 */
 const dialogOpen = computed(
@@ -169,6 +186,56 @@ function confirmCompleteNow(): void {
   emit('complete');
 }
 
+async function refreshFocusDetail(): Promise<void> {
+  const taskId = props.timer?.taskId;
+  if (!taskId) {
+    focusDetail.value = null;
+    return;
+  }
+  try {
+    const db = await getDatabase();
+    focusDetail.value = await getTaskDetail(db, taskId);
+  } catch {
+    focusDetail.value = null;
+  }
+}
+
+async function completeCurrentStep(): Promise<void> {
+  const step = currentStep.value;
+  if (!step || stepBusy.value) return;
+  stepBusy.value = true;
+  localError.value = '';
+  try {
+    const db = await getDatabase();
+    await toggleTaskStep(db, makeCommandContext(), step.id);
+    await refreshFocusDetail();
+    void notifyQuestsChanged('widget').catch(() => {});
+  } catch (errorValue) {
+    localError.value = messageOf(errorValue);
+  } finally {
+    stepBusy.value = false;
+  }
+}
+
+watch(
+  () => props.timer?.taskId,
+  () => {
+    void refreshFocusDetail();
+  },
+  { immediate: true },
+);
+
+onMounted(async () => {
+  unlistenQuests = await listenQuestsChanged('widget', () => {
+    void refreshFocusDetail();
+  });
+});
+
+onUnmounted(() => {
+  unlistenQuests?.();
+  unlistenQuests = null;
+});
+
 defineExpose({ openSwitch, requestComplete });
 </script>
 
@@ -177,6 +244,19 @@ defineExpose({ openSwitch, requestComplete });
     <template v-if="timer">
       <div class="widget-focus-task">
         {{ timer.taskTitle || '自由专注' }}
+      </div>
+      <div v-if="currentStep" class="widget-focus-step">
+        <button
+          type="button"
+          class="widget-focus-step-check"
+          :disabled="stepBusy"
+          :title="`完成子步骤：${currentStep.title}`"
+          :aria-label="`完成子步骤：${currentStep.title}`"
+          @click="completeCurrentStep"
+        />
+        <span class="widget-focus-step-title" :title="currentStep.title">
+          {{ currentStep.title }}
+        </span>
       </div>
       <div
         class="widget-focus-ring"
@@ -412,6 +492,55 @@ defineExpose({ openSwitch, requestComplete });
   text-align: center;
   word-break: break-word;
   color: var(--wg-text);
+}
+
+.widget-focus > .widget-focus-task {
+  width: 100%;
+  text-align: left;
+}
+
+.widget-focus-step {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  margin-top: -4px;
+  font-size: var(--ld-fs-caption);
+  line-height: 1.5;
+  color: var(--wg-muted);
+}
+
+.widget-focus-step-check {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 3px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.widget-focus-step-check:hover {
+  border-color: var(--wg-accent);
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.widget-focus-step-check:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.widget-focus-step-title {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .widget-focus-ring {

@@ -69,6 +69,13 @@ export interface SwitchFocusInput {
   tags: string[];
 }
 
+/** 任务改名后同步当前计时器里保存的展示标题 */
+export interface RetitleFocusInput {
+  taskId: string;
+  taskTitle: string;
+  tags: string[];
+}
+
 export interface FocusFinishInfo {
   taskId: string | null;
   taskTitle: string;
@@ -676,6 +683,35 @@ export const useFocusStore = defineStore('focus', () => {
     return true;
   }
 
+  /**
+   * 任务改名后同步计时器里的展示标题；不改片段、不重置计时。
+   * 只更新当前任务对应的片段，历史其他任务的记录保持原样。
+   */
+  async function retitleActive(input: RetitleFocusInput): Promise<boolean> {
+    const timer = active.value;
+    if (!timer || timer.taskId !== input.taskId) return false;
+
+    const taskTitle = input.taskTitle.trim() || '自由专注';
+    const tags = [...input.tags];
+    const sameTags =
+      tags.length === timer.tags.length &&
+      tags.every((tag, index) => tag === timer.tags[index]);
+    if (timer.taskTitle === taskTitle && sameTags) return false;
+
+    timer.taskTitle = taskTitle;
+    timer.tags = tags;
+    if (timer.taskSpans && timer.taskSpans.length > 0) {
+      timer.taskSpans = timer.taskSpans.map((span) =>
+        span.taskId === input.taskId
+          ? { ...span, taskTitle, tags: [...tags] }
+          : span,
+      );
+    }
+    await persist();
+    broadcastFocusChanged();
+    return true;
+  }
+
   function skipBreak(): Promise<FocusBreakInfo | null> {
     return finishBreak(false);
   }
@@ -722,6 +758,7 @@ export const useFocusStore = defineStore('focus', () => {
     init,
     start,
     switchTask,
+    retitleActive,
     pause,
     resume,
     finish,

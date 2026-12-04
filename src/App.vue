@@ -34,6 +34,7 @@ import {
   type FocusCommandPayload,
 } from '@/platform/focusSync';
 import { completeFocusTask } from '@/platform/focusTask';
+import { parseTaskTags } from '@/domain/taskMeta';
 
 const theme = useThemeStore();
 const focus = useFocusStore();
@@ -158,6 +159,32 @@ const questSignature = computed(() =>
 watch(questSignature, () => {
   void notifyQuestsChanged('main').catch(() => {});
 });
+
+/**
+ * 任务改名/改标签后，把计时器里保存的展示信息同步过去。
+ * 悬浮窗专注页读的是计时器快照，不跟任务表实时联动。
+ */
+watch(
+  () => {
+    const taskId = focus.active?.taskId;
+    if (!taskId) return null;
+    return quest.tasks.find((task) => task.id === taskId) ?? null;
+  },
+  (task) => {
+    const active = focus.active;
+    if (!active || !task) return;
+    const tags = parseTaskTags(task.tags);
+    const sameTags =
+      tags.length === active.tags.length &&
+      tags.every((tag, index) => tag === active.tags[index]);
+    if (task.title === active.taskTitle && sameTags) return;
+    void focus.retitleActive({
+      taskId: task.id,
+      taskTitle: task.title,
+      tags,
+    });
+  },
+);
 
 onMounted(() => {
   theme.syncChrome();
