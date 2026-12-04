@@ -6,6 +6,8 @@ export interface TaskRow {
   tags: string;
   /** 四象限：q1-q4；NULL = 未分类 */
   quadrant: string | null;
+  /** 开始日期：到这天任务才进入待完成；NULL = 立即待办 */
+  start_at: number | null;
   due_at: number | null;
   remind_at: number | null;
   repeat_rule: string;

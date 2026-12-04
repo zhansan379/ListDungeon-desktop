@@ -220,6 +220,7 @@ describe('AppDatabase', () => {
     );
     expect(taskColumns.map((column) => column.name)).toContain('remind_at');
     expect(taskColumns.map((column) => column.name)).toContain('repeat_rule');
+    expect(taskColumns.map((column) => column.name)).toContain('start_at');
     expect(taskColumns.map((column) => column.name)).toContain('tags');
 
     const stateColumns = await db.read((tx) =>

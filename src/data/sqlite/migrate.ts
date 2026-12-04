@@ -1,7 +1,7 @@
 import type { RawSql } from '../driver';
 import { SCHEMA_V1 } from './schema';
 
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 21;
 
 async function readVersion(raw: RawSql): Promise<number> {
   try {
@@ -439,6 +439,22 @@ export async function migrate(raw: RawSql): Promise<void> {
          ON focus_break(started_at)`,
     );
     await writeVersion(raw, 20);
+  }
+
+  if (current < 21) {
+    // v21：开始日期与截止日期分离。
+    // 旧数据的截止日同时承担开始日，迁移时给未来任务复制一份，保持原有「未来」分组。
+    await addColumnIfMissing(raw, 'task', 'start_at', 'INTEGER');
+    await raw.exec(
+      `UPDATE task
+       SET start_at = due_at
+       WHERE start_at IS NULL AND due_at IS NOT NULL AND due_at > ?`,
+      [Date.now()],
+    );
+    await raw.exec(
+      `CREATE INDEX IF NOT EXISTS ix_task_start ON task(status, start_at)`,
+    );
+    await writeVersion(raw, 21);
   }
 }
 

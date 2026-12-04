@@ -39,7 +39,9 @@ export function useWidgetTasks() {
       const rows = await listTaskItems(db, 'open');
       const tz = getTimeZone();
       const now = Date.now();
-      tasks.value = rows.filter((task) => isTaskStarted(task.due_at, now, tz));
+      tasks.value = rows.filter((task) =>
+        isTaskStarted(task.start_at, now, tz),
+      );
       error.value = '';
     } catch (errorValue) {
       error.value = messageOf(errorValue);

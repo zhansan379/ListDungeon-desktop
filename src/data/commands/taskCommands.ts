@@ -39,6 +39,7 @@ export interface CreateTaskInput {
   tags?: string[];
   /** 四象限；不传或 null 表示未分类 */
   quadrant?: Quadrant | null;
+  startAt?: number | null;
   dueAt?: number | null;
   remindAt?: number | null;
   repeatRule?: string;
@@ -54,9 +55,10 @@ export interface TaskStepInput {
 async function insertTaskRow(tx: RawSql, row: TaskRow): Promise<void> {
   await tx.exec(
     `INSERT INTO task (
-       id, title, note, difficulty, tags, quadrant, due_at, remind_at, repeat_rule,
-       status, sort_order, created_at, updated_at, updated_by, deleted_at, rev
-     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       id, title, note, difficulty, tags, quadrant, start_at, due_at, remind_at,
+       repeat_rule, status, sort_order, created_at, updated_at, updated_by,
+       deleted_at, rev
+     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       row.id,
       row.title,
@@ -64,6 +66,7 @@ async function insertTaskRow(tx: RawSql, row: TaskRow): Promise<void> {
       row.difficulty,
       row.tags,
       row.quadrant,
+      row.start_at,
       row.due_at,
       row.remind_at,
       row.repeat_rule,
@@ -159,32 +162,46 @@ async function spawnNextTask(
   ctx: CommandContext,
   task: TaskRow,
 ): Promise<string | null> {
-  const nextDueAt = nextOccurrence(
+  // 重复规则以开始日期为锚点；旧数据没有开始日期时退回截止日。
+  const startAt = task.start_at;
+  const dueAt = task.due_at;
+  const nextStartAt = nextOccurrence(
     task.repeat_rule,
-    task.due_at ?? ctx.now,
+    startAt ?? dueAt ?? ctx.now,
     ctx.now,
     ctx.tz,
   );
-  if (nextDueAt === null) return null;
+  if (nextStartAt === null) return null;
 
-  const id = ctx.newId(ctx.now);
+  // 截止日相对开始日的偏移随期次平移；没有独立截止日就保持为空。
+  const offset = startAt !== null && dueAt !== null ? dueAt - startAt : null;
+  const nextDueAt =
+    startAt === null
+      ? nextStartAt
+      : dueAt === null
+        ? null
+        : nextStartAt + (offset ?? 0);
+
   const remindOffset =
-    task.remind_at !== null && task.due_at !== null
-      ? task.remind_at - task.due_at
-      : null;
+    task.remind_at !== null && dueAt !== null ? task.remind_at - dueAt : null;
 
   const row: TaskRow = {
     ...task,
-    id,
+    id: ctx.newId(ctx.now),
     status: 'open',
+    start_at: nextStartAt,
     due_at: nextDueAt,
-    remind_at: remindOffset !== null ? nextDueAt + remindOffset : null,
+    remind_at:
+      remindOffset !== null && nextDueAt !== null
+        ? nextDueAt + remindOffset
+        : null,
     created_at: ctx.now,
     updated_at: ctx.now,
     updated_by: ctx.deviceId,
     deleted_at: null,
     rev: 1,
   };
+  const id = row.id;
   await insertTaskRow(tx, row);
 
   const steps = await tx.all<TaskStepRow>(
@@ -216,6 +233,7 @@ export async function createTask(
     difficulty: input.difficulty ?? 'normal',
     tags: serializeTaskTags(input.tags ?? []),
     quadrant: input.quadrant ?? null,
+    start_at: input.startAt ?? null,
     due_at: input.dueAt ?? null,
     remind_at: input.remindAt ?? null,
     repeat_rule: input.repeatRule ?? 'none',
@@ -259,6 +277,7 @@ export interface UpdateTaskInput {
   tags?: string[];
   /** undefined = 保持原值，null = 清空为未分类 */
   quadrant?: Quadrant | null;
+  startAt?: number | null;
   dueAt?: number | null;
   remindAt?: number | null;
   repeatRule?: string;
@@ -286,6 +305,7 @@ export async function updateTask(
     const quadrant =
       input.quadrant !== undefined ? input.quadrant : task.quadrant;
     const note = input.note !== undefined ? input.note : task.note;
+    const startAt = input.startAt !== undefined ? input.startAt : task.start_at;
     const dueAt = input.dueAt !== undefined ? input.dueAt : task.due_at;
     const remindAt =
       input.remindAt !== undefined ? input.remindAt : task.remind_at;
@@ -293,8 +313,8 @@ export async function updateTask(
 
     await tx.exec(
       `UPDATE task
-       SET title = ?, note = ?, difficulty = ?, tags = ?, quadrant = ?, due_at = ?,
-           remind_at = ?, repeat_rule = ?,
+       SET title = ?, note = ?, difficulty = ?, tags = ?, quadrant = ?,
+           start_at = ?, due_at = ?, remind_at = ?, repeat_rule = ?,
            updated_at = ?, updated_by = ?, rev = rev + 1
        WHERE id = ?`,
       [
@@ -303,6 +323,7 @@ export async function updateTask(
         difficulty,
         tags,
         quadrant,
+        startAt,
         dueAt,
         remindAt,
         repeatRule,
@@ -325,6 +346,7 @@ export async function updateTask(
       difficulty,
       tags,
       quadrant,
+      start_at: startAt,
       due_at: dueAt,
       remind_at: remindAt,
       repeat_rule: repeatRule,
@@ -428,9 +450,8 @@ export async function completeTask(
     const beforeXP = await totalXP(tx);
     const levelBefore = levelFromTotalXP(beforeXP);
 
-    // 日期表示「什么时候轮到你」：重复任务是本期开始日，一次性任务是可用日。
-    // 开始日按「天」判断，还没到那天就打勾会生成未来实例反复刷经验，统一拦下。
-    if (!isTaskStarted(task.due_at, ctx.now, ctx.tz)) {
+    // 开始日表示「什么时候轮到你」；还没到开始日就打勾会生成未来实例反复刷经验，统一拦下。
+    if (!isTaskStarted(task.start_at, ctx.now, ctx.tz)) {
       return {
         status: 'not_due' as const,
         xp: 0,
@@ -493,6 +514,7 @@ export async function completeTask(
         completionId,
         difficulty: task.difficulty,
         occurrenceId,
+        previousStartAt: task.start_at,
         previousDueAt: task.due_at,
         previousRemindAt: task.remind_at,
         repeatRule: task.repeat_rule,

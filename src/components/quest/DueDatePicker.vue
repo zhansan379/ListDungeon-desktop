@@ -6,7 +6,9 @@ import { weekdayOf } from '@/domain/repeat';
 import { localDate, localDateToEpoch, shiftLocalDate } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
 
-const props = defineProps<{ dueDate: string }>();
+const props = withDefaults(defineProps<{ dueDate: string; label?: string }>(), {
+  label: '截止日期',
+});
 const emit = defineEmits<{ change: [date: string | null] }>();
 
 const zone = getTimeZone();
@@ -60,7 +62,7 @@ function apply(date: string | null): void {
       class="picker-item is-muted"
       @click="apply(null)"
     >
-      清除截止日期
+      清除{{ label }}
     </button>
   </div>
 </template>

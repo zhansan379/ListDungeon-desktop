@@ -68,14 +68,14 @@ export const useQuestStore = defineStore('quest', () => {
     tasks.value.filter(
       (task) =>
         task.status !== 'done' &&
-        isTaskStarted(task.due_at, now.value, getTimeZone()),
+        isTaskStarted(task.start_at, now.value, getTimeZone()),
     ),
   );
   const futureTasks = computed(() =>
     tasks.value.filter(
       (task) =>
         task.status !== 'done' &&
-        isTaskFuture(task.due_at, now.value, getTimeZone()),
+        isTaskFuture(task.start_at, now.value, getTimeZone()),
     ),
   );
   const doneTasks = computed(() =>

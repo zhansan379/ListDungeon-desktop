@@ -426,9 +426,10 @@ async function seedMockData(db: AppDatabase): Promise<void> {
 
       await tx.exec(
         `INSERT INTO task (
-           id, title, note, difficulty, tags, quadrant, due_at, remind_at, repeat_rule,
-           status, sort_order, created_at, updated_at, updated_by, deleted_at, rev
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,1)`,
+           id, title, note, difficulty, tags, quadrant, start_at, due_at,
+           remind_at, repeat_rule, status, sort_order, created_at, updated_at,
+           updated_by, deleted_at, rev
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,1)`,
         [
           task.id,
           task.title,
@@ -436,6 +437,7 @@ async function seedMockData(db: AppDatabase): Promise<void> {
           task.difficulty,
           serializeTaskTags(task.tags ?? []),
           task.quadrant ?? null,
+          dueAt,
           dueAt,
           remindAt,
           task.repeat ?? 'none',

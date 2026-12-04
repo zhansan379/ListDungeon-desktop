@@ -18,6 +18,7 @@ import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
 import { openFloatingWidget } from '@/platform/floatingWidget';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { countTaskTags } from '@/domain/tagStats';
+import { localDateToEpoch } from '@/domain/time';
 import { QUADRANTS, parseQuadrant, type Quadrant } from '@/domain/quadrant';
 import type { FocusMode } from '@/domain/focus';
 import type { TaskListItem } from '@/data/services/taskService';
@@ -53,6 +54,7 @@ const selectedId = ref('');
 const detailOpen = ref(true);
 const quickTitle = ref('');
 const quickBusy = ref(false);
+const calendarDate = ref('');
 const query = ref('');
 type DateSort = 'none' | 'asc' | 'desc';
 const dateSort = ref<DateSort>('none');
@@ -310,9 +312,24 @@ watch(
   },
 );
 
+/** 日历视图下，底部快速添加默认落到当前选中的日期（已完成的日历不参与）。 */
+const quickAddDueDate = computed(() =>
+  !boardView.value && viewMode.value === 'calendar' && tab.value !== 'done'
+    ? calendarDate.value
+    : '',
+);
+
+const quickAddPlaceholder = computed(() => {
+  const date = quickAddDueDate.value;
+  if (!date) return '添加任务，回车即可保存';
+  const [, month = 1, day = 1] = date.split('-').map(Number);
+  return `添加到 ${month}月${day}日，回车即可保存`;
+});
+
 async function quickAddTask(): Promise<void> {
   const title = quickTitle.value.trim();
   if (!title || quickBusy.value) return;
+  const dueDate = quickAddDueDate.value;
   quickBusy.value = true;
   error.value = '';
   try {
@@ -322,7 +339,7 @@ async function quickAddTask(): Promise<void> {
       difficulty: 'normal',
       tags: [],
       quadrant: null,
-      dueAt: null,
+      dueAt: dueDate ? localDateToEpoch(dueDate, 0, 0) : null,
       repeatRule: 'none',
     });
     quickTitle.value = '';
@@ -627,6 +644,7 @@ watch(
             @toggle="toggleTask"
             @menu="openMenu"
             @step-toggle="quest.toggleStep"
+            @update:selected-date="calendarDate = $event"
           />
 
           <template v-else>
@@ -681,8 +699,8 @@ watch(
             class="quick-add-input"
             type="text"
             maxlength="80"
-            placeholder="添加任务，回车即可保存"
-            aria-label="添加任务"
+            :placeholder="quickAddPlaceholder"
+            :aria-label="quickAddPlaceholder"
             autocomplete="off"
             :disabled="quickBusy"
             @keydown.enter.prevent="quickAddTask"
