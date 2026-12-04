@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import PixelButton from '@/components/pixel/PixelButton.vue';
@@ -15,7 +15,9 @@ import FavoritesPane from '@/components/skill/FavoritesPane.vue';
 import BuiltinDecksPane from '@/components/skill/BuiltinDecksPane.vue';
 import DetailResizer from '@/components/DetailResizer.vue';
 import { useSkillStore } from '@/stores/skill';
+import { useFavoriteStore } from '@/stores/favorite';
 import type { CardWithState, DeckSummary } from '@/data/services/skillService';
+import type { FavoriteCard } from '@/data/services/favoriteService';
 import type { DeckGroupRow, DeckRow } from '@/data/rows';
 import { filterCards } from '@/utils/cardFilter';
 import { getDatabase } from '@/platform/db';
@@ -56,6 +58,7 @@ const DIALOG_TITLES: Record<Exclude<DialogState, null>['kind'], string> = {
 };
 
 const skill = useSkillStore();
+const favorite = useFavoriteStore();
 const route = useRoute();
 const { toast, showToast } = useToast();
 
@@ -119,6 +122,28 @@ const filteredCards = computed(() =>
 const selectedCard = computed<CardWithState | null>(
   () =>
     cards.value.find((item) => item.card.id === selectedCardId.value) ?? null,
+);
+
+/** 收藏面板里选中的卡片，右侧详情直接展示，不再跳回技能系。 */
+const favoriteCardId = ref('');
+const favoriteCard = computed<FavoriteCard | null>(
+  () =>
+    favorite.items.find((entry) => entry.card.id === favoriteCardId.value) ??
+    null,
+);
+const favoriteChapterName = computed(
+  () => favoriteCard.value?.chapterName || '未分章',
+);
+
+/** 取消收藏或删除后卡片已不在列表里，详情跟着收起。 */
+watch(
+  () => favorite.items,
+  (items) => {
+    if (!favoriteCardId.value) return;
+    if (!items.some((entry) => entry.card.id === favoriteCardId.value)) {
+      favoriteCardId.value = '';
+    }
+  },
 );
 
 const selectedChapterName = computed(() => {
@@ -230,6 +255,63 @@ async function openFavoriteCard(deckId: string, cardId: string): Promise<void> {
 /** 内置题库添加/打开后回到技能系视图。 */
 async function openBuiltinDeck(deckId: string): Promise<void> {
   await selectDeck(deckId);
+}
+
+/** 收藏面板当前打开的卡片：右侧详情内联展示，不跳回技能系。 */
+function selectFavoriteCard(item: FavoriteCard): void {
+  favoriteCardId.value = item.card.id;
+}
+
+function closeFavoriteDetail(): void {
+  favoriteCardId.value = '';
+}
+
+async function toggleFavoriteDetail(): Promise<void> {
+  const item = favoriteCard.value;
+  if (!item) return;
+  const wasFavorite = item.card.is_favorite === 1;
+  await skill.toggleFavorite(item.card.id);
+  await favorite.load();
+  showToast(wasFavorite ? '已取消收藏' : '已收藏');
+}
+
+async function togglePoolDetail(): Promise<void> {
+  const item = favoriteCard.value;
+  if (!item) return;
+  const db = await getDatabase();
+  const wasInPool = item.state.in_study_pool === 1;
+  await setCardStudyPool(db, makeCommandContext(), item.card.id, !wasInPool);
+  await favorite.load();
+  showToast(wasInPool ? '已移出学习' : '已加入学习');
+}
+
+/** 编辑要在所属技能系里完成（章节、顺序都跟着技能系），保存后停在技能系视图。 */
+async function editFavoriteCard(): Promise<void> {
+  const item = favoriteCard.value;
+  if (!item) return;
+  await openFavoriteCard(item.card.deck_id, item.card.id);
+  startEditCard();
+}
+
+async function removeFavoriteCard(): Promise<void> {
+  const item = favoriteCard.value;
+  if (!item) return;
+  const ok = await confirmModal({
+    title: '删除卡片',
+    content: '卡片会从技能系中删除，历史复习记录保留。',
+    confirmText: '删除',
+    danger: true,
+  });
+  if (!ok) return;
+  const db = await getDatabase();
+  await deleteCard(db, makeCommandContext(), item.card.id);
+  favoriteCardId.value = '';
+  await favorite.load();
+  await skill.loadDecks();
+  if (selectedCardId.value === item.card.id) selectedCardId.value = '';
+  if (deck.value?.id === item.card.deck_id) {
+    await skill.loadDeck(item.card.deck_id);
+  }
 }
 
 function selectCard(item: CardWithState): void {
@@ -600,11 +682,46 @@ onUnmounted(() => {
         </template>
       </div>
 
-      <FavoritesPane
+      <div
         v-else-if="pane === 'favorites'"
-        @open="openFavoriteCard"
-        @browse="setPane('deck')"
-      />
+        ref="layoutRef"
+        class="skill-body"
+        :style="{ '--detail-w': `${detailWidth}px` }"
+      >
+        <FavoritesPane
+          :selected-id="favoriteCardId"
+          @select="selectFavoriteCard"
+          @browse="setPane('deck')"
+        />
+
+        <template v-if="favoriteCard">
+          <DetailResizer
+            :container="layoutContainer"
+            :storage-key="DETAIL_WIDTH_KEY"
+            :default-width="defaultDetailWidth"
+            :min-width="320"
+            :max-width="1600"
+            :reserved-width="320"
+            label="调整卡片详情宽度"
+            controls="skill-favorite-detail-pane"
+            @update:width="detailWidth = $event"
+          />
+
+          <section id="skill-favorite-detail-pane" class="detail-pane">
+            <div class="detail-pane-body page-scroll">
+              <CardDetailPanel
+                :item="favoriteCard"
+                :chapter-name="favoriteChapterName"
+                @favorite="toggleFavoriteDetail"
+                @toggle-pool="togglePoolDetail"
+                @edit="editFavoriteCard"
+                @remove="removeFavoriteCard"
+                @close="closeFavoriteDetail"
+              />
+            </div>
+          </section>
+        </template>
+      </div>
       <BuiltinDecksPane v-else @open="openBuiltinDeck" />
 
       <div id="skill-editor-focus" class="skill-editor-focus" />

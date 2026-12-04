@@ -148,7 +148,7 @@ async function addDeck(item: BuiltinDeck): Promise<void> {
       errorText.value = skill.error || '添加失败';
       return;
     }
-    emit('open', deckId);
+    showToast(`「${item.name}」已添加`);
   } finally {
     busyId.value = '';
   }
@@ -170,7 +170,10 @@ async function addCopy(item: BuiltinDeck): Promise<void> {
       errorText.value = skill.error || '创建副本失败';
       return;
     }
-    emit('open', deckId);
+    const copyName =
+      skill.decks.find((entry) => entry.deck.id === deckId)?.deck.name ??
+      `${item.name} 副本`;
+    showToast(`已创建「${copyName}」`);
   } finally {
     busyId.value = '';
   }
@@ -367,7 +370,6 @@ onMounted(() => {
                 v-for="(card, index) in chapter.cards"
                 :key="`${chapter.name}-${index}`"
                 class="builtin-card"
-                :title="card.back"
               >
                 {{ card.front }}
               </div>
