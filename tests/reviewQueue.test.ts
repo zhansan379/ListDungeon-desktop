@@ -326,6 +326,7 @@ describe('getStudyQuota', () => {
     let quota = await getStudyQuota(db, TODAY);
     expect(quota.used).toBe(0);
     expect(quota.limit).toBe(10);
+    expect(quota.addedToday).toBe(1);
 
     await recordReview(db, ctxAt(T0), {
       cardId: first?.id ?? '',
@@ -333,6 +334,10 @@ describe('getStudyQuota', () => {
     });
     quota = await getStudyQuota(db, TODAY);
     expect(quota.used).toBe(1);
+
+    await setCardStudyPool(db, ctxAt(), first?.id ?? '', false);
+    quota = await getStudyQuota(db, TODAY);
+    expect(quota.addedToday).toBe(0);
   });
 });
 

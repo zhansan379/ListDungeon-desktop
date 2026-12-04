@@ -90,7 +90,7 @@ const poolSelectedIds = ref<string[]>([]);
 const poolAutoIds = ref<string[]>([]);
 const poolBusy = ref(false);
 const poolNow = ref(Date.now());
-const quota = ref<StudyQuota>({ limit: 10, used: 0 });
+const quota = ref<StudyQuota>({ limit: 10, used: 0, addedToday: 0 });
 
 const hasActiveFilter = computed(
   () => props.query.trim() !== '' || poolFilter.value !== 'all',
@@ -127,6 +127,21 @@ const allPoolSelected = computed(
 const remainingQuota = computed(() =>
   Math.max(0, quota.value.limit - quota.value.used),
 );
+const addedToday = computed(() => quota.value.addedToday);
+const addedRoom = computed(() =>
+  Math.max(0, quota.value.limit - addedToday.value),
+);
+const poolWarning = computed(() => {
+  if (poolFilter.value === 'in' || selectedPoolCount.value === 0) return '';
+  const totalAfterAdd = addedToday.value + selectedPoolCount.value;
+  if (totalAfterAdd > quota.value.limit) {
+    return `今天已加入 ${addedToday.value} 张，本次选择后共 ${totalAfterAdd} 张，超过每日新学额度 ${quota.value.limit} 张；多出的会排队，明天继续。`;
+  }
+  if (selectedPoolCount.value > remainingQuota.value) {
+    return `今日还能学 ${remainingQuota.value} 张新卡，本次选了 ${selectedPoolCount.value} 张；多出的会排队。`;
+  }
+  return '';
+});
 
 function setPoolFilter(next: PoolFilter): void {
   if (poolFilter.value === next) return;
@@ -239,13 +254,20 @@ async function fillPool(mode: 'order' | 'random'): Promise<void> {
     return;
   }
 
-  const room = Math.max(remainingQuota.value - manual.size, 0);
+  const room = Math.max(
+    Math.min(remainingQuota.value, addedRoom.value) - manual.size,
+    0,
+  );
   if (room === 0) {
-    showToast(
-      remainingQuota.value === 0
-        ? '今日新学额度已用完'
-        : '已选卡片达到今日剩余额度',
-    );
+    if (addedRoom.value === 0) {
+      showToast(
+        `今天已加入 ${addedToday.value} 张，达到每日新学额度；仍可手动加入，多出的会排队`,
+      );
+    } else if (remainingQuota.value === 0) {
+      showToast('今日新学额度已用完；仍可手动加入，多出的会排队');
+    } else {
+      showToast('已选卡片达到今日剩余额度');
+    }
     return;
   }
 
@@ -283,7 +305,9 @@ async function applyPool(): Promise<void> {
       return;
     }
     showToast(
-      nextInPool ? `已加入 ${ids.length} 张` : `已移出 ${ids.length} 张`,
+      nextInPool
+        ? `已加入 ${ids.length} 张，按每天 ${quota.value.limit} 张学`
+        : `已移出 ${ids.length} 张`,
     );
     poolSelectedIds.value = [];
     poolAutoIds.value = [];
@@ -1128,10 +1152,13 @@ function isOverdue(item: CardWithState): boolean {
             未选 {{ unselectedCount }}
           </button>
         </div>
-        <span class="pool-quota"
-          >今日 {{ quota.used }}/{{ quota.limit }} · 剩余
-          {{ remainingQuota }}</span
+        <span
+          class="pool-quota"
+          :title="`今日新学 ${quota.used}/${quota.limit}；今日已加入 ${addedToday} 张。加入卡池不占新学额度，实际每天按 ${quota.limit} 张出卡。`"
         >
+          今日新学 {{ quota.used }}/{{ quota.limit }} · 已加入
+          {{ addedToday }} 张
+        </span>
         <div class="pool-actions">
           <template v-if="poolFilter !== 'in'">
             <PixelButton size="sm" variant="ghost" @click="fillPool('order')">
@@ -1156,6 +1183,14 @@ function isOverdue(item: CardWithState): boolean {
             }}
           </PixelButton>
         </div>
+      </div>
+
+      <div
+        v-if="viewMode === 'list' && poolWarning"
+        class="pool-warning"
+        role="status"
+      >
+        {{ poolWarning }}
       </div>
 
       <div v-show="viewMode === 'mindmap'" class="mindmap-tools">
@@ -1646,6 +1681,16 @@ function isOverdue(item: CardWithState): boolean {
   font-size: var(--ld-fs-micro);
   font-variant-numeric: tabular-nums;
   color: var(--ld-muted);
+}
+
+.pool-warning {
+  margin: 0 14px 6px;
+  padding: 5px 8px;
+  font-size: var(--ld-fs-micro);
+  line-height: 1.5;
+  color: var(--ld-warn-deep);
+  background-color: var(--ld-bg-alt);
+  border: 1px solid var(--ld-warn);
 }
 
 .pool-actions {

@@ -47,6 +47,8 @@ export interface StudyQuota {
   limit: number;
   /** 今天首次学习的卡片数 */
   used: number;
+  /** 今天加入学习卡池的卡片数 */
+  addedToday: number;
 }
 
 /**
@@ -67,7 +69,20 @@ export async function getStudyQuota(
          AND m.first_review_local_date = ?`,
       [today],
     );
-    return { limit, used: Number(row?.n ?? 0) };
+    const added = await tx.get<{ n: number }>(
+      `SELECT COUNT(*) AS n
+       FROM memory_state m
+       JOIN card c ON c.id = m.card_id
+       WHERE c.deleted_at IS NULL
+         AND m.in_study_pool = 1
+         AND m.study_added_local_date = ?`,
+      [today],
+    );
+    return {
+      limit,
+      used: Number(row?.n ?? 0),
+      addedToday: Number(added?.n ?? 0),
+    };
   });
 }
 
