@@ -211,6 +211,7 @@ function syncCategory(): void {
 }
 
 async function refresh(selectTaskId?: string): Promise<void> {
+  const previousSelectedId = selectedTask.value?.id ?? null;
   loading.value = true;
   error.value = '';
   try {
@@ -224,10 +225,18 @@ async function refresh(selectTaskId?: string): Promise<void> {
     theme.value = storage.get(THEME_KEY) === 'adaptly' ? 'adaptly' : 'paper';
     syncCategory();
 
-    const preferredId = selectTaskId ?? currentTaskId.value;
-    const index = preferredId
-      ? filteredTasks.value.findIndex((task) => task.id === preferredId)
-      : -1;
+    // 后台广播刷新时优先保持当前选中任务；其次退回计时中的任务；
+    // 都找不到才回到列表第一项。避免完成/编辑后焦点无故跳到第一条。
+    const candidates = [selectTaskId, previousSelectedId, currentTaskId.value];
+    let index = -1;
+    for (const taskId of candidates) {
+      if (!taskId) continue;
+      const found = filteredTasks.value.findIndex((task) => task.id === taskId);
+      if (found >= 0) {
+        index = found;
+        break;
+      }
+    }
     selectedIndex.value = index >= 0 ? index : 0;
   } catch (errorValue) {
     error.value = messageOf(errorValue);
