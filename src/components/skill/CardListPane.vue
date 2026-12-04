@@ -22,6 +22,7 @@ const props = defineProps<{
   deckLevel: LevelInfo | null;
   deckXp: number;
   cardCount: number;
+  masteredCount: number;
   items: CardWithState[];
   chapters: DeckRow[];
   selectedCardId: string;
@@ -336,7 +337,8 @@ function isOverdue(item: CardWithState): boolean {
         <div class="card-pane-title">
           <span class="deck-title">{{ deck.name }}</span>
           <span v-if="deckLevel" class="deck-sub">
-            Lv.{{ deckLevel.level }} · {{ deckXp }} XP · {{ cardCount }} 张
+            Lv.{{ deckLevel.level }} · {{ deckXp }} XP · {{ cardCount }} 张 ·
+            掌握 {{ masteredCount }}/{{ cardCount }}
           </span>
         </div>
         <div class="card-pane-actions">

@@ -117,6 +117,11 @@ const filteredCards = computed(() =>
   }),
 );
 
+const selectedDeckSummary = computed<DeckSummary | null>(
+  () =>
+    decks.value.find((item) => item.deck.id === selectedDeckId.value) ?? null,
+);
+
 const selectedCard = computed<CardWithState | null>(
   () =>
     cards.value.find((item) => item.card.id === selectedCardId.value) ?? null,
@@ -556,6 +561,7 @@ onUnmounted(() => {
           :deck-level="deckLevel"
           :deck-xp="deckXP"
           :card-count="cards.length"
+          :mastered-count="selectedDeckSummary?.masteredCount ?? 0"
           :items="filteredCards"
           :chapters="chapters"
           :selected-card-id="selectedCardId"
