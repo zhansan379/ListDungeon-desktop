@@ -467,6 +467,17 @@ export async function completeTask(
     );
 
     if (existing) {
+      // 导入/旧版本操作可能留下「有未撤销完成记录但 status 仍是 open」的数据；
+      // 这里补回 done，否则用户点完成只会得到 already，界面永远不变。
+      if (task.status !== 'done') {
+        await tx.exec(
+          `UPDATE task
+           SET status = 'done', updated_at = ?, updated_by = ?, rev = rev + 1
+           WHERE id = ?`,
+          [ctx.now, ctx.deviceId, task.id],
+        );
+        await enqueue(tx, 'entity', `task:${task.id}`, ctx.now);
+      }
       return {
         status: 'already' as const,
         xp: 0,

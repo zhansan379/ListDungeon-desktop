@@ -60,6 +60,36 @@ describe('task → XP → level → undo', () => {
     expect(total?.total).toBe(20);
   });
 
+  it('repairs an open task that still has an active completion', async () => {
+    const { db } = await openTestDb();
+    const task = await createTask(db, ctxAt(), { title: '回复邮件' });
+    const first = await completeTask(db, ctxAt(T0), { taskId: task.id });
+    expect(first.status).toBe('completed');
+
+    // 模拟导入/旧版本留下的「完成记录还在、任务状态却是 open」
+    await db.write((tx) =>
+      tx.exec(`UPDATE task SET status = 'open' WHERE id = ?`, [task.id]),
+    );
+
+    const repaired = await completeTask(db, ctxAt(T0 + 5_000), {
+      taskId: task.id,
+    });
+    expect(repaired.status).toBe('already');
+    expect(repaired.xp).toBe(0);
+
+    const row = await db.read((tx) =>
+      tx.get<{ status: string }>('SELECT status FROM task WHERE id = ?', [
+        task.id,
+      ]),
+    );
+    expect(row?.status).toBe('done');
+
+    const total = await db.read((tx) =>
+      tx.get<{ total: number }>('SELECT SUM(xp) AS total FROM action_event'),
+    );
+    expect(total?.total).toBe(20);
+  });
+
   it('AC-06: undo rolls back XP, level and stats; redo nets one reward', async () => {
     const { db } = await openTestDb();
     const first = await createTask(db, ctxAt(), { title: '提交周报' });

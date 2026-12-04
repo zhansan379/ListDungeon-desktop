@@ -300,14 +300,14 @@ function isRepeating(rule: string | undefined): boolean {
 
 async function clearMockRows(tx: RawSql): Promise<void> {
   const statements = [
-    "DELETE FROM task_step WHERE id LIKE 'mock-%'",
-    "DELETE FROM task_completion WHERE id LIKE 'mock-%'",
+    "DELETE FROM task_step WHERE id LIKE 'mock-%' OR task_id LIKE 'mock-%'",
+    "DELETE FROM task_completion WHERE id LIKE 'mock-%' OR task_id LIKE 'mock-%'",
     "DELETE FROM task WHERE id LIKE 'mock-%'",
     "DELETE FROM memory_state WHERE card_id LIKE 'mock-%'",
     "DELETE FROM review WHERE id LIKE 'mock-%'",
     "DELETE FROM card WHERE id LIKE 'mock-%'",
     "DELETE FROM deck WHERE id LIKE 'mock-%'",
-    "DELETE FROM action_event WHERE event_id LIKE 'mock-%'",
+    "DELETE FROM action_event WHERE event_id LIKE 'mock-%' OR (source_type = 'task' AND source_id LIKE 'mock-%')",
     "DELETE FROM outbox WHERE id LIKE 'mock-%'",
     'DELETE FROM daily_stat',
     "DELETE FROM meta WHERE key = 'mock_seed_version'",
