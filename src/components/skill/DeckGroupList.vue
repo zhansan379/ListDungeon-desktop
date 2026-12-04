@@ -217,7 +217,11 @@ function toggleDeck(deckId: string): void {
 
 .deck-head.is-active,
 .deck-head.is-active:hover {
-  background-color: var(--ld-accent-soft);
+  background-color: color-mix(
+    in srgb,
+    var(--ld-accent-soft) 34%,
+    var(--ld-surface)
+  );
   border-color: var(--ld-accent);
   color: var(--ld-ink);
 }

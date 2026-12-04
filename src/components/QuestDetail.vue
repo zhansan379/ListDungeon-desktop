@@ -106,6 +106,10 @@ const difficultyOptions = (['easy', 'normal', 'hard'] as const).map(
   }),
 );
 
+const difficultyLabel = computed(
+  () => DIFFICULTY_LABELS[difficulty.value] ?? '',
+);
+
 const suggestedTags = computed(() =>
   tagUsage.value.filter((item) => !tags.value.includes(item.tag)).slice(0, 5),
 );
@@ -490,6 +494,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
           v-model="titleDraft"
           class="detail-title-input"
           rows="1"
+          :title="task.title"
           aria-label="任务标题"
           @input="growTitle"
           @blur="saveTitle"
@@ -503,6 +508,29 @@ function onDetailKeydown(event: KeyboardEvent): void {
           @click="emit('pin', task)"
         >
           <PixelIcon name="pin" :size="18" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div class="detail-quick">
+        <div class="detail-summary">
+          <span class="detail-state" :class="{ 'is-done': done }">
+            {{ done ? '已完成' : '进行中' }}
+          </span>
+          <span>{{ difficultyLabel }}</span>
+          <span>{{ xp }} XP</span>
+          <span v-if="dueText">{{ dueText }}</span>
+          <span v-if="questView.quadrantEnabled && quadrant">
+            {{ quadrantLabel }}
+          </span>
+        </div>
+        <button
+          type="button"
+          class="detail-quick-focus"
+          :disabled="done"
+          @click="emit('focus', task)"
+        >
+          <PixelIcon name="play" :size="16" aria-hidden="true" />
+          {{ focusText }}
         </button>
       </div>
 
@@ -575,18 +603,6 @@ function onDetailKeydown(event: KeyboardEvent): void {
             aria-hidden="true"
           />
           下一步
-        </button>
-      </div>
-
-      <div class="detail-card">
-        <button
-          type="button"
-          class="detail-row"
-          :disabled="done"
-          @click="emit('focus', task)"
-        >
-          <PixelIcon name="play" :size="18" aria-hidden="true" />
-          <span class="detail-row-label">{{ focusText }}</span>
         </button>
       </div>
 
@@ -885,8 +901,10 @@ function onDetailKeydown(event: KeyboardEvent): void {
   flex: 1;
   min-width: 0;
   min-height: 30px;
+  max-height: calc(1.35em * 4);
   padding: 0 2px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: transparent;
   border: 0;
   outline: none;
@@ -903,8 +921,76 @@ function onDetailKeydown(event: KeyboardEvent): void {
 }
 
 .detail-title-input:focus {
+  max-height: none;
+  overflow-y: hidden;
   background-color: var(--ld-surface);
   box-shadow: inset 0 0 0 1px var(--ld-accent);
+}
+
+.detail-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background-color: var(--ld-bg-alt);
+  border: 1px solid var(--ld-line);
+}
+
+.detail-summary {
+  display: flex;
+  flex: 1 1 150px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-muted);
+}
+
+.detail-summary > span + span::before {
+  margin-right: 6px;
+  color: var(--ld-line);
+  content: '·';
+}
+
+.detail-state {
+  font-weight: 700;
+  color: var(--ld-accent-deep);
+}
+
+.detail-state.is-done {
+  color: var(--ld-success);
+}
+
+.detail-quick-focus {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 9px;
+  background-color: var(--ld-surface);
+  border: 1px solid var(--ld-line);
+  font: inherit;
+  font-size: var(--ld-fs-caption);
+  font-weight: 700;
+  color: var(--ld-accent-deep);
+  cursor: pointer;
+}
+
+.detail-quick-focus:hover {
+  border-color: var(--ld-accent);
+}
+
+.detail-quick-focus:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.detail-quick-focus :deep(.pxi) {
+  background-color: currentColor;
 }
 
 .detail-icon-btn {

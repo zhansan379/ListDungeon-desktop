@@ -6,9 +6,11 @@ import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import type { CardWithState } from '@/data/services/skillService';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
+import { dueLabelOf, formatRating } from '@/utils/cardFormat';
 
 const props = defineProps<{
   item: CardWithState;
+  chapterName?: string;
 }>();
 
 const emit = defineEmits<{
@@ -24,6 +26,10 @@ const preview = computed(() =>
 const hasAnswer = computed(() => preview.value.answer.trim() !== '');
 const canReveal = computed(() => hasAnswer.value || preview.value.isChoice);
 const revealed = ref(false);
+
+const dueText = computed(() => dueLabelOf(props.item.state));
+const ratingText = computed(() => formatRating(props.item.state.last_rating));
+const chapterText = computed(() => props.chapterName || '未分章');
 
 watch(
   () => props.item.card.id,
@@ -50,10 +56,23 @@ watch(
           {{ item.state.in_study_pool === 1 ? '移出学习' : '加入学习' }}
         </PixelButton>
         <PixelButton size="sm" @click="emit('edit')">编辑</PixelButton>
-        <PixelButton size="sm" variant="danger" @click="emit('remove')">
+        <PixelButton
+          size="sm"
+          variant="ghost"
+          class="detail-danger"
+          @click="emit('remove')"
+        >
           删除
         </PixelButton>
       </div>
+    </div>
+
+    <div class="card-meta">
+      <span class="card-meta-item">{{ chapterText }}</span>
+      <span>{{ dueText }}</span>
+      <span>复习 {{ item.state.review_count }} 次</span>
+      <span v-if="item.state.review_count > 0">上次 {{ ratingText }}</span>
+      <span v-else>未复习</span>
     </div>
 
     <div class="card-block is-question">
@@ -111,6 +130,36 @@ watch(
   flex-wrap: wrap;
   gap: 6px;
   justify-content: flex-end;
+}
+
+.detail-danger {
+  color: var(--ld-danger-text);
+}
+
+.detail-danger:hover {
+  border-color: var(--ld-danger);
+  color: var(--ld-danger-deep);
+}
+
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  padding-top: 10px;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-muted);
+}
+
+.card-meta > span + span::before {
+  margin-right: 6px;
+  color: var(--ld-line);
+  content: '·';
+}
+
+.card-meta-item {
+  font-weight: 700;
+  color: var(--ld-accent-deep);
 }
 
 .card-block {

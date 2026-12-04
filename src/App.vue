@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, watch } from 'vue';
-import { RouterView, useRouter } from 'vue-router';
+import { RouterView, useRoute, useRouter } from 'vue-router';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppTitleBar from '@/components/AppTitleBar.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
@@ -37,8 +37,10 @@ const quest = useQuestStore();
 const review = useReviewStore();
 const skill = useSkillStore();
 const router = useRouter();
+const route = useRoute();
 
 const themeClass = computed(() => theme.themeClass);
+const immersive = computed(() => route.path === '/focus');
 
 const questLevelUp = computed(() => quest.levelUp);
 const reviewLevelUp = computed(() => review.levelUp);
@@ -176,7 +178,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app-shell ld-page" :class="themeClass">
+  <div
+    class="app-shell ld-page"
+    :class="[themeClass, { 'is-focus': immersive }]"
+  >
     <AppTitleBar />
     <div class="app-body">
       <AppSidebar />
@@ -217,5 +222,10 @@ onUnmounted(() => {
   display: flex;
   flex: 1;
   min-height: 0;
+}
+
+/* 专注页是沉浸模式：收起主导航，场景铺满标题栏以下的宽度。 */
+.app-shell.is-focus :deep(.app-sidebar) {
+  display: none;
 }
 </style>

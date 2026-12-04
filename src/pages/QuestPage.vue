@@ -48,6 +48,8 @@ const tab = ref<'open' | 'future' | 'done'>(
 );
 const tabSegRef = ref<HTMLElement | null>(null);
 useSegmentedThumb(tabSegRef);
+const viewSegRef = ref<HTMLElement | null>(null);
+useSegmentedThumb(viewSegRef);
 const selectedId = ref('');
 const detailOpen = ref(true);
 const quickTitle = ref('');
@@ -121,6 +123,11 @@ const filteredList = computed(() =>
   baseList.value.filter((task) => matchesFilters(task)),
 );
 
+function clearFilters(): void {
+  activeTags.value = [];
+  query.value = '';
+}
+
 /** 按截止日期排序；没有日期的任务始终排在最后，同级保持手动顺序。 */
 const visibleList = computed<TaskListItem[]>(() => {
   if (dateSort.value === 'none') return filteredList.value;
@@ -153,16 +160,8 @@ function cycleDateSort(): void {
   dateSort.value = next[dateSort.value];
 }
 
-const viewIcon = computed(() =>
-  viewMode.value === 'calendar' ? 'calendar' : 'list',
-);
-
-const viewTitle = computed(() =>
-  viewMode.value === 'calendar' ? '切换到列表视图' : '切换到日历视图',
-);
-
-function toggleViewMode(): void {
-  viewMode.value = viewMode.value === 'list' ? 'calendar' : 'list';
+function setViewMode(mode: 'list' | 'calendar'): void {
+  viewMode.value = mode;
 }
 
 /** 原生窗口在桌面右键菜单之上常驻；浏览器预览退化成独立小窗方便调试。 */
@@ -533,23 +532,36 @@ watch(
               aria-hidden="true"
             />
           </button>
-          <button
+          <div
             v-if="!boardView"
-            type="button"
-            class="view-btn"
-            :class="{ 'is-active': viewMode === 'calendar' }"
-            :title="viewTitle"
-            :aria-label="viewTitle"
-            :aria-pressed="viewMode === 'calendar'"
-            @click="toggleViewMode"
+            ref="viewSegRef"
+            class="segmented view-seg"
+            role="group"
+            aria-label="任务视图"
           >
-            <PixelIcon
-              :name="viewIcon"
-              :size="16"
-              :tone="viewMode === 'calendar' ? 'accent' : 'soft'"
-              aria-hidden="true"
-            />
-          </button>
+            <button
+              type="button"
+              class="segmented-item"
+              :class="{ 'is-active': viewMode === 'list' }"
+              :aria-pressed="viewMode === 'list'"
+              title="列表视图"
+              aria-label="列表视图"
+              @click="setViewMode('list')"
+            >
+              <PixelIcon name="list" :size="16" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="segmented-item"
+              :class="{ 'is-active': viewMode === 'calendar' }"
+              :aria-pressed="viewMode === 'calendar'"
+              title="日历视图"
+              aria-label="日历视图"
+              @click="setViewMode('calendar')"
+            >
+              <PixelIcon name="calendar" :size="16" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div v-if="tagFilters.length" class="tag-filter">
@@ -563,6 +575,15 @@ watch(
           >
             {{ item.tag }}
             <span class="filter-count">{{ item.count }}</span>
+          </button>
+          <button
+            v-if="activeTags.length > 0"
+            type="button"
+            class="filter-chip is-clear"
+            aria-label="清除标签筛选"
+            @click="activeTags = []"
+          >
+            清除 {{ activeTags.length }}
           </button>
         </div>
 
@@ -629,9 +650,23 @@ watch(
 
             <div v-if="filteredList.length === 0" class="empty">
               <div class="empty-title">
-                {{ tab === 'future' ? '没有未来任务' : '没有待办任务' }}
+                {{
+                  activeTags.length > 0 || query.trim()
+                    ? '没有符合条件的任务'
+                    : tab === 'future'
+                      ? '没有未来任务'
+                      : '没有待办任务'
+                }}
               </div>
-              <div v-if="tab === 'open'">在底部输入标题，写下第一件事。</div>
+              <template v-if="activeTags.length > 0 || query.trim()">
+                <div>试试清除筛选，或换个关键词。</div>
+                <button type="button" class="link-btn" @click="clearFilters">
+                  清除筛选
+                </button>
+              </template>
+              <div v-else-if="tab === 'open'">
+                在底部输入标题，写下第一件事。
+              </div>
             </div>
           </template>
         </div>
@@ -821,8 +856,7 @@ watch(
   font-size: var(--ld-fs-caption);
 }
 
-.sort-btn,
-.view-btn {
+.sort-btn {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -839,15 +873,26 @@ watch(
     border-color var(--ld-dur-feedback) var(--ld-ease-feedback);
 }
 
-.sort-btn:hover,
-.view-btn:hover {
+.sort-btn:hover {
   border-color: var(--ld-accent);
 }
 
-.sort-btn.is-active,
-.view-btn.is-active {
+.sort-btn.is-active {
   background-color: var(--ld-accent-soft);
   border-color: var(--ld-accent);
+}
+
+.view-seg {
+  flex: none;
+}
+
+.view-seg .segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-height: 26px;
+  padding: 0;
 }
 
 .seg-count {
@@ -886,6 +931,16 @@ watch(
   background-color: var(--ld-accent);
   border-color: var(--ld-stroke);
   color: var(--ld-on-accent);
+}
+
+.filter-chip.is-clear {
+  background-color: transparent;
+  border-style: dashed;
+  color: var(--ld-danger-text);
+}
+
+.filter-chip.is-clear:hover {
+  border-color: var(--ld-danger);
 }
 
 .filter-count {

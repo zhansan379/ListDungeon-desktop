@@ -89,7 +89,11 @@ function onSelect(chapterId: string): void {
 .deck-chapter.is-active {
   font-weight: 700;
   color: var(--ld-accent-deep);
-  background-color: var(--ld-accent-soft);
+  background-color: color-mix(
+    in srgb,
+    var(--ld-accent-soft) 34%,
+    var(--ld-surface)
+  );
 }
 
 .deck-chapter.is-dragging {

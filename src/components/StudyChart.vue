@@ -82,7 +82,7 @@ function barLabel(bar: StudyChartBar): string {
     <div class="study-legend">
       <div class="study-legend-item">
         <div class="study-dot is-new" />
-        <span class="study-legend-text">新学习</span>
+        <span class="study-legend-text">新学</span>
       </div>
       <div class="study-legend-item">
         <div class="study-dot is-review" />
@@ -128,6 +128,7 @@ function barLabel(bar: StudyChartBar): string {
             role="button"
             :tabindex="index === activeIndex ? 0 : -1"
             :aria-label="barLabel(bar)"
+            :title="barLabel(bar)"
             :data-bar-index="index"
             @click="pick(bar.localDate)"
             @keydown="onKeydown($event, index)"
@@ -304,6 +305,11 @@ function barLabel(bar: StudyChartBar): string {
 
 .study-seg.is-forecast {
   background-color: var(--ld-muted);
+  background-image: repeating-linear-gradient(
+    45deg,
+    currentColor 0 1px,
+    transparent 1px 4px
+  );
   opacity: 0.4;
 }
 

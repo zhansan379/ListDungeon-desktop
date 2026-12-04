@@ -532,8 +532,9 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   margin-top: 2px;
   padding: 1px 3px;
   overflow: hidden;
-  background-color: var(--ld-accent-soft);
-  border-radius: 3px;
+  background-color: var(--ld-bg-alt);
+  border-left: 2px solid var(--ld-accent);
+  border-radius: 2px;
 }
 
 .cal-pill-text {
@@ -542,7 +543,7 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   overflow: hidden;
   font-size: var(--ld-fs-micro);
   line-height: 1.3;
-  color: var(--ld-accent-deep);
+  color: var(--ld-text-soft);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -551,7 +552,7 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   flex-shrink: 0;
   font-size: var(--ld-fs-micro);
   line-height: 1.3;
-  color: var(--ld-accent-deep);
+  color: var(--ld-muted);
   font-variant-numeric: tabular-nums;
 }
 

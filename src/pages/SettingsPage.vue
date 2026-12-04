@@ -482,7 +482,7 @@ onMounted(() => {
 
             <div class="system-line">
               <span>后台提醒</span>
-              <span>Rust 每 20 秒检查，窗口隐藏也会通知</span>
+              <span>每 20 秒检查一次，窗口隐藏也会通知</span>
             </div>
 
             <div class="shortcut-list">

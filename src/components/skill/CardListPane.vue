@@ -1059,6 +1059,12 @@ function isOverdue(item: CardWithState): boolean {
       <div class="card-pane-head">
         <div class="card-pane-title">
           <span class="deck-title">{{ deck.name }}</span>
+          <span
+            class="pool-quota"
+            :title="`今日新学 ${quota.used}/${quota.limit}；今日已加入 ${addedToday} 张。加入卡池不占新学额度，实际每天按 ${quota.limit} 张出卡。`"
+          >
+            今日 {{ quota.used }}/{{ quota.limit }} · 已加入 {{ addedToday }} 张
+          </span>
         </div>
         <PixelButton
           size="sm"
@@ -1145,7 +1151,7 @@ function isOverdue(item: CardWithState): boolean {
             :class="{ 'is-active': poolFilter === 'in' }"
             @click="setPoolFilter('in')"
           >
-            已选 {{ inPoolCount }}
+            在学 {{ inPoolCount }}
           </button>
           <button
             type="button"
@@ -1153,16 +1159,9 @@ function isOverdue(item: CardWithState): boolean {
             :class="{ 'is-active': poolFilter === 'out' }"
             @click="setPoolFilter('out')"
           >
-            未选 {{ unselectedCount }}
+            未学 {{ unselectedCount }}
           </button>
         </div>
-        <span
-          class="pool-quota"
-          :title="`今日新学 ${quota.used}/${quota.limit}；今日已加入 ${addedToday} 张。加入卡池不占新学额度，实际每天按 ${quota.limit} 张出卡。`"
-        >
-          今日新学 {{ quota.used }}/{{ quota.limit }} · 已加入
-          {{ addedToday }} 张
-        </span>
         <div class="pool-actions">
           <template v-if="poolFilter !== 'in'">
             <PixelButton size="sm" variant="ghost" @click="fillPool('order')">
@@ -1182,8 +1181,8 @@ function isOverdue(item: CardWithState): boolean {
           >
             {{
               poolFilter === 'in'
-                ? `移出学习（${selectedPoolCount}）`
-                : `加入学习（${selectedPoolCount}）`
+                ? `移出学习 ${selectedPoolCount} 张`
+                : `加入学习 ${selectedPoolCount} 张`
             }}
           </PixelButton>
         </div>
@@ -1682,6 +1681,8 @@ function isOverdue(item: CardWithState): boolean {
 }
 
 .pool-quota {
+  display: block;
+  margin-top: 2px;
   font-size: var(--ld-fs-micro);
   font-variant-numeric: tabular-nums;
   color: var(--ld-muted);
@@ -1827,7 +1828,11 @@ function isOverdue(item: CardWithState): boolean {
 }
 
 .card-item.is-active {
-  background-color: var(--ld-accent-soft);
+  background-color: color-mix(
+    in srgb,
+    var(--ld-accent-soft) 34%,
+    var(--ld-surface)
+  );
   border-color: var(--ld-accent);
 }
 

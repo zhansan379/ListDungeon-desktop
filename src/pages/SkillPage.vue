@@ -117,6 +117,14 @@ const selectedCard = computed<CardWithState | null>(
     cards.value.find((item) => item.card.id === selectedCardId.value) ?? null,
 );
 
+const selectedChapterName = computed(() => {
+  const chapterId = selectedCard.value?.card.chapter_id;
+  if (!chapterId) return '未分章';
+  return (
+    chapters.value.find((chapter) => chapter.id === chapterId)?.name ?? '未分章'
+  );
+});
+
 const editorCard = computed(() =>
   editor.value?.mode === 'edit' ? selectedCard.value : null,
 );
@@ -542,6 +550,7 @@ onUnmounted(() => {
               <CardDetailPanel
                 v-else-if="selectedCard"
                 :item="selectedCard"
+                :chapter-name="selectedChapterName"
                 @favorite="toggleFavorite"
                 @toggle-pool="togglePool"
                 @edit="startEditCard"

@@ -596,7 +596,11 @@ body.is-resizing-pane * {
 }
 
 .task-row.is-selected {
-  background-color: var(--ld-accent-soft);
+  background-color: color-mix(
+    in srgb,
+    var(--ld-accent-soft) 34%,
+    var(--ld-surface)
+  );
   border-color: var(--ld-accent);
 }
 
@@ -775,7 +779,12 @@ body.theme-paper *::-webkit-scrollbar-thumb {
 /* 主题里的 .theme-paper.ld-page .task-row 优先级更高，这里补一条选中态覆盖 */
 .theme-paper.ld-page .task-row.is-selected,
 .theme-adaptly.ld-page .task-row.is-selected {
-  background-color: var(--ld-accent-soft);
+  background-color: color-mix(
+    in srgb,
+    var(--ld-accent-soft) 34%,
+    var(--ld-surface)
+  );
+  border-color: var(--ld-accent);
   box-shadow: inset 0 0 0 2px var(--ld-accent);
 }
 

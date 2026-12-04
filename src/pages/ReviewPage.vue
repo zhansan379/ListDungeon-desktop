@@ -301,24 +301,23 @@ onUnmounted(() => {
       <div
         class="review-card"
         :class="{ 'is-revealed': revealed }"
-        role="button"
-        tabindex="0"
-        :aria-label="revealed ? '收起答案' : '揭晓答案'"
         @click="review.toggleReveal()"
       >
-        <div class="card-face">
-          <div class="card-label">问题</div>
-          <MarkdownBody :html="parsed.questionHtml" />
-          <FlashcardChoiceList
-            v-if="parsed.isChoice"
-            :choices="parsed.choices"
-            :revealed="revealed"
-          />
-        </div>
+        <div class="card-body">
+          <div class="card-face">
+            <div class="card-label">问题</div>
+            <MarkdownBody :html="parsed.questionHtml" />
+            <FlashcardChoiceList
+              v-if="parsed.isChoice"
+              :choices="parsed.choices"
+              :revealed="revealed"
+            />
+          </div>
 
-        <div v-if="revealed" class="card-answer">
-          <div class="card-label">答案</div>
-          <MarkdownBody :html="parsed.answerHtml" />
+          <div v-if="revealed" class="card-answer" aria-live="polite">
+            <div class="card-label">答案</div>
+            <MarkdownBody :html="parsed.answerHtml" />
+          </div>
         </div>
       </div>
 
@@ -469,7 +468,6 @@ onUnmounted(() => {
 .review-card {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   width: 100%;
   max-width: 820px;
   min-height: 0;
@@ -483,6 +481,15 @@ onUnmounted(() => {
   box-shadow:
     inset -2px -2px 0 var(--ld-bevel-dark),
     inset 2px 2px 0 var(--ld-bevel-light);
+}
+
+/*
+ * 内容不足时垂直居中，超出时 auto 外边距归零，
+ * 避免 justify-content: center 把顶部内容顶到滚动区之外。
+ */
+.card-body {
+  width: 100%;
+  margin: auto 0;
 }
 
 .card-label {
@@ -533,6 +540,15 @@ onUnmounted(() => {
   margin-top: 18px;
   padding-top: 16px;
   border-top: var(--ld-stroke-w) dashed var(--ld-line);
+  text-align: left;
+}
+
+.card-answer :deep(.markdown-body) {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  font-size: var(--ld-fs-reading);
+  line-height: 1.75;
 }
 
 .review-actions {

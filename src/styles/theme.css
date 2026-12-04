@@ -103,6 +103,8 @@ body,
   --ld-fs-caption: 12px;
   --ld-fs-note: 12px;
   --ld-fs-micro: 11px;
+  /* 需要连续阅读的正文（闪卡答案等），比普通正文大一档 */
+  --ld-fs-reading: 17px;
   --ld-fs-icon-lg: 22px;
   --ld-fs-icon: 20px;
   --ld-fs-icon-sm: 18px;

@@ -540,7 +540,9 @@ onUnmounted(() => {
   padding: 2px 10px;
   font-size: var(--ld-fs-micro);
   letter-spacing: 1px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.9);
+  background-color: rgba(255, 255, 255, 0.12);
+  border: 1px solid transparent;
   border-radius: 999px;
 }
 
