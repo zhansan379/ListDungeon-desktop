@@ -12,6 +12,35 @@ export interface FocusSegment {
   end: number;
 }
 
+/** 开始专注时可选择的任务 */
+export interface FocusTaskOption {
+  id: string;
+  title: string;
+  tags: string[];
+}
+
+/** 一轮专注内的一段任务归属；切换任务时追加 */
+export interface FocusTaskSpan {
+  /** 这一段开始的墙上时间 */
+  at: number;
+  taskId: string | null;
+  taskTitle: string;
+  tags: string[];
+}
+
+/** 一轮专注按任务切开后的一段，用于分别写入 focus_session */
+export interface FocusTaskSlice {
+  span: FocusTaskSpan;
+  startedAt: number;
+  endedAt: number;
+  segments: FocusSegment[];
+  durationMs: number;
+  /** 分摊到这一段的心流（计划之外）时长 */
+  overtimeMs: number;
+  /** 写入 focus_session 的 planned_ms，保证 duration - planned = overtime */
+  plannedMs: number;
+}
+
 /** 正在进行的专注；ActiveTimer 以 JSON 存在 meta 里，App 被杀后仍可恢复 */
 export interface ActiveFocusTimer {
   id: string;
@@ -31,6 +60,8 @@ export interface ActiveFocusTimer {
   segmentStart: number | null;
   /** 最后一次确认 App 仍在前台/运行的时间，App 被杀后按它收尾 */
   lastSeenAt?: number;
+  /** 本轮内换过任务的记录；最后一项是当前任务。老数据没有时按 taskId/taskTitle 处理 */
+  taskSpans?: FocusTaskSpan[];
   /** 休息是由哪一段专注换来的（仅 break 使用） */
   sourceFocusMs?: number;
 }
@@ -132,6 +163,64 @@ export function closeTimer(
     0,
   );
   return { segments, durationMs };
+}
+
+/**
+ * 把一轮专注按换任务的时间点切开：片段与每个任务的时间窗求交集，
+ * 心流时长从最后一段往前分摊，避免整轮心流都算到第一个任务。
+ */
+export function splitTaskSpans(
+  segments: readonly FocusSegment[],
+  spans: readonly FocusTaskSpan[],
+  endAt: number,
+  overtimeMs = 0,
+): FocusTaskSlice[] {
+  const ordered = spans
+    .filter((span) => span.at < endAt)
+    .slice()
+    .sort((a, b) => a.at - b.at);
+  if (ordered.length === 0) return [];
+
+  const slices: FocusTaskSlice[] = [];
+  for (let index = 0; index < ordered.length; index += 1) {
+    const span = ordered[index];
+    const startedAt = span.at;
+    const endedAt = Math.min(ordered[index + 1]?.at ?? endAt, endAt);
+    if (endedAt <= startedAt) continue;
+
+    const own: FocusSegment[] = [];
+    for (const segment of segments) {
+      const start = Math.max(segment.start, startedAt);
+      const end = Math.min(segment.end, endedAt);
+      if (end > start) own.push({ start, end });
+    }
+    const durationMs = own.reduce(
+      (sum, segment) => sum + segmentDuration(segment),
+      0,
+    );
+    if (durationMs <= 0) continue;
+    slices.push({
+      span,
+      startedAt,
+      endedAt,
+      segments: own,
+      durationMs,
+      overtimeMs: 0,
+      plannedMs: durationMs,
+    });
+  }
+
+  const total = slices.reduce((sum, slice) => sum + slice.durationMs, 0);
+  let remaining = Math.max(0, Math.min(overtimeMs, total));
+  for (let index = slices.length - 1; index >= 0 && remaining > 0; index -= 1) {
+    const slice = slices[index];
+    const take = Math.min(slice.durationMs, remaining);
+    slice.overtimeMs = take;
+    slice.plannedMs = Math.max(0, slice.durationMs - take);
+    remaining -= take;
+  }
+
+  return slices;
 }
 
 /** 倒计时自然结束的时间点：不应把 App 后台停留的时间算进专注 */

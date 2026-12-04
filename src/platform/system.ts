@@ -3,6 +3,8 @@ import { isTauri } from './notification';
 
 export const SHORTCUT_MAIN = 'Ctrl+Alt+L';
 export const SHORTCUT_WIDGET = 'Ctrl+Alt+W';
+export const SHORTCUT_FOCUS_TOGGLE = 'Ctrl+Alt+P';
+export const SHORTCUT_FOCUS_FINISH = 'Ctrl+Alt+Shift+P';
 
 export interface SystemInfo {
   version: string;

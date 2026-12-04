@@ -30,6 +30,7 @@ import {
   listenStartFocus,
   notifyQuestsChanged,
 } from '@/platform/questSync';
+import { listenFocusCommand, type FocusCommand } from '@/platform/focusSync';
 
 const theme = useThemeStore();
 const focus = useFocusStore();
@@ -93,6 +94,41 @@ let unsubscribeQuests: (() => void) | null = null;
 let unsubscribeOpenTask: (() => void) | null = null;
 let unsubscribeStartFocus: (() => void) | null = null;
 let unsubscribeOpenFocus: (() => void) | null = null;
+let unsubscribeFocusCommand: (() => void) | null = null;
+
+/** 桌面专注组件和全局快捷键发来的命令；主窗口持有唯一的计时 store。 */
+async function runFocusCommand(
+  command: FocusCommand,
+  minutes?: number,
+): Promise<void> {
+  if (command === 'start') {
+    if (focus.active) return;
+    const duration = Math.max(1, Math.min(180, Math.round(minutes ?? 25)));
+    await focus.start({
+      taskId: null,
+      taskTitle: '自由专注',
+      tags: [],
+      mode: 'countdown',
+      plannedMs: duration * 60_000,
+    });
+    return;
+  }
+  if (!focus.active) return;
+  if (command === 'toggle') {
+    if (focus.running) focus.pause();
+    else focus.resume();
+    return;
+  }
+  if (focus.phase === 'break') {
+    await focus.skipBreak();
+    return;
+  }
+  if (command === 'break') {
+    await focus.startBreak();
+    return;
+  }
+  await focus.finishWork('manual');
+}
 
 /** 任务数据一变就广播给桌面悬浮窗；只比对轻量签名，避免整表深比较。 */
 const questSignature = computed(() =>
@@ -153,6 +189,12 @@ onMounted(() => {
     unsubscribeOpenFocus = unlisten;
   });
 
+  void listenFocusCommand((command, minutes) => {
+    void runFocusCommand(command, minutes).catch(() => {});
+  }).then((unlisten) => {
+    unsubscribeFocusCommand = unlisten;
+  });
+
   unsubscribeReminder = onReminderClick((task) => {
     if (!task.id || document.visibilityState !== 'visible') return;
     void router.push({ path: '/quests', query: { task: task.id } });
@@ -169,6 +211,7 @@ onUnmounted(() => {
   unsubscribeOpenTask?.();
   unsubscribeStartFocus?.();
   unsubscribeOpenFocus?.();
+  unsubscribeFocusCommand?.();
   document.removeEventListener('visibilitychange', onVisibilityChange);
   if (updateTimer) {
     clearTimeout(updateTimer);

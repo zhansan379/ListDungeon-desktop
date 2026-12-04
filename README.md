@@ -103,7 +103,7 @@ npm run tauri:build    # NSIS .exe + MSI，产物在 src-tauri/target/release/bu
 | `/review` | 全宽复习：空格揭晓，`1/2/3` 评分，`S` 跳过，`Esc` 返回 |
 | `/growth` | 两栏（窄窗口回退单栏）：等级、活跃日历、学习节奏与遗忘曲线、专注统计、经验来源 |
 | `/settings` | 两栏：学习计划、任务、系统（自启/快捷键/更新）、外观、数据 |
-| `/focus` | 沉浸计时：空格暂停/继续，`Esc` 结束并返回 |
+| `/focus` | 沉浸计时：空格暂停/继续，`Esc` 返回上一页（计时继续） |
 
 桌面端明确不复刻移动端的滚动叙事：头图视差、吸顶吸附、下拉刷新、Bottom Sheet、悬浮胶囊 TabBar 都不做。长按菜单改为右键菜单。
 
@@ -113,7 +113,8 @@ npm run tauri:build    # NSIS .exe + MSI，产物在 src-tauri/target/release/bu
 - **自定义标题栏**：去掉原生边框，顶部显示应用卷轴图标、窗口拖动区和自定义最小化/最大化/关闭按钮；关闭仍进入托盘。
 - **Rust 提醒**：后台线程每 20 秒直接查 SQLite，窗口隐藏或 WebView 降频时仍会发系统通知，并向主窗广播提醒事件。
 - **开机自启**：设置 → 系统 → 开机自启，使用 `--hidden` 参数后台启动到托盘。
-- **全局快捷键**：`Ctrl+Alt+L` 显示/隐藏主窗口，`Ctrl+Alt+W` 显示/隐藏待办悬浮窗；注册失败会在设置里提示。
+- **全局快捷键**：`Ctrl+Alt+L` 显示/隐藏主窗口，`Ctrl+Alt+W` 显示/隐藏待办悬浮窗，`Ctrl+Alt+P` 暂停/继续专注，`Ctrl+Alt+Shift+P` 结束当前专注；注册失败会在设置里提示。
+- **桌面专注组件**：悬浮窗专注页提供暂停/继续、休息、结束本轮按钮；空闲时按默认时长一键开始自由专注。空格暂停、`B` 休息、`F` 结束本轮、`Esc` 返回任务列表；主窗口隐藏时全局快捷键仍然可用。
 - **自动更新**：设置 → 系统 → 更新源填写 HTTPS `latest.json` 地址；启动时自动检查，也可手动检查并下载安装。构建会使用本机 `src-tauri/.keys/listdungeon.key` 签名，私钥不入库，请自行备份。
 
 更新清单使用 Tauri v2 格式，`platforms` 至少包含 `windows-x86_64`（或 `windows-x86_64-nsis`），每项提供 `url` 与 `signature`。`npm run tauri:build` 会自动把本机私钥交给 Tauri，生成 `.sig` 更新签名。

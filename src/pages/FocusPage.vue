@@ -7,13 +7,16 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import LdToast from '@/components/LdToast.vue';
 import FocusStartDialog from '@/components/focus/FocusStartDialog.vue';
 import { useFocusStore } from '@/stores/focus';
+import { useQuestStore } from '@/stores/quest';
 import { useToast } from '@/composables/useToast';
 import {
   formatClock,
   formatCountdown,
   formatFocusDuration,
   type FocusMode,
+  type FocusTaskOption,
 } from '@/domain/focus';
+import { parseTaskTags } from '@/domain/taskMeta';
 import { completeTask } from '@/data/commands/taskCommands';
 import { getDatabase } from '@/platform/db';
 import { makeCommandContext } from '@/platform/appContext';
@@ -23,6 +26,7 @@ import { notifyQuestsChanged } from '@/platform/questSync';
 import { messageOf } from '@/utils/error';
 
 const focus = useFocusStore();
+const quest = useQuestStore();
 const router = useRouter();
 const { toast, showToast } = useToast();
 
@@ -43,6 +47,11 @@ const {
 const setupOpen = ref(false);
 const setupMode = ref<FocusMode>('countdown');
 const setupMinutes = ref(25);
+const setupTaskId = ref<string | null>(null);
+const setupTitle = ref('开始专注');
+const setupLabel = ref('');
+/** 打开设置弹窗是为了换任务：确认后结算旧任务并重新计时 */
+const setupSwitch = ref(false);
 const taskDone = ref(false);
 
 type FocusView = 'work' | 'flow' | 'break' | 'done' | 'breakDone' | 'empty';
@@ -135,6 +144,41 @@ const canCompleteTask = computed(
   () => Boolean(lastResult.value?.taskId) && !taskDone.value,
 );
 
+const taskOptions = computed<FocusTaskOption[]>(() =>
+  quest.openTasks.map((task) => ({
+    id: task.id,
+    title: task.title,
+    tags: parseTaskTags(task.tags),
+  })),
+);
+
+/** 换任务时不再列出当前任务；其他待办 + 自由专注可选 */
+const setupTasks = computed<FocusTaskOption[]>(() => {
+  const currentId = active.value?.taskId;
+  if (!setupSwitch.value || !currentId) return taskOptions.value;
+  return taskOptions.value.filter((task) => task.id !== currentId);
+});
+
+const activeTaskDone = computed(() => {
+  const taskId = active.value?.taskId;
+  if (!taskId || taskDone.value) return false;
+  return quest.tasks.some(
+    (task) => task.id === taskId && task.status === 'done',
+  );
+});
+
+const canSwitchTask = computed(
+  () => active.value !== null && phase.value === 'work',
+);
+
+const canCompleteActiveTask = computed(
+  () =>
+    active.value !== null &&
+    phase.value === 'work' &&
+    Boolean(active.value.taskId) &&
+    !activeTaskDone.value,
+);
+
 function minuteText(durationMs: number): string {
   if (durationMs <= 0) return '0';
   if (durationMs < 60_000) return '<1';
@@ -143,39 +187,90 @@ function minuteText(durationMs: number): string {
 
 async function prepare(): Promise<void> {
   await focus.init();
+  await quest.init({ skipIfFresh: true });
   if (!active.value && !lastResult.value && !lastBreak.value) {
     openSetup();
   }
 }
 
-function openSetup(): void {
-  setupMode.value = 'countdown';
-  setupMinutes.value = 25;
+interface SetupOptions {
+  taskId?: string | null;
+  mode?: FocusMode;
+  minutes?: number;
+  /** true = 结算当前任务并重新起一轮 */
+  switch?: boolean;
+  title?: string;
+  startLabel?: string;
+}
+
+function openSetup(options: SetupOptions = {}): void {
+  setupSwitch.value = options.switch ?? false;
+  setupMode.value = options.mode ?? 'countdown';
+  setupMinutes.value = options.minutes ?? 25;
+  setupTaskId.value = options.taskId ?? null;
+  setupTitle.value = options.title ?? '开始专注';
+  setupLabel.value = options.startLabel ?? '';
   setupOpen.value = true;
+}
+
+function openSwitch(): void {
+  const timer = active.value;
+  if (!timer || timer.phase !== 'work') return;
+  openSetup({
+    taskId: null,
+    switch: true,
+    title: '换任务',
+    startLabel: '换任务',
+  });
 }
 
 async function startFromSetup(payload: {
   mode: FocusMode;
   minutes: number;
+  taskId: string | null;
+  taskTitle: string;
+  tags: string[];
 }): Promise<void> {
-  const context = lastResult.value ?? lastBreak.value;
-  const started = await focus.start({
-    taskId: context?.taskId ?? null,
-    taskTitle: context?.taskTitle || '自由专注',
-    tags: context?.tags ?? [],
-    mode: payload.mode,
-    plannedMs: payload.mode === 'countdown' ? payload.minutes * 60_000 : 0,
-  });
+  const taskTitle = payload.taskTitle || '自由专注';
+  const started = setupSwitch.value
+    ? await focus.switchTask({
+        taskId: payload.taskId,
+        taskTitle,
+        tags: payload.tags,
+      })
+    : await focus.start({
+        taskId: payload.taskId,
+        taskTitle,
+        tags: payload.tags,
+        mode: payload.mode,
+        plannedMs: payload.mode === 'countdown' ? payload.minutes * 60_000 : 0,
+      });
   if (started) {
     setupOpen.value = false;
     taskDone.value = false;
   } else {
-    showToast('已有进行中的专注');
+    showToast(setupSwitch.value ? '现在不能换任务' : '已有进行中的专注');
   }
 }
 
 function again(): void {
-  openSetup();
+  const result = lastResult.value;
+  const context = result ?? lastBreak.value;
+  const previousId = context?.taskId ?? null;
+  const taskId =
+    previousId && taskOptions.value.some((task) => task.id === previousId)
+      ? previousId
+      : null;
+  openSetup({
+    taskId,
+    mode: result?.mode ?? 'countdown',
+    minutes:
+      result?.mode === 'countdown' && result.plannedMs > 0
+        ? Math.round(result.plannedMs / 60_000)
+        : 25,
+    title: '再来一轮',
+    startLabel: '开始专注',
+  });
 }
 
 async function takeBreak(): Promise<void> {
@@ -214,26 +309,48 @@ async function finishBreakNow(): Promise<void> {
   await focus.skipBreak();
 }
 
-async function completeNow(): Promise<void> {
-  const info = lastResult.value;
-  if (!info?.taskId || taskDone.value) return;
+/** 标记任务完成；返回 false 表示任务还没开始，本轮应继续 */
+async function markTaskDone(taskId: string): Promise<boolean> {
   try {
     const database = await getDatabase();
     const result = await completeTask(database, makeCommandContext(), {
-      taskId: info.taskId,
+      taskId,
     });
-    if (result.status === 'completed') {
-      taskDone.value = true;
-      showToast(`+${result.xp} XP`);
-      void notifyQuestsChanged('main').catch(() => {});
-    } else if (result.status === 'already') {
-      taskDone.value = true;
-    } else if (result.status === 'not_due') {
+    if (result.status === 'not_due') {
       showToast('任务还没开始');
+      return false;
     }
+    if (result.status === 'completed') showToast(`+${result.xp} XP`);
+    taskDone.value = true;
+    void notifyQuestsChanged('main').catch(() => {});
+    void quest.refresh().catch(() => {});
+    return true;
   } catch (errorValue) {
     showToast(messageOf(errorValue));
+    return false;
   }
+}
+
+async function completeNow(): Promise<void> {
+  const info = lastResult.value;
+  if (!info?.taskId || taskDone.value) return;
+  await markTaskDone(info.taskId);
+}
+
+/** 工作态直接完成任务：按实际用时结算，然后进入结果页 */
+async function completeActiveTask(): Promise<void> {
+  const timer = active.value;
+  if (!timer?.taskId || timer.phase !== 'work') return;
+  const ok = await markTaskDone(timer.taskId);
+  if (!ok) return;
+  await focus.finishWork('manual');
+}
+
+/** 任务已在别处完成（如悬浮窗勾选）：结束本轮并直接进结果页 */
+async function endCompletedRound(): Promise<void> {
+  if (!active.value) return;
+  taskDone.value = true;
+  await focus.finishWork('manual');
 }
 
 function toggleSound(): void {
@@ -249,35 +366,20 @@ async function openWidgetFocus(): Promise<void> {
   }
 }
 
+/** 返回上一页；直接打开 /focus 时退回任务页。计时不结束，侧栏会继续显示。 */
 function leave(): void {
-  void router.push('/quests');
-}
-
-async function stopAndLeave(): Promise<void> {
-  if (!active.value) {
-    leave();
-    return;
-  }
-  const ok = await confirmModal({
-    title: phase.value === 'break' ? '结束休息？' : '结束本轮专注？',
-    content:
-      phase.value === 'break'
-        ? '休息时间会记录，确定结束并返回吗？'
-        : '已完成的时间会照常计入专注记录。',
-    confirmText: '结束并返回',
-  });
-  if (!ok) return;
-  if (phase.value === 'break') await focus.skipBreak();
-  else await focus.finishWork('manual');
-  leave();
+  const canGoBack = Boolean(
+    (window.history.state as { back?: string | null } | null)?.back,
+  );
+  if (canGoBack) router.back();
+  else void router.push('/quests');
 }
 
 function onKeydown(event: KeyboardEvent): void {
   if (setupOpen.value) return;
   if (event.key === 'Escape') {
     event.preventDefault();
-    if (lastResult.value || lastBreak.value) leave();
-    else void stopAndLeave();
+    leave();
     return;
   }
   if (event.key !== ' ') return;
@@ -310,7 +412,7 @@ onUnmounted(() => {
     <div class="focus-shade" />
 
     <header class="focus-top">
-      <button type="button" class="focus-back" @click="stopAndLeave">
+      <button type="button" class="focus-back" @click="leave">
         <PixelIcon name="arrow-left" :size="16" aria-hidden="true" />
         返回
       </button>
@@ -335,7 +437,7 @@ onUnmounted(() => {
         {{ soundOn ? '声音开' : '声音关' }}
       </button>
       <span class="focus-hint">
-        {{ active ? '空格暂停 / 继续 · Esc 返回' : 'Esc 返回' }}
+        {{ active ? '空格 / Ctrl+Alt+P 暂停 · Esc 返回' : 'Esc 返回' }}
       </span>
     </header>
 
@@ -368,9 +470,30 @@ onUnmounted(() => {
         <span v-if="metaText" class="focus-meta">{{ metaText }}</span>
       </div>
 
+      <div v-if="activeTaskDone" class="focus-done-hint">
+        <span>任务已完成</span>
+        <PixelButton size="sm" variant="ghost" @click="endCompletedRound">
+          结束本轮
+        </PixelButton>
+      </div>
+
       <div class="focus-controls">
-        <PixelButton variant="ghost" @click="togglePause">
+        <PixelButton
+          variant="ghost"
+          :title="`${running ? '暂停' : '继续'}（空格 / Ctrl+Alt+P）`"
+          @click="togglePause"
+        >
           {{ running ? '暂停' : '继续' }}
+        </PixelButton>
+        <PixelButton v-if="canSwitchTask" variant="ghost" @click="openSwitch">
+          换任务
+        </PixelButton>
+        <PixelButton
+          v-if="canCompleteActiveTask"
+          variant="ghost"
+          @click="completeActiveTask"
+        >
+          完成任务
         </PixelButton>
         <PixelButton
           v-if="view === 'break'"
@@ -396,6 +519,9 @@ onUnmounted(() => {
       <div class="result-eyebrow">SESSION COMPLETE</div>
       <h1 class="result-title">这一轮结束了</h1>
       <div class="result-task">{{ lastResult.taskTitle || '自由专注' }}</div>
+      <div v-if="lastResult.taskTitles.length > 1" class="result-note">
+        本轮共 {{ lastResult.taskTitles.length }} 个任务
+      </div>
 
       <div class="result-stats">
         <div class="result-stat">
@@ -468,6 +594,13 @@ onUnmounted(() => {
       :visible="setupOpen"
       :initial-mode="setupMode"
       :initial-minutes="setupMinutes"
+      :tasks="setupTasks"
+      :initial-task-id="setupTaskId"
+      :show-task-picker="setupSwitch"
+      :picker-only="setupSwitch"
+      :size="setupSwitch ? 'lg' : 'md'"
+      :title="setupTitle"
+      :start-label="setupLabel"
       @close="setupOpen = false"
       @start="startFromSetup"
     />
@@ -670,6 +803,18 @@ onUnmounted(() => {
 .focus-meta {
   font-size: var(--ld-fs-micro);
   color: rgba(255, 255, 255, 0.55);
+}
+
+.focus-done-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 5px 3px 12px;
+  background-color: rgba(12, 16, 24, 0.42);
+  border: 1px solid rgba(245, 255, 171, 0.35);
+  border-radius: 999px;
+  font-size: var(--ld-fs-caption);
+  color: #f5ffab;
 }
 
 .focus-controls,

@@ -35,6 +35,7 @@ struct SystemState {
 const MAIN_WINDOW: &str = "main";
 const REMINDER_EVENT: &str = "listdungeon-reminder-fired";
 const UPDATE_PROGRESS_EVENT: &str = "listdungeon-update-progress";
+const FOCUS_COMMAND_EVENT: &str = "listdungeon-focus-command";
 const REMINDER_META_KEY: &str = "reminder_notified_v1";
 
 fn to_values(params: Vec<Value>) -> Vec<SqlValue> {
@@ -406,6 +407,14 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
         Some(Modifiers::CONTROL | Modifiers::ALT),
         Code::KeyW,
     );
+    let focus_toggle_handler = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT),
+        Code::KeyP,
+    );
+    let focus_finish_handler = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT),
+        Code::KeyP,
+    );
     let main_register = Shortcut::new(
         Some(Modifiers::CONTROL | Modifiers::ALT),
         Code::KeyL,
@@ -413,6 +422,14 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
     let widget_register = Shortcut::new(
         Some(Modifiers::CONTROL | Modifiers::ALT),
         Code::KeyW,
+    );
+    let focus_toggle_register = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT),
+        Code::KeyP,
+    );
+    let focus_finish_register = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT),
+        Code::KeyP,
     );
 
     if let Err(error) = app.handle().plugin(
@@ -427,6 +444,18 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
                     toggle_main_window_async(app.clone());
                 } else if shortcut == &widget_handler {
                     toggle_widget_async(app.clone());
+                } else if shortcut == &focus_toggle_handler {
+                    let _ = app.emit_to(
+                        MAIN_WINDOW,
+                        FOCUS_COMMAND_EVENT,
+                        serde_json::json!({ "command": "toggle" }),
+                    );
+                } else if shortcut == &focus_finish_handler {
+                    let _ = app.emit_to(
+                        MAIN_WINDOW,
+                        FOCUS_COMMAND_EVENT,
+                        serde_json::json!({ "command": "finish" }),
+                    );
                 }
             },
         )
@@ -444,6 +473,14 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
     match app.global_shortcut().register(widget_register) {
         Ok(()) => registered.push("Ctrl+Alt+W".to_string()),
         Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+W 失败: {error}"),
+    }
+    match app.global_shortcut().register(focus_toggle_register) {
+        Ok(()) => registered.push("Ctrl+Alt+P".to_string()),
+        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+P 失败: {error}"),
+    }
+    match app.global_shortcut().register(focus_finish_register) {
+        Ok(()) => registered.push("Ctrl+Alt+Shift+P".to_string()),
+        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+Shift+P 失败: {error}"),
     }
 
     if let Ok(mut list) = app.state::<SystemState>().shortcuts.lock() {

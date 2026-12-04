@@ -9,8 +9,13 @@ import type { FavoriteCard } from '@/data/services/favoriteService';
 import { dueLabelOf } from '@/utils/cardFormat';
 import { plainFlashcardText } from '@/utils/flashcardMarkdown';
 
+const props = defineProps<{
+  /** 当前在右侧详情面板打开的卡片 id；用于高亮所在行。 */
+  selectedId?: string;
+}>();
+
 const emit = defineEmits<{
-  open: [deckId: string, cardId: string];
+  select: [item: FavoriteCard];
   browse: [];
 }>();
 
@@ -31,7 +36,7 @@ const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
 
 function openCard(item: FavoriteCard): void {
   if (suppressClick()) return;
-  emit('open', item.card.deck_id, item.card.id);
+  emit('select', item);
 }
 
 function removeCard(cardId: string): void {
@@ -57,7 +62,10 @@ onMounted(() => {
         v-for="item in items"
         :key="item.card.id"
         class="favorite-row"
-        :class="{ 'is-dragging': item.card.id === draggingId }"
+        :class="{
+          'is-dragging': item.card.id === draggingId,
+          'is-active': item.card.id === props.selectedId,
+        }"
         :style="rowStyle(item.card.id)"
         @pointerdown="onPointerDown(item.card.id, $event)"
       >
@@ -69,6 +77,7 @@ onMounted(() => {
           type="button"
           class="favorite-main"
           :title="`打开「${plainFlashcardText(item.card.front)}」`"
+          :aria-current="item.card.id === props.selectedId ? 'true' : undefined"
           @click="openCard(item)"
         >
           <span class="favorite-deck">
@@ -141,6 +150,11 @@ onMounted(() => {
 
 .favorite-row:hover {
   background-color: var(--ld-hover);
+}
+
+.favorite-row.is-active {
+  background-color: color-mix(in srgb, var(--ld-accent) 8%, var(--ld-hover));
+  box-shadow: inset 3px 0 0 var(--ld-accent);
 }
 
 .favorite-row.is-dragging {

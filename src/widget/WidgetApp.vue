@@ -25,6 +25,7 @@ import {
   openTaskInMainWindow,
   startFocusInMainWindow,
 } from '@/platform/questSync';
+import { sendFocusCommand, type FocusCommand } from '@/platform/focusSync';
 
 type ThemeId = 'paper' | 'adaptly';
 
@@ -79,7 +80,9 @@ const headerTitle = computed(() =>
 const {
   timer: focusTimer,
   starting: focusStarting,
+  running: focusRunning,
   isFlow: focusIsFlow,
+  breakMs: focusBreakMs,
   clock: focusClock,
   status: focusStatus,
   progress: focusProgress,
@@ -137,6 +140,20 @@ async function openFocusPage(): Promise<void> {
   }
 }
 
+/** 专注组件上的按钮与键盘命令都交给主窗口执行，悬浮窗只负责显示。 */
+function runFocusCommand(command: FocusCommand, minutes?: number): void {
+  actionError.value = '';
+  void sendFocusCommand(command, minutes).catch((errorValue) => {
+    actionError.value = messageOf(errorValue);
+  });
+}
+
+/** 没有进行中的专注时，直接按悬浮窗设置的默认时长开一轮自由专注。 */
+function startFreeFocus(): void {
+  markStarting();
+  runFocusCommand('start', focusMinutes.value);
+}
+
 async function togglePinned(): Promise<void> {
   const next = !pinned.value;
   try {
@@ -173,8 +190,40 @@ function onStorage(event: StorageEvent): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && settingsOpen.value) {
-    closeSettings();
+  if (event.key === 'Escape') {
+    if (settingsOpen.value) {
+      closeSettings();
+      return;
+    }
+    if (widgetMode.value === 'focus') setWidgetMode('tasks');
+    return;
+  }
+  if (widgetMode.value !== 'focus' || settingsOpen.value) return;
+  if (
+    event.defaultPrevented ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey
+  ) {
+    return;
+  }
+  const target = event.target as HTMLElement | null;
+  if (
+    target?.closest(
+      'button, a[href], input, select, textarea, [contenteditable="true"]',
+    )
+  ) {
+    return;
+  }
+  const key = event.key.toLowerCase();
+  if (event.key === ' ' || event.code === 'Space') {
+    event.preventDefault();
+    runFocusCommand('toggle');
+    return;
+  }
+  if (key === 'b' || key === 'f') {
+    event.preventDefault();
+    runFocusCommand(key === 'b' ? 'break' : 'finish');
   }
 }
 
@@ -302,12 +351,19 @@ onUnmounted(() => {
         v-else
         :timer="focusTimer"
         :starting="focusStarting"
+        :running="focusRunning"
         :is-flow="focusIsFlow"
+        :break-ms="focusBreakMs"
+        :focus-minutes="focusMinutes"
         :clock="focusClock"
         :status="focusStatus"
         :progress="focusProgress"
         :show-ring="showFocusRing"
         :error="actionError"
+        @start="startFreeFocus"
+        @toggle="runFocusCommand('toggle')"
+        @break="runFocusCommand('break')"
+        @finish="runFocusCommand('finish')"
         @open-focus="openFocusPage"
       />
 
