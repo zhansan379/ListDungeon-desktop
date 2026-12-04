@@ -216,184 +216,195 @@ onMounted(() => {
       <div class="page-header-main">
         <div class="page-eyebrow">SETTINGS</div>
         <h1 class="page-title">设置</h1>
-        <div class="page-sub">学习计划、外观、复习行为与数据迁移</div>
+        <div class="page-sub">学习计划、外观、任务与数据迁移</div>
       </div>
     </header>
 
     <div class="page-inner">
-      <section class="panel">
-        <div class="panel-title">
-          学习计划
-          <span v-if="savedHint" class="saved-hint">{{ savedHint }}</span>
-        </div>
+      <div class="settings-columns">
+        <div class="settings-col">
+          <section class="panel">
+            <div class="panel-title">
+              学习计划
+              <span v-if="savedHint" class="saved-hint">{{ savedHint }}</span>
+            </div>
 
-        <button type="button" class="setting-row" @click="limitDialog = 'new'">
-          <span class="setting-label">每天新学（张/天）</span>
-          <span class="setting-value">
-            <span class="setting-number">{{ settings.dailyNewLimit }}</span>
-            <span class="setting-chevron">
-              <PixelIcon name="chevron-right" :size="14" aria-hidden="true" />
-            </span>
-          </span>
-        </button>
-        <div class="preset-row">
-          <button
-            v-for="preset in newPresets"
-            :key="preset.value"
-            type="button"
-            class="preset-chip"
-            :class="{ 'is-active': settings.dailyNewLimit === preset.value }"
-            @click="settingsStore.setDailyNewLimit(preset.value)"
-          >
-            {{ preset.label }} {{ preset.value }}
-          </button>
-        </div>
-        <div v-if="plan.ready" class="plan-usage">{{ planUsage }}</div>
-
-        <button
-          type="button"
-          class="setting-row"
-          @click="limitDialog = 'review'"
-        >
-          <span class="setting-label">每日复习上限</span>
-          <span class="setting-value">
-            <span v-if="settings.reviewLimitAuto" class="setting-tag"
-              >自动</span
-            >
-            <span class="setting-number">{{ settings.reviewDailyLimit }}</span>
-            <span class="setting-chevron">
-              <PixelIcon name="chevron-right" :size="14" aria-hidden="true" />
-            </span>
-          </span>
-        </button>
-        <button
-          v-if="!settings.reviewLimitAuto"
-          type="button"
-          class="link-btn"
-          @click="settingsStore.setReviewLimitAuto(true)"
-        >
-          恢复自动（新学上限 × 10）
-        </button>
-
-        <div class="setting-block">
-          <span class="setting-label">目标保留率</span>
-          <div class="preset-row">
             <button
-              v-for="option in retentionOptions"
-              :key="option.value"
               type="button"
-              class="preset-chip"
-              :class="{
-                'is-active': settings.targetRetention === option.value,
-              }"
-              @click="settingsStore.setTargetRetention(option.value)"
+              class="setting-row"
+              @click="limitDialog = 'new'"
             >
-              {{ option.label }}
+              <span class="setting-label">每天新学（张/天）</span>
+              <span class="setting-value">
+                <span class="setting-number">{{ settings.dailyNewLimit }}</span>
+                <span class="setting-chevron">
+                  <PixelIcon
+                    name="chevron-right"
+                    :size="14"
+                    aria-hidden="true"
+                  />
+                </span>
+              </span>
             </button>
-          </div>
-          <div class="hint">
-            FSRS 调度参数：保留率越高，单卡间隔越短、复习越频繁。
-          </div>
+            <div class="preset-row">
+              <button
+                v-for="preset in newPresets"
+                :key="preset.value"
+                type="button"
+                class="preset-chip"
+                :class="{
+                  'is-active': settings.dailyNewLimit === preset.value,
+                }"
+                @click="settingsStore.setDailyNewLimit(preset.value)"
+              >
+                {{ preset.label }} {{ preset.value }}
+              </button>
+            </div>
+            <div v-if="plan.ready" class="plan-usage">{{ planUsage }}</div>
+
+            <button
+              type="button"
+              class="setting-row"
+              @click="limitDialog = 'review'"
+            >
+              <span class="setting-label">每日复习上限</span>
+              <span class="setting-value">
+                <span v-if="settings.reviewLimitAuto" class="setting-tag"
+                  >自动</span
+                >
+                <span class="setting-number">{{
+                  settings.reviewDailyLimit
+                }}</span>
+                <span class="setting-chevron">
+                  <PixelIcon
+                    name="chevron-right"
+                    :size="14"
+                    aria-hidden="true"
+                  />
+                </span>
+              </span>
+            </button>
+            <button
+              v-if="!settings.reviewLimitAuto"
+              type="button"
+              class="link-btn"
+              @click="settingsStore.setReviewLimitAuto(true)"
+            >
+              恢复自动（新学上限 × 10）
+            </button>
+
+            <div class="setting-block">
+              <span class="setting-label">目标保留率</span>
+              <div class="preset-row">
+                <button
+                  v-for="option in retentionOptions"
+                  :key="option.value"
+                  type="button"
+                  class="preset-chip"
+                  :class="{
+                    'is-active': settings.targetRetention === option.value,
+                  }"
+                  @click="settingsStore.setTargetRetention(option.value)"
+                >
+                  {{ option.label }}
+                </button>
+              </div>
+              <div class="hint">
+                FSRS 调度参数：保留率越高，单卡间隔越短、复习越频繁。
+              </div>
+            </div>
+
+            <div v-if="settingsError" class="setting-error">
+              {{ settingsError }}
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">任务</div>
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="questView.quadrantEnabled"
+              @click="questView.setQuadrantEnabled(!questView.quadrantEnabled)"
+            >
+              <span class="setting-label">启用四象限</span>
+              <span
+                class="setting-switch"
+                :class="{ 'is-on': questView.quadrantEnabled }"
+              >
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+            <div class="hint">
+              开启后，任务编辑器可选重要 / 紧急象限；右键菜单可直接移动任务。
+            </div>
+          </section>
         </div>
 
-        <div v-if="settingsError" class="setting-error">
-          {{ settingsError }}
-        </div>
-      </section>
+        <div class="settings-col">
+          <section class="panel">
+            <div class="panel-title">外观</div>
+            <div class="option-list">
+              <button
+                v-for="item in THEME_OPTIONS"
+                :key="item.id"
+                type="button"
+                class="option-row"
+                :class="{ 'is-active': theme.theme === item.id }"
+                @click="theme.setTheme(item.id)"
+              >
+                <span class="option-label">{{ item.name }}</span>
+                <span class="option-radio" />
+              </button>
+            </div>
+          </section>
 
-      <section class="panel">
-        <div class="panel-title">外观</div>
-        <div class="option-list">
-          <button
-            v-for="item in THEME_OPTIONS"
-            :key="item.id"
-            type="button"
-            class="option-row"
-            :class="{ 'is-active': theme.theme === item.id }"
-            @click="theme.setTheme(item.id)"
-          >
-            <span class="option-label">{{ item.name }}</span>
-            <span class="option-radio" />
-          </button>
-        </div>
-      </section>
+          <section class="panel">
+            <div class="panel-title">数据</div>
+            <div class="data-stats">
+              <div class="data-stat">
+                <span class="data-num">{{ formatCount(stats.task) }}</span>
+                <span class="data-label">任务</span>
+              </div>
+              <div class="data-stat">
+                <span class="data-num">{{ formatCount(stats.card) }}</span>
+                <span class="data-label">卡片</span>
+              </div>
+              <div class="data-stat">
+                <span class="data-num">{{ formatCount(stats.review) }}</span>
+                <span class="data-label">复习记录</span>
+              </div>
+            </div>
 
-      <section class="panel">
-        <div class="panel-title">复习</div>
-        <div class="setting-row is-static">
-          <span class="setting-label">评分方式</span>
-          <span class="setting-value">按钮评分</span>
-        </div>
-        <div class="hint">
-          键盘快捷键始终可用：空格揭晓，1 / 2 / 3 评分，S 跳过。
-        </div>
-      </section>
+            <div class="data-row">
+              <span class="data-row-label">数据库占用</span>
+              <span class="data-row-value">{{ sizeText }}</span>
+            </div>
+            <div class="data-row">
+              <span class="data-row-label">上次备份</span>
+              <span class="data-row-value">{{ lastBackupText }}</span>
+            </div>
 
-      <section class="panel">
-        <div class="panel-title">任务</div>
-        <button
-          type="button"
-          class="setting-row"
-          role="switch"
-          :aria-checked="questView.quadrantEnabled"
-          @click="questView.setQuadrantEnabled(!questView.quadrantEnabled)"
-        >
-          <span class="setting-label">启用四象限</span>
-          <span
-            class="setting-switch"
-            :class="{ 'is-on': questView.quadrantEnabled }"
-          >
-            <span class="setting-switch-knob" />
-          </span>
-        </button>
-        <div class="hint">
-          开启后，任务编辑器可选重要 / 紧急象限；右键菜单可直接移动任务。
-        </div>
-      </section>
+            <div v-if="dataError" class="setting-error">{{ dataError }}</div>
 
-      <section class="panel">
-        <div class="panel-title">数据</div>
-        <div class="data-stats">
-          <div class="data-stat">
-            <span class="data-num">{{ formatCount(stats.task) }}</span>
-            <span class="data-label">任务</span>
-          </div>
-          <div class="data-stat">
-            <span class="data-num">{{ formatCount(stats.card) }}</span>
-            <span class="data-label">卡片</span>
-          </div>
-          <div class="data-stat">
-            <span class="data-num">{{ formatCount(stats.review) }}</span>
-            <span class="data-label">复习记录</span>
-          </div>
-        </div>
+            <div class="panel-actions">
+              <PixelButton :disabled="busy !== ''" @click="exportBackup">
+                {{ busy === 'export' ? '导出中…' : '导出为文件' }}
+              </PixelButton>
+              <PixelButton
+                variant="ghost"
+                :disabled="busy !== ''"
+                @click="importBackup"
+              >
+                {{ busy === 'import' ? '导入中…' : '从文件导入' }}
+              </PixelButton>
+            </div>
 
-        <div class="data-row">
-          <span class="data-row-label">数据库占用</span>
-          <span class="data-row-value">{{ sizeText }}</span>
+            <div v-if="dataMessage" class="data-message">{{ dataMessage }}</div>
+          </section>
         </div>
-        <div class="data-row">
-          <span class="data-row-label">上次备份</span>
-          <span class="data-row-value">{{ lastBackupText }}</span>
-        </div>
-
-        <div v-if="dataError" class="setting-error">{{ dataError }}</div>
-
-        <div class="panel-actions">
-          <PixelButton :disabled="busy !== ''" @click="exportBackup">
-            {{ busy === 'export' ? '导出中…' : '导出为文件' }}
-          </PixelButton>
-          <PixelButton
-            variant="ghost"
-            :disabled="busy !== ''"
-            @click="importBackup"
-          >
-            {{ busy === 'import' ? '导入中…' : '从文件导入' }}
-          </PixelButton>
-        </div>
-
-        <div v-if="dataMessage" class="data-message">{{ dataMessage }}</div>
-      </section>
+      </div>
     </div>
 
     <PromptDialog
@@ -414,6 +425,35 @@ onMounted(() => {
 <style scoped>
 .settings-page {
   height: 100%;
+}
+
+.page-inner {
+  max-width: 920px;
+}
+
+.settings-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.settings-col {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+
+.settings-columns .panel {
+  min-width: 0;
+  margin-top: 0;
+}
+
+@media (max-width: 860px) {
+  .settings-columns {
+    grid-template-columns: 1fr;
+  }
 }
 
 .saved-hint {
@@ -437,10 +477,6 @@ onMounted(() => {
   color: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.setting-row.is-static {
-  cursor: default;
 }
 
 .panel-title + .setting-row {
