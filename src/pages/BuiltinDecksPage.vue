@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
-import PixelModal from '@/components/pixel/PixelModal.vue';
+import LdToast from '@/components/LdToast.vue';
 import type {
   BuiltinCard,
   BuiltinCategory,
@@ -12,26 +13,24 @@ import type { DeckSummary } from '@/data/services/skillService';
 import { useSkillStore } from '@/stores/skill';
 import { useToast } from '@/composables/useToast';
 
-const props = defineProps<{ visible: boolean }>();
-
-const emit = defineEmits<{
-  close: [];
-  /** 已存在或刚添加成功：由页面负责切到该技能系 */
-  pick: [deckId: string];
-}>();
-
+const router = useRouter();
 const skill = useSkillStore();
-const { showToast } = useToast();
+const { toast, showToast } = useToast();
 
 const query = ref('');
 const busyId = ref('');
 const updatingId = ref('');
+const errorText = ref('');
 const decks = ref<BuiltinDeck[]>([]);
 const categories = ref<BuiltinCategory[]>([]);
 const activeCategory = ref('all');
 const activeSub = ref('all');
 const selectedId = ref('');
 const loading = ref(false);
+
+const totalCards = computed(() =>
+  decks.value.reduce((sum, item) => sum + item.cards.length, 0),
+);
 
 const activeCategoryItem = computed(
   () =>
@@ -121,6 +120,15 @@ function selectCategory(key: string): void {
 
 function selectDeck(item: BuiltinDeck): void {
   selectedId.value = item.id;
+  errorText.value = '';
+}
+
+function openDeck(deckId: string): void {
+  void router.push({ path: '/skills', query: { deckId } });
+}
+
+function backToSkills(): void {
+  void router.push('/skills');
 }
 
 async function loadBuiltin(): Promise<void> {
@@ -141,14 +149,14 @@ async function loadBuiltin(): Promise<void> {
 async function addDeck(item: BuiltinDeck): Promise<void> {
   if (busyId.value) return;
   busyId.value = item.id;
+  errorText.value = '';
   try {
     const deckId = await skill.addBuiltinDeck(item);
     if (!deckId) {
-      showToast(skill.error || '添加失败');
+      errorText.value = skill.error || '添加失败';
       return;
     }
-    showToast(`已添加「${item.name}」`);
-    emit('pick', deckId);
+    openDeck(deckId);
   } finally {
     busyId.value = '';
   }
@@ -157,20 +165,20 @@ async function addDeck(item: BuiltinDeck): Promise<void> {
 function openExisting(item: BuiltinDeck): void {
   const deckId = existingId(item);
   if (!deckId) return;
-  emit('pick', deckId);
+  openDeck(deckId);
 }
 
 async function addCopy(item: BuiltinDeck): Promise<void> {
   if (busyId.value) return;
   busyId.value = item.id;
+  errorText.value = '';
   try {
     const deckId = await skill.addBuiltinDeck(item, { allowDuplicate: true });
     if (!deckId) {
-      showToast(skill.error || '创建副本失败');
+      errorText.value = skill.error || '创建副本失败';
       return;
     }
-    showToast(`已创建「${item.name}」副本`);
-    emit('pick', deckId);
+    openDeck(deckId);
   } finally {
     busyId.value = '';
   }
@@ -180,10 +188,11 @@ async function updateDeck(item: BuiltinDeck): Promise<void> {
   const deckId = existingId(item);
   if (!deckId || updatingId.value) return;
   updatingId.value = item.id;
+  errorText.value = '';
   try {
     const ok = await skill.syncBuiltinDeck(deckId, item);
     if (!ok) {
-      showToast(skill.error || '更新失败');
+      errorText.value = skill.error || '更新失败';
       return;
     }
     showToast(`「${item.name}」已更新到 v${item.version ?? 1}`);
@@ -191,13 +200,6 @@ async function updateDeck(item: BuiltinDeck): Promise<void> {
     updatingId.value = '';
   }
 }
-
-watch(
-  () => props.visible,
-  (visible) => {
-    if (visible) void loadBuiltin();
-  },
-);
 
 watch(filtered, (list) => {
   if (list.length === 0) {
@@ -208,15 +210,30 @@ watch(filtered, (list) => {
     selectedId.value = list[0]?.id ?? '';
   }
 });
+
+onMounted(() => {
+  void loadBuiltin();
+});
 </script>
 
 <template>
-  <PixelModal
-    :visible="visible"
-    title="内置题库"
-    size="lg"
-    @close="emit('close')"
-  >
+  <div class="builtin-page">
+    <header class="page-header">
+      <div class="page-header-main">
+        <div class="page-eyebrow">BUILTIN DECKS</div>
+        <h1 class="page-title">内置题库</h1>
+        <div v-if="!loading" class="page-sub">
+          {{ decks.length }} 个题库 · {{ totalCards }} 张卡
+        </div>
+      </div>
+      <div class="page-header-actions">
+        <PixelButton variant="ghost" @click="backToSkills">
+          <PixelIcon name="arrow-left" :size="14" aria-hidden="true" />
+          返回技能书
+        </PixelButton>
+      </div>
+    </header>
+
     <div class="builtin-toolbar">
       <input
         v-model="query"
@@ -252,7 +269,9 @@ watch(filtered, (list) => {
       </div>
     </div>
 
-    <div v-if="loading" class="empty" role="status">正在加载内置题库…</div>
+    <div v-if="loading" class="builtin-state" role="status">
+      正在加载内置题库…
+    </div>
 
     <div v-else class="builtin-browser">
       <div class="builtin-side">
@@ -271,114 +290,134 @@ watch(filtered, (list) => {
             <span v-if="existingId(item)" class="builtin-added">已添加</span>
           </span>
         </button>
-        <div v-if="filtered.length === 0" class="empty">没有匹配的题库。</div>
+        <div v-if="filtered.length === 0" class="builtin-empty">
+          没有匹配的题库。
+        </div>
       </div>
 
-      <div v-if="selected" class="builtin-detail">
-        <div class="builtin-detail-head">
-          <div class="builtin-detail-main">
-            <div class="builtin-detail-name">{{ selected.name }}</div>
-            <div class="builtin-detail-meta">
-              <span>{{ deckMeta(selected) }}</span>
-              <span v-if="selected.stars" class="builtin-stars">
-                <PixelIcon
-                  name="star"
-                  :size="12"
-                  tone="warn"
-                  aria-hidden="true"
-                />
-                {{ selected.stars }}
-              </span>
-              <span>v{{ selected.version ?? 1 }}</span>
+      <div class="builtin-detail">
+        <template v-if="selected">
+          <div class="builtin-detail-head">
+            <div class="builtin-detail-main">
+              <div class="builtin-detail-name">{{ selected.name }}</div>
+              <div class="builtin-detail-meta">
+                <span>{{ deckMeta(selected) }}</span>
+                <span v-if="selected.stars" class="builtin-stars">
+                  <PixelIcon
+                    name="star"
+                    :size="12"
+                    tone="warn"
+                    aria-hidden="true"
+                  />
+                  {{ selected.stars }}
+                </span>
+                <span>v{{ selected.version ?? 1 }}</span>
+              </div>
             </div>
+            <span v-if="existingId(selected)" class="builtin-badge">
+              已添加
+            </span>
           </div>
-          <span v-if="existingId(selected)" class="builtin-badge">
-            已添加
-          </span>
-        </div>
 
-        <p class="builtin-detail-desc">{{ selected.description }}</p>
+          <p class="builtin-detail-desc">{{ selected.description }}</p>
 
-        <div class="builtin-detail-actions">
-          <template v-if="!existingId(selected)">
-            <PixelButton
-              size="sm"
-              :disabled="busyId !== ''"
-              @click="addDeck(selected)"
-            >
-              {{ busyId === selected.id ? '添加中…' : '添加' }}
-            </PixelButton>
-          </template>
-          <template v-else>
-            <PixelButton size="sm" @click="openExisting(selected)">
-              打开
-            </PixelButton>
-            <PixelButton
-              size="sm"
-              variant="ghost"
-              :disabled="busyId !== ''"
-              @click="addCopy(selected)"
-            >
-              {{ busyId === selected.id ? '创建中…' : '新建副本' }}
-            </PixelButton>
-            <PixelButton
-              v-if="updateAvailable(selected)"
-              size="sm"
-              variant="ghost"
-              :disabled="updatingId !== ''"
-              @click="updateDeck(selected)"
-            >
-              {{
-                updatingId === selected.id
-                  ? '更新中…'
-                  : `检查更新（v${existingVersion(selected)} → v${selected.version ?? 1}）`
-              }}
-            </PixelButton>
-          </template>
-        </div>
+          <div class="builtin-detail-actions">
+            <template v-if="!existingId(selected)">
+              <PixelButton
+                size="sm"
+                :disabled="busyId !== ''"
+                @click="addDeck(selected)"
+              >
+                {{ busyId === selected.id ? '添加中…' : '添加' }}
+              </PixelButton>
+            </template>
+            <template v-else>
+              <PixelButton size="sm" @click="openExisting(selected)">
+                打开
+              </PixelButton>
+              <PixelButton
+                size="sm"
+                variant="ghost"
+                :disabled="busyId !== ''"
+                @click="addCopy(selected)"
+              >
+                {{ busyId === selected.id ? '创建中…' : '新建副本' }}
+              </PixelButton>
+              <PixelButton
+                v-if="updateAvailable(selected)"
+                size="sm"
+                variant="ghost"
+                :disabled="updatingId !== ''"
+                @click="updateDeck(selected)"
+              >
+                {{
+                  updatingId === selected.id
+                    ? '更新中…'
+                    : `检查更新（v${existingVersion(selected)} → v${selected.version ?? 1}）`
+                }}
+              </PixelButton>
+            </template>
+          </div>
 
-        <div v-if="updateAvailable(selected)" class="builtin-update-note">
-          内置题库有新增内容，更新会补入缺失卡片，不会覆盖已编辑的卡片。
-        </div>
+          <div v-if="errorText" class="builtin-error" role="alert">
+            {{ errorText }}
+          </div>
 
-        <div class="builtin-chapters">
-          <div
-            v-for="chapter in detailChapters"
-            :key="chapter.name"
-            class="builtin-chapter"
-          >
-            <div class="builtin-chapter-head">
-              <span class="builtin-chapter-name">{{ chapter.name }}</span>
-              <span class="builtin-chapter-count">{{
-                chapter.cards.length
-              }}</span>
-            </div>
+          <div v-if="updateAvailable(selected)" class="builtin-update-note">
+            内置题库有新增内容，更新会补入缺失卡片，不会覆盖已编辑的卡片。
+          </div>
+
+          <div class="builtin-chapters">
             <div
-              v-for="(card, index) in chapter.cards"
-              :key="`${chapter.name}-${index}`"
-              class="builtin-card"
-              :title="card.back"
+              v-for="chapter in detailChapters"
+              :key="chapter.name"
+              class="builtin-chapter"
             >
-              {{ card.front }}
+              <div class="builtin-chapter-head">
+                <span class="builtin-chapter-name">{{ chapter.name }}</span>
+                <span class="builtin-chapter-count">{{
+                  chapter.cards.length
+                }}</span>
+              </div>
+              <div
+                v-for="(card, index) in chapter.cards"
+                :key="`${chapter.name}-${index}`"
+                class="builtin-card"
+                :title="card.back"
+              >
+                {{ card.front }}
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+        </template>
 
-      <div v-else class="builtin-detail is-empty">
-        从左侧选择题库，查看章节和卡片内容。
+        <div v-else class="builtin-detail is-empty">
+          从左侧选择题库，查看章节和卡片内容。
+        </div>
       </div>
     </div>
-  </PixelModal>
+
+    <LdToast v-if="toast" :text="toast.text" />
+  </div>
 </template>
 
 <style scoped>
+.builtin-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
 .builtin-toolbar {
-  margin-top: 8px;
+  flex: none;
+  padding: 14px 28px 12px;
+  border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
 .builtin-search {
   width: 100%;
+  max-width: 420px;
   height: 32px;
   font-size: var(--ld-fs-caption);
 }
@@ -387,7 +426,7 @@ watch(filtered, (list) => {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .builtin-cat,
@@ -399,6 +438,12 @@ watch(filtered, (list) => {
   font-size: var(--ld-fs-micro);
   color: var(--ld-text-soft);
   cursor: pointer;
+}
+
+.builtin-cat:hover,
+.builtin-sub:hover {
+  color: var(--ld-ink);
+  border-color: var(--ld-accent);
 }
 
 .builtin-cat.is-active,
@@ -415,13 +460,20 @@ watch(filtered, (list) => {
   margin-top: 6px;
 }
 
+.builtin-state {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-muted);
+}
+
 .builtin-browser {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 10px;
-  min-height: 300px;
-  max-height: 400px;
-  margin-top: 10px;
+  flex: 1;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: 0;
 }
 
 .builtin-side,
@@ -434,15 +486,16 @@ watch(filtered, (list) => {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-right: 2px;
+  padding: 14px 12px 36px 28px;
+  border-right: 1px dashed var(--ld-line);
 }
 
 .builtin-item {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
-  padding: 7px 8px;
+  gap: 3px;
+  padding: 9px 10px;
   text-align: left;
   background-color: var(--ld-surface);
   border: 1px solid transparent;
@@ -490,10 +543,14 @@ watch(filtered, (list) => {
   border: 1px solid var(--ld-accent);
 }
 
+.builtin-empty {
+  padding: 24px 4px;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-muted);
+}
+
 .builtin-detail {
-  padding: 10px;
-  background-color: var(--ld-bg-alt);
-  border: 1px solid var(--ld-line);
+  padding: 18px 28px 40px 18px;
 }
 
 .builtin-detail.is-empty {
@@ -516,7 +573,7 @@ watch(filtered, (list) => {
 }
 
 .builtin-detail-name {
-  font-size: var(--ld-fs-body);
+  font-size: var(--ld-fs-section);
   font-weight: 700;
   color: var(--ld-ink);
 }
@@ -526,7 +583,7 @@ watch(filtered, (list) => {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 3px;
+  margin-top: 4px;
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
 }
@@ -558,11 +615,20 @@ watch(filtered, (list) => {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin-top: 12px;
+}
+
+.builtin-error {
   margin-top: 10px;
+  padding: 7px 9px;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-danger-text);
+  background-color: var(--ld-danger-soft);
+  border: 1px solid var(--ld-danger);
 }
 
 .builtin-update-note {
-  margin-top: 8px;
+  margin-top: 10px;
   padding: 6px 8px;
   font-size: var(--ld-fs-micro);
   line-height: 1.5;
@@ -572,11 +638,11 @@ watch(filtered, (list) => {
 }
 
 .builtin-chapters {
-  margin-top: 10px;
+  margin-top: 14px;
 }
 
 .builtin-chapter + .builtin-chapter {
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .builtin-chapter-head {
@@ -584,7 +650,7 @@ watch(filtered, (list) => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 4px;
+  padding: 4px 6px;
   background-color: var(--ld-panel);
   border-bottom: 1px solid var(--ld-line);
 }
@@ -613,8 +679,21 @@ watch(filtered, (list) => {
 }
 
 @media (max-width: 1180px) {
+  .builtin-toolbar {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+
   .builtin-browser {
-    grid-template-columns: 180px minmax(0, 1fr);
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+
+  .builtin-side {
+    padding-left: 18px;
+  }
+
+  .builtin-detail {
+    padding-right: 18px;
   }
 }
 </style>

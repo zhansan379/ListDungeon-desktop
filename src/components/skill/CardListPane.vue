@@ -1,21 +1,41 @@
 ﻿<script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { init, use } from 'echarts/core';
+import { TreeChart } from 'echarts/charts';
+import { TooltipComponent } from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
+import type { ECharts, EChartsCoreOption, ECElementEvent } from 'echarts/core';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
 import { useSkillStore } from '@/stores/skill';
+import { useThemeStore } from '@/stores/theme';
 import type { CardWithState } from '@/data/services/skillService';
 import type { DeckRow } from '@/data/rows';
 import type { LevelInfo } from '@/domain/types';
-import type { CardFilterKey } from '@/utils/cardFilter';
 import { dueLabelOf } from '@/utils/cardFormat';
 import {
   plainFlashcardText,
   splitAnswerLineText,
 } from '@/utils/flashcardMarkdown';
 
-type CardViewMode = 'list' | 'preview';
+use([TreeChart, TooltipComponent, CanvasRenderer]);
+
+type CardViewMode = 'list' | 'mindmap';
+
+type MindNodeKind = 'deck' | 'chapter' | 'card';
+
+interface MindNode {
+  name: string;
+  kind: MindNodeKind;
+  cardId?: string;
+  chapterKey?: string;
+  children?: MindNode[];
+  symbolSize?: number;
+  itemStyle?: { color: string };
+  label?: Record<string, string | number>;
+}
 
 const props = defineProps<{
   deck: DeckRow | null;
@@ -27,47 +47,30 @@ const props = defineProps<{
   chapters: DeckRow[];
   selectedCardId: string;
   query: string;
-  filter: CardFilterKey;
   viewMode: CardViewMode;
   chapterJump: { chapterId: string; nonce: number } | null;
 }>();
 
 const emit = defineEmits<{
   'update:query': [value: string];
-  'update:filter': [value: CardFilterKey];
   'update:viewMode': [value: CardViewMode];
   select: [item: CardWithState];
   create: [];
   openPool: [];
   startReview: [];
-  addChapter: [];
   chapterMenu: [chapterId: string, event: MouseEvent];
 }>();
 
 const skill = useSkillStore();
-
-const filterOptions: Array<{ key: CardFilterKey; label: string }> = [
-  { key: 'all', label: '全部' },
-  { key: 'new', label: '新卡' },
-  { key: 'due', label: '到期' },
-  { key: 'weak', label: '薄弱' },
-  { key: 'mastered', label: '掌握' },
-  { key: 'favorite', label: '收藏' },
-];
+const theme = useThemeStore();
 
 const viewSegRef = ref<HTMLElement | null>(null);
 useSegmentedThumb(viewSegRef);
 
-/** 预览模式只取纯文本，正反面各截两行；完整内容留给右侧详情。 */
-function previewText(item: CardWithState): { front: string; back: string } {
+/** 列表和思维导图只取题面纯文本；完整内容留给右侧详情。 */
+function cardFront(item: CardWithState): string {
   const split = splitAnswerLineText(item.card.front);
-  const front = plainFlashcardText(split ? split.question : item.card.front);
-  const back = plainFlashcardText(
-    [split?.answer ?? '', item.card.back]
-      .filter((part) => part.trim() !== '')
-      .join(' '),
-  );
-  return { front, back };
+  return plainFlashcardText(split ? split.question : item.card.front);
 }
 
 const UNGROUPED_KEY = '__ungrouped';
@@ -77,12 +80,10 @@ interface ChapterGroup {
   chapter: DeckRow | null;
   name: string;
   count: number;
-  cards: Array<{ item: CardWithState; front: string; back: string }>;
+  cards: Array<{ item: CardWithState; front: string }>;
 }
 
-const hasActiveFilter = computed(
-  () => props.query.trim() !== '' || props.filter !== 'all',
-);
+const hasActiveFilter = computed(() => props.query.trim() !== '');
 
 const collapsed = ref<Set<string>>(new Set());
 
@@ -133,7 +134,7 @@ const chapterGroups = computed<ChapterGroup[]>(() => {
       chapter,
       name,
       count: items.length,
-      cards: items.map((item) => ({ item, ...previewText(item) })),
+      cards: items.map((item) => ({ item, front: cardFront(item) })),
     };
   }
 
@@ -149,6 +150,428 @@ const chapterGroups = computed<ChapterGroup[]>(() => {
     ? groups.filter((group) => group.count > 0)
     : groups;
 });
+
+const mindmapScrollRef = ref<HTMLElement | null>(null);
+const mindmapRef = ref<HTMLElement | null>(null);
+const mindmapZoom = ref(1);
+const mindmapBaseWidth = ref(640);
+const expandedChapterKeys = ref<Set<string>>(new Set());
+let mindmapChart: ECharts | null = null;
+let mindmapObserver: ResizeObserver | null = null;
+let mindmapClickBound = false;
+let mindmapCentered = false;
+let mindmapSuppressClick = false;
+let mindmapPanStart: {
+  x: number;
+  y: number;
+  left: number;
+  top: number;
+} | null = null;
+let mindmapPanMoved = false;
+
+const mindmapGroups = computed(() =>
+  chapterGroups.value.filter((group) => group.cards.length > 0),
+);
+const hasMindmapChapters = computed(
+  () => props.chapters.length > 0 && mindmapGroups.value.length > 0,
+);
+const allChaptersExpanded = computed(() => {
+  const groups = mindmapGroups.value;
+  if (groups.length === 0) return false;
+  return groups.every((group) => expandedChapterKeys.value.has(group.key));
+});
+const visibleLeafCount = computed(() => {
+  if (props.chapters.length === 0) return Math.max(1, props.items.length);
+  const groups = mindmapGroups.value;
+  if (groups.length === 0) return 1;
+  return groups.reduce(
+    (sum, group) =>
+      sum +
+      (expandedChapterKeys.value.has(group.key)
+        ? Math.max(1, group.cards.length)
+        : 1),
+    0,
+  );
+});
+const mindmapBaseHeight = computed(() =>
+  Math.max(280, visibleLeafCount.value * 28 + 72),
+);
+const mindmapStageWidth = computed(() =>
+  Math.round(mindmapBaseWidth.value * mindmapZoom.value),
+);
+const mindmapStageHeight = computed(() =>
+  Math.round(mindmapBaseHeight.value * mindmapZoom.value),
+);
+const mindmapZoomPercent = computed(
+  () => `${Math.round(mindmapZoom.value * 100)}%`,
+);
+
+function setAllChaptersExpanded(expanded: boolean): void {
+  expandedChapterKeys.value = expanded
+    ? new Set(mindmapGroups.value.map((group) => group.key))
+    : new Set();
+  mindmapCentered = !expanded;
+  scheduleMindmapRender();
+}
+
+function toggleAllChapters(): void {
+  setAllChaptersExpanded(!allChaptersExpanded.value);
+}
+
+function toggleChapterExpanded(key: string): void {
+  const next = new Set(expandedChapterKeys.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  expandedChapterKeys.value = next;
+}
+
+watch(
+  [() => props.deck?.id, () => props.chapters],
+  () => {
+    expandedChapterKeys.value = new Set(
+      mindmapGroups.value.map((group) => group.key),
+    );
+    mindmapCentered = false;
+  },
+  { immediate: true },
+);
+
+function cardTitle(item: CardWithState): string {
+  return cardFront(item).replace(/\s+/g, ' ').trim() || '（图片卡）';
+}
+
+function cssToken(style: CSSStyleDeclaration, name: string): string {
+  return style.getPropertyValue(name).trim();
+}
+
+function fontSizeToken(style: CSSStyleDeclaration, name: string): number {
+  const value = Number.parseFloat(cssToken(style, name));
+  return Number.isFinite(value) ? value : 12;
+}
+
+function buildMindmapData(style: CSSStyleDeclaration): MindNode | null {
+  if (!props.deck) return null;
+
+  const ink = cssToken(style, '--ld-ink');
+  const textSoft = cssToken(style, '--ld-text-soft');
+  const muted = cssToken(style, '--ld-muted');
+  const accent = cssToken(style, '--ld-accent');
+  const accentStrong = cssToken(style, '--ld-accent-strong');
+  const fontFamily = style.fontFamily;
+  const fsDeck = fontSizeToken(style, '--ld-fs-section');
+  const fsChapter = fontSizeToken(style, '--ld-fs-body-sm');
+  const fsCard = fontSizeToken(style, '--ld-fs-caption');
+
+  const deckLabel: Record<string, string | number> = {
+    position: 'left',
+    align: 'right',
+    verticalAlign: 'middle',
+    distance: 10,
+    width: 140,
+    overflow: 'truncate',
+    fontFamily,
+    fontSize: fsDeck,
+    fontWeight: 700,
+    color: ink,
+  };
+  const chapterLabel: Record<string, string | number> = {
+    position: 'left',
+    align: 'right',
+    verticalAlign: 'middle',
+    distance: 9,
+    width: 140,
+    overflow: 'truncate',
+    fontFamily,
+    fontSize: fsChapter,
+    fontWeight: 700,
+    color: ink,
+  };
+
+  function cardNode(item: CardWithState): MindNode {
+    const selected = item.card.id === props.selectedCardId;
+    return {
+      name: cardTitle(item),
+      kind: 'card',
+      cardId: item.card.id,
+      symbolSize: selected ? 7 : 5,
+      itemStyle: { color: selected ? accentStrong : muted },
+      label: {
+        position: 'right',
+        align: 'left',
+        verticalAlign: 'middle',
+        distance: 9,
+        width: 180,
+        overflow: 'truncate',
+        fontFamily,
+        fontSize: fsCard,
+        fontWeight: selected ? 700 : 400,
+        color: selected ? accentStrong : textSoft,
+      },
+    };
+  }
+
+  const root: MindNode = {
+    name: props.deck.name || '未命名技能系',
+    kind: 'deck',
+    symbolSize: 9,
+    itemStyle: { color: accent },
+    label: deckLabel,
+  };
+
+  if (props.chapters.length === 0) {
+    root.children = props.items.map(cardNode);
+    return root;
+  }
+
+  root.children = mindmapGroups.value.map((group) => ({
+    name: group.name,
+    kind: 'chapter',
+    chapterKey: group.key,
+    symbolSize: 7,
+    itemStyle: { color: accent },
+    label: chapterLabel,
+    children: expandedChapterKeys.value.has(group.key)
+      ? group.cards.map((entry) => cardNode(entry.item))
+      : undefined,
+  }));
+  return root;
+}
+
+function onMindmapClick(params: ECElementEvent): void {
+  if (mindmapSuppressClick) {
+    mindmapSuppressClick = false;
+    return;
+  }
+  const data = params.data as MindNode | undefined;
+  if (!data) return;
+  if (data.kind === 'deck') {
+    toggleAllChapters();
+    return;
+  }
+  if (data.kind === 'chapter' && data.chapterKey) {
+    toggleChapterExpanded(data.chapterKey);
+    return;
+  }
+  if (data.kind !== 'card' || !data.cardId) return;
+  const item = props.items.find((entry) => entry.card.id === data.cardId);
+  if (item) emit('select', item);
+}
+
+function renderMindmap(): void {
+  if (props.viewMode !== 'mindmap') return;
+  const el = mindmapRef.value;
+  if (!el || el.clientWidth === 0) return;
+
+  if (mindmapChart && mindmapChart.getDom() !== el) {
+    mindmapChart.dispose();
+    mindmapChart = null;
+  }
+  if (props.items.length === 0) {
+    mindmapChart?.clear();
+    return;
+  }
+
+  const style = getComputedStyle(el);
+  const data = buildMindmapData(style);
+  if (!data) return;
+
+  if (!mindmapChart) {
+    mindmapChart = init(el, undefined, { renderer: 'canvas' });
+  }
+  if (!mindmapClickBound) {
+    mindmapChart.on('click', onMindmapClick);
+    mindmapClickBound = true;
+  }
+
+  const ink = cssToken(style, '--ld-ink');
+  const line = cssToken(style, '--ld-line');
+  const surface = cssToken(style, '--ld-surface');
+  const fontFamily = style.fontFamily;
+  const fsCard = fontSizeToken(style, '--ld-fs-caption');
+
+  const option: EChartsCoreOption = {
+    animation: false,
+    tooltip: {
+      trigger: 'item',
+      triggerOn: 'mousemove',
+      confine: true,
+      appendToBody: true,
+      backgroundColor: surface,
+      borderColor: line,
+      borderWidth: 1,
+      padding: [6, 8],
+      textStyle: { color: ink, fontFamily, fontSize: fsCard },
+      formatter: (params: unknown) =>
+        (params as { data?: MindNode }).data?.name ?? '',
+    },
+    series: [
+      {
+        type: 'tree',
+        data: [data],
+        orient: 'LR',
+        layout: 'orthogonal',
+        edgeShape: 'curve',
+        left: 120,
+        right: 210,
+        top: 24,
+        bottom: 24,
+        symbol: 'circle',
+        initialTreeDepth: -1,
+        expandAndCollapse: false,
+        roam: false,
+        lineStyle: { color: line, width: 1, curveness: 0.5 },
+        label: {
+          show: true,
+          fontFamily,
+          fontSize: fsCard,
+          color: ink,
+        },
+        leaves: { label: { position: 'right', align: 'left' } },
+        emphasis: { focus: 'none' },
+      },
+    ],
+  };
+
+  mindmapChart.resize({
+    width: mindmapBaseWidth.value,
+    height: mindmapBaseHeight.value,
+  });
+  mindmapChart.clear();
+  mindmapChart.setOption(option, true);
+
+  if (!mindmapCentered) {
+    void nextTick(() => centerMindmapOnRoot());
+    mindmapCentered = true;
+  }
+}
+
+function centerMindmapOnRoot(): void {
+  const scroller = mindmapScrollRef.value;
+  if (!scroller) return;
+  scroller.scrollLeft = 0;
+  scroller.scrollTop = Math.max(
+    0,
+    (mindmapStageHeight.value - scroller.clientHeight) / 2,
+  );
+}
+
+function scheduleMindmapRender(): void {
+  void nextTick(() => renderMindmap());
+}
+
+function measureMindmapWidth(): void {
+  const scroller = mindmapScrollRef.value;
+  if (!scroller) return;
+  const width = Math.max(640, scroller.clientWidth - 28);
+  if (width === mindmapBaseWidth.value) return;
+  mindmapBaseWidth.value = width;
+  scheduleMindmapRender();
+}
+
+function applyMindmapZoom(
+  nextZoom: number,
+  focalX?: number,
+  focalY?: number,
+): void {
+  const scroller = mindmapScrollRef.value;
+  const clamped = Math.min(3, Math.max(0.6, nextZoom));
+  if (!scroller || Math.abs(clamped - mindmapZoom.value) < 0.001) return;
+  const rect = scroller.getBoundingClientRect();
+  const px = focalX ?? rect.left + rect.width / 2;
+  const py = focalY ?? rect.top + rect.height / 2;
+  const contentX = (scroller.scrollLeft + px - rect.left) / mindmapZoom.value;
+  const contentY = (scroller.scrollTop + py - rect.top) / mindmapZoom.value;
+  mindmapZoom.value = clamped;
+  void nextTick(() => {
+    scroller.scrollLeft = contentX * clamped - (px - rect.left);
+    scroller.scrollTop = contentY * clamped - (py - rect.top);
+  });
+}
+
+function zoomMindmapBy(direction: -1 | 1): void {
+  const factor = direction > 0 ? 1.2 : 1 / 1.2;
+  applyMindmapZoom(mindmapZoom.value * factor);
+}
+
+function onMindmapWheel(event: WheelEvent): void {
+  event.preventDefault();
+  const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+  applyMindmapZoom(mindmapZoom.value * factor, event.clientX, event.clientY);
+}
+
+function onMindmapPointerDown(event: PointerEvent): void {
+  if (event.button !== 0 || props.viewMode !== 'mindmap') return;
+  const scroller = mindmapScrollRef.value;
+  if (!scroller) return;
+  mindmapPanStart = {
+    x: event.clientX,
+    y: event.clientY,
+    left: scroller.scrollLeft,
+    top: scroller.scrollTop,
+  };
+  mindmapPanMoved = false;
+}
+
+function onMindmapPointerMove(event: PointerEvent): void {
+  if (!mindmapPanStart) return;
+  const scroller = mindmapScrollRef.value;
+  if (!scroller) return;
+  const dx = event.clientX - mindmapPanStart.x;
+  const dy = event.clientY - mindmapPanStart.y;
+  if (!mindmapPanMoved && Math.hypot(dx, dy) > 4) {
+    mindmapPanMoved = true;
+    scroller.classList.add('is-panning');
+  }
+  if (!mindmapPanMoved) return;
+  scroller.scrollLeft = mindmapPanStart.left - dx;
+  scroller.scrollTop = mindmapPanStart.top - dy;
+}
+
+function onMindmapPointerUp(): void {
+  if (!mindmapPanStart) return;
+  const scroller = mindmapScrollRef.value;
+  scroller?.classList.remove('is-panning');
+  if (mindmapPanMoved) {
+    mindmapSuppressClick = true;
+    window.setTimeout(() => {
+      mindmapSuppressClick = false;
+    }, 0);
+  }
+  mindmapPanStart = null;
+  mindmapPanMoved = false;
+}
+
+watch(
+  [
+    () => props.viewMode,
+    () => props.items,
+    () => props.chapters,
+    () => props.selectedCardId,
+    () => expandedChapterKeys.value,
+  ],
+  scheduleMindmapRender,
+  { flush: 'post' },
+);
+
+watch(() => theme.theme, scheduleMindmapRender);
+
+watch(
+  () => props.viewMode,
+  (mode) => {
+    if (mode === 'list') mindmapCentered = false;
+    else {
+      mindmapCentered = false;
+      scheduleMindmapRender();
+    }
+  },
+);
+
+watch(
+  () => props.deck?.id,
+  () => {
+    mindmapCentered = false;
+  },
+);
 
 const cardScrollRef = ref<HTMLElement | null>(null);
 
@@ -291,10 +714,35 @@ onMounted(() => {
   window.addEventListener('pointermove', onWindowPointerMove, {
     passive: true,
   });
+  window.addEventListener('pointermove', onMindmapPointerMove, {
+    passive: true,
+  });
+  window.addEventListener('pointerup', onMindmapPointerUp);
+  mindmapObserver = new ResizeObserver(() => {
+    if (props.viewMode !== 'mindmap') return;
+    const scroller = mindmapScrollRef.value;
+    if (!scroller) return;
+    const width = Math.max(640, scroller.clientWidth - 28);
+    if (width !== mindmapBaseWidth.value) {
+      mindmapBaseWidth.value = width;
+      scheduleMindmapRender();
+    } else {
+      mindmapChart?.resize();
+    }
+  });
+  if (mindmapScrollRef.value) mindmapObserver.observe(mindmapScrollRef.value);
+  measureMindmapWidth();
+  if (props.viewMode === 'mindmap') scheduleMindmapRender();
 });
 
 onUnmounted(() => {
   window.removeEventListener('pointermove', onWindowPointerMove);
+  window.removeEventListener('pointermove', onMindmapPointerMove);
+  window.removeEventListener('pointerup', onMindmapPointerUp);
+  mindmapObserver?.disconnect();
+  mindmapObserver = null;
+  mindmapChart?.dispose();
+  mindmapChart = null;
 });
 
 /** 拖动中只调整当前章节内的顺序，卡片不会提前换组。 */
@@ -385,16 +833,16 @@ function isOverdue(item: CardWithState): boolean {
           <button
             type="button"
             class="segmented-item"
-            :class="{ 'is-active': viewMode === 'preview' }"
-            title="缩略预览模式"
-            aria-label="缩略预览模式"
-            :aria-pressed="viewMode === 'preview'"
-            @click="emit('update:viewMode', 'preview')"
+            :class="{ 'is-active': viewMode === 'mindmap' }"
+            title="思维导图模式"
+            aria-label="思维导图模式"
+            :aria-pressed="viewMode === 'mindmap'"
+            @click="emit('update:viewMode', 'mindmap')"
           >
             <PixelIcon
               name="cards"
               :size="16"
-              :tone="viewMode === 'preview' ? 'on-accent' : 'soft'"
+              :tone="viewMode === 'mindmap' ? 'on-accent' : 'soft'"
               aria-hidden="true"
             />
           </button>
@@ -405,34 +853,44 @@ function isOverdue(item: CardWithState): boolean {
         </PixelButton>
       </div>
 
-      <div class="filter-row">
+      <div v-show="viewMode === 'mindmap'" class="mindmap-tools">
         <button
-          v-for="option in filterOptions"
-          :key="option.key"
           type="button"
-          class="filter-chip"
-          :class="{ 'is-active': filter === option.key }"
-          @click="emit('update:filter', option.key)"
+          class="mindmap-tool"
+          aria-label="缩小"
+          title="缩小"
+          @click="zoomMindmapBy(-1)"
         >
-          {{ option.label }}
+          <PixelIcon name="minus" :size="14" aria-hidden="true" />
+        </button>
+        <span class="mindmap-zoom">{{ mindmapZoomPercent }}</span>
+        <button
+          type="button"
+          class="mindmap-tool"
+          aria-label="放大"
+          title="放大"
+          @click="zoomMindmapBy(1)"
+        >
+          <PixelIcon name="plus" :size="14" aria-hidden="true" />
         </button>
         <button
+          v-if="hasMindmapChapters"
           type="button"
-          class="chapter-add-btn"
-          title="新建章节"
-          aria-label="新建章节"
-          @click="emit('addChapter')"
+          class="mindmap-tool mindmap-expand"
+          :aria-expanded="allChaptersExpanded"
+          :title="allChaptersExpanded ? '收起全部章节' : '展开全部章节'"
+          @click="toggleAllChapters"
         >
-          <PixelIcon name="plus" :size="12" aria-hidden="true" />
-          章节
+          <PixelIcon
+            :name="allChaptersExpanded ? 'chevron-right' : 'chevron-down'"
+            :size="14"
+            aria-hidden="true"
+          />
+          {{ allChaptersExpanded ? '收起' : '展开' }}
         </button>
       </div>
 
-      <div
-        ref="cardScrollRef"
-        class="card-scroll"
-        :class="{ 'is-preview': viewMode === 'preview' }"
-      >
+      <div v-show="viewMode === 'list'" ref="cardScrollRef" class="card-scroll">
         <div v-if="items.length === 0 && hasActiveFilter" class="empty">
           没有符合条件的卡片。
         </div>
@@ -495,7 +953,6 @@ function isOverdue(item: CardWithState): boolean {
               class="card-item"
               :class="{
                 'is-active': entry.item.card.id === selectedCardId,
-                'is-preview': viewMode === 'preview',
                 'is-sortable': canReorder,
                 'is-dragging': entry.item.card.id === draggingId,
               }"
@@ -507,19 +964,7 @@ function isOverdue(item: CardWithState): boolean {
               @click="onCardClick(entry.item)"
               @pointerdown="onPointerDown(entry.item.card.id, $event)"
             >
-              <template v-if="viewMode === 'preview'">
-                <span class="preview-face">
-                  <span class="preview-face-label">正面</span>
-                  <span class="preview-face-text">{{
-                    entry.front || '—'
-                  }}</span>
-                </span>
-                <span class="preview-face is-back">
-                  <span class="preview-face-label">背面</span>
-                  <span class="preview-face-text">{{ entry.back || '—' }}</span>
-                </span>
-              </template>
-              <span v-else class="card-item-front">{{
+              <span class="card-item-front">{{
                 entry.front || '（图片卡）'
               }}</span>
               <span class="card-item-meta">
@@ -545,6 +990,38 @@ function isOverdue(item: CardWithState): boolean {
               </span>
             </button>
           </div>
+        </div>
+      </div>
+
+      <div
+        v-show="viewMode === 'mindmap'"
+        ref="mindmapScrollRef"
+        class="mindmap-scroll"
+        @wheel="onMindmapWheel"
+        @pointerdown="onMindmapPointerDown"
+      >
+        <div
+          class="mindmap-stage"
+          :style="{
+            width: `${mindmapStageWidth}px`,
+            height: `${mindmapStageHeight}px`,
+          }"
+        >
+          <div
+            v-show="items.length > 0"
+            ref="mindmapRef"
+            class="mindmap-canvas"
+            :style="{
+              width: `${mindmapBaseWidth}px`,
+              height: `${mindmapBaseHeight}px`,
+              transform: `scale(${mindmapZoom})`,
+            }"
+          ></div>
+        </div>
+        <div v-if="items.length === 0" class="empty">
+          {{
+            hasActiveFilter ? '没有符合条件的卡片。' : '这个技能系还没有卡片。'
+          }}
         </div>
       </div>
     </template>
@@ -620,53 +1097,6 @@ function isOverdue(item: CardWithState): boolean {
   height: 30px;
   min-width: 0;
   font-size: var(--ld-fs-caption);
-}
-
-.filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 6px 14px 2px;
-}
-
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 1px 8px;
-  background-color: var(--ld-bg-alt);
-  border: 1px solid var(--ld-line);
-  border-radius: 999px;
-  font-size: var(--ld-fs-micro);
-  color: var(--ld-text-soft);
-  cursor: pointer;
-}
-
-.filter-chip.is-active {
-  background-color: var(--ld-accent);
-  border-color: var(--ld-stroke);
-  color: var(--ld-on-accent);
-}
-
-.chapter-add-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 24px;
-  padding: 2px 6px;
-  background: transparent;
-  border: none;
-  font-size: var(--ld-fs-micro);
-  color: var(--ld-accent-deep);
-  cursor: pointer;
-}
-
-.chapter-add-btn:hover {
-  text-decoration: underline;
-}
-
-.chapter-add-btn :deep(.pxi) {
-  background-color: currentColor;
 }
 
 /* 章节折叠面板：标题行就是章节名，卡片收在下面。 */
@@ -839,72 +1269,84 @@ function isOverdue(item: CardWithState): boolean {
   text-overflow: ellipsis;
 }
 
-/* 缩略预览：一个小窗里上下同时露出正反面，只做扫读，详细内容留在右侧。 */
-.card-scroll.is-preview {
-  padding-top: 8px;
+/* 思维导图：ECharts 树从技能系向右展开，外部滚动 + CSS 缩放 + 拖拽平移。 */
+.mindmap-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 14px 6px;
 }
 
-.card-item.is-preview {
-  padding: 0 10px 8px;
-}
-
-.card-item.is-preview + .card-item.is-preview {
-  margin-top: 6px;
-}
-
-.preview-face {
-  display: block;
-  padding: 7px 0 6px;
-}
-
-.preview-face.is-back {
-  border-top: 1px dashed var(--ld-line);
-}
-
-.preview-face-label {
-  display: block;
+.mindmap-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  background-color: var(--ld-bg-alt);
+  border: 1px solid var(--ld-line);
+  font: inherit;
   font-size: var(--ld-fs-micro);
-  letter-spacing: 1px;
-  color: var(--ld-faint);
-}
-
-.preview-face-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  margin-top: 2px;
-  overflow: hidden;
-  font-size: var(--ld-fs-body-sm);
-  line-height: 1.5;
-  color: var(--ld-text);
-  white-space: normal;
-  word-break: break-word;
-}
-
-.preview-face.is-back .preview-face-text {
   color: var(--ld-text-soft);
+  cursor: pointer;
 }
 
-.card-item.is-preview.is-active .preview-face-label {
+.mindmap-tool:hover {
+  color: var(--ld-ink);
+  border-color: var(--ld-accent);
+}
+
+.mindmap-tool :deep(.pxi) {
+  background-color: currentColor;
+}
+
+.mindmap-expand {
+  margin-left: 8px;
   color: var(--ld-accent-deep);
 }
 
-.card-item.is-preview.is-active .preview-face-text {
-  color: var(--ld-ink);
+.mindmap-zoom {
+  min-width: 42px;
+  font-size: var(--ld-fs-micro);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--ld-muted);
 }
 
-.card-item.is-preview.is-active .preview-face.is-back {
-  border-top-color: var(--ld-accent-strong);
+.mindmap-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 6px 14px 24px;
+  overflow: auto;
+  cursor: grab;
+  user-select: none;
 }
 
-.card-item.is-preview .card-item-meta {
-  margin-top: 0;
-  padding-top: 6px;
-  border-top: 1px solid var(--ld-line);
+.mindmap-scroll.is-panning {
+  cursor: grabbing;
 }
 
-.card-item.is-preview.is-active .card-item-meta {
-  border-top-color: var(--ld-accent-strong);
+.mindmap-stage {
+  position: relative;
+}
+
+.mindmap-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.mindmap-scroll .empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
 }
 
 .card-item-meta {

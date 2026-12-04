@@ -20,6 +20,11 @@ const router = createRouter({
       component: () => import('@/pages/FavoritesPage.vue'),
     },
     {
+      path: '/skills/builtin',
+      name: 'skill-builtin',
+      component: () => import('@/pages/BuiltinDecksPage.vue'),
+    },
+    {
       path: '/review',
       name: 'review',
       component: () => import('@/pages/ReviewPage.vue'),

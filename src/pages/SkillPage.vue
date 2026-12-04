@@ -11,13 +11,12 @@ import CardListPane from '@/components/skill/CardListPane.vue';
 import CardDetailPanel from '@/components/skill/CardDetailPanel.vue';
 import CardEditorPanel from '@/components/skill/CardEditorPanel.vue';
 import StudyPoolPanel from '@/components/skill/StudyPoolPanel.vue';
-import BuiltinDeckDialog from '@/components/skill/BuiltinDeckDialog.vue';
 import SkillContextMenu from '@/components/skill/SkillContextMenu.vue';
 import DetailResizer from '@/components/DetailResizer.vue';
 import { useSkillStore } from '@/stores/skill';
 import type { CardWithState, DeckSummary } from '@/data/services/skillService';
 import type { DeckGroupRow, DeckRow } from '@/data/rows';
-import { filterCards, type CardFilterKey } from '@/utils/cardFilter';
+import { filterCards } from '@/utils/cardFilter';
 import { getDatabase } from '@/platform/db';
 import { makeCommandContext } from '@/platform/appContext';
 import { deleteCard, setCardStudyPool } from '@/data/commands/skillCommands';
@@ -26,7 +25,7 @@ import { storage } from '@/platform/storage';
 import { useToast } from '@/composables/useToast';
 
 type CardEditorTarget = { mode: 'create' | 'edit'; cardId?: string };
-type CardViewMode = 'list' | 'preview';
+type CardViewMode = 'list' | 'mindmap';
 
 const CARD_VIEW_KEY = 'listdungeon.skillCardView';
 const DETAIL_WIDTH_KEY = 'listdungeon.skillDetailWidth';
@@ -37,7 +36,6 @@ type DialogState =
   | { kind: 'renameDeck'; deckId: string; value: string }
   | { kind: 'newGroup' }
   | { kind: 'renameGroup'; groupId: string; value: string }
-  | { kind: 'newChapter' }
   | { kind: 'renameChapter'; chapterId: string; value: string };
 
 type MenuState =
@@ -51,7 +49,6 @@ const DIALOG_TITLES: Record<Exclude<DialogState, null>['kind'], string> = {
   renameDeck: '重命名技能系',
   newGroup: '新建分组',
   renameGroup: '重命名分组',
-  newChapter: '新建章节',
   renameChapter: '重命名章节',
 };
 
@@ -66,14 +63,15 @@ const { decks, groups, deck, deckLevel, deckXP, chapters, cards, error } =
 const selectedDeckId = ref('');
 const selectedCardId = ref('');
 const query = ref('');
-const filter = ref<CardFilterKey>('all');
 const viewMode = ref<CardViewMode>(
-  storage.get(CARD_VIEW_KEY) === 'preview' ? 'preview' : 'list',
+  storage.get(CARD_VIEW_KEY) === 'mindmap' ||
+    storage.get(CARD_VIEW_KEY) === 'preview'
+    ? 'mindmap'
+    : 'list',
 );
 
 const poolOpen = ref(false);
 const editor = ref<CardEditorTarget | null>(null);
-const showBuiltin = ref(false);
 const dialog = ref<DialogState>(null);
 const menu = ref<MenuState>(null);
 const activeChapterId = ref('');
@@ -112,7 +110,6 @@ const detailWidth = ref(defaultDetailWidth());
 const filteredCards = computed(() =>
   filterCards(cards.value, {
     query: query.value,
-    filter: filter.value,
     now: Date.now(),
   }),
 );
@@ -207,7 +204,6 @@ async function selectDeck(deckId: string): Promise<void> {
   chapterJump.value = null;
   editor.value = null;
   poolOpen.value = false;
-  filter.value = 'all';
   query.value = '';
   await skill.loadDeck(deckId);
 }
@@ -218,7 +214,6 @@ async function jumpToChapter(deckId: string, chapterId: string): Promise<void> {
     await selectDeck(deckId);
   } else {
     query.value = '';
-    filter.value = 'all';
   }
   activeChapterId.value = chapterId;
   await nextTick();
@@ -389,18 +384,9 @@ async function onDialogConfirm(value: string): Promise<void> {
     await skill.addGroup(value);
   } else if (current.kind === 'renameGroup') {
     await skill.renameGroup(current.groupId, value);
-  } else if (current.kind === 'newChapter') {
-    await skill.addChapter(value);
-    // 新建的章节没有卡片，清掉筛选才能立刻看到它。
-    query.value = '';
-    filter.value = 'all';
   } else if (current.kind === 'renameChapter') {
     await skill.renameChapter(current.chapterId, value);
   }
-}
-
-function openNewChapter(): void {
-  dialog.value = { kind: 'newChapter' };
 }
 
 function openChapterMenu(chapterId: string, event: MouseEvent): void {
@@ -461,9 +447,8 @@ async function openFromQuery(): Promise<void> {
   if (item) selectCard(item);
 }
 
-async function onBuiltinPick(deckId: string): Promise<void> {
-  showBuiltin.value = false;
-  await selectDeck(deckId);
+function openBuiltin(): void {
+  void router.push('/skills/builtin');
 }
 
 function startReview(): void {
@@ -533,7 +518,7 @@ onUnmounted(() => {
             <PixelIcon name="star" :size="14" aria-hidden="true" />
             收藏
           </PixelButton>
-          <PixelButton variant="ghost" @click="showBuiltin = true">
+          <PixelButton variant="ghost" @click="openBuiltin">
             内置题库
           </PixelButton>
           <PixelButton @click="dialog = { kind: 'newDeck' }">
@@ -555,7 +540,6 @@ onUnmounted(() => {
       >
         <CardListPane
           v-model:query="query"
-          v-model:filter="filter"
           :class="{ 'is-wide': !detailOpen }"
           :deck="deck"
           :deck-level="deckLevel"
@@ -572,7 +556,6 @@ onUnmounted(() => {
           @create="startCreateCard"
           @open-pool="openPool"
           @start-review="startReview"
-          @add-chapter="openNewChapter"
           @chapter-menu="openChapterMenu"
         />
 
@@ -663,7 +646,7 @@ onUnmounted(() => {
                     <PixelButton @click="dialog = { kind: 'newDeck' }">
                       新建技能系
                     </PixelButton>
-                    <PixelButton variant="ghost" @click="showBuiltin = true">
+                    <PixelButton variant="ghost" @click="openBuiltin">
                       内置题库
                     </PixelButton>
                   </template>
@@ -674,12 +657,6 @@ onUnmounted(() => {
         </template>
       </div>
     </div>
-
-    <BuiltinDeckDialog
-      :visible="showBuiltin"
-      @close="showBuiltin = false"
-      @pick="onBuiltinPick"
-    />
 
     <PromptDialog
       :visible="dialog !== null"
