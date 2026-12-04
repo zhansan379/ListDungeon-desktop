@@ -4,12 +4,10 @@ import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import type { CardWithState } from '@/data/services/skillService';
-import { dueLabelOf, formatRating } from '@/utils/cardFormat';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
 
 const props = defineProps<{
   item: CardWithState;
-  chapterName: string;
 }>();
 
 const emit = defineEmits<{
@@ -36,24 +34,6 @@ watch(
 <template>
   <div class="card-detail">
     <div class="card-detail-head">
-      <div>
-        <div class="page-eyebrow">CARD</div>
-        <div class="card-detail-chips">
-          <span class="chip">{{ dueLabelOf(item.state) }}</span>
-          <span v-if="item.state.review_count > 0" class="chip">
-            复习 {{ item.state.review_count }} 次
-          </span>
-          <span v-if="item.state.last_rating" class="chip">
-            上次 {{ formatRating(item.state.last_rating) }}
-          </span>
-          <span v-if="chapterName" class="chip is-accent">{{
-            chapterName
-          }}</span>
-          <span v-if="item.state.in_study_pool !== 1" class="chip is-warn">
-            未在学习卡池
-          </span>
-        </div>
-      </div>
       <div class="detail-buttons">
         <PixelButton size="sm" variant="ghost" @click="emit('favorite')">
           <PixelIcon
@@ -111,18 +91,11 @@ watch(
 
 .card-detail-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: flex-end;
   gap: 14px;
   padding-bottom: 14px;
   border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
-}
-
-.card-detail-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 6px;
 }
 
 .detail-buttons {
