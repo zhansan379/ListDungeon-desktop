@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
+import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import type { CardWithState } from '@/data/services/skillService';
@@ -57,6 +58,7 @@ const imageOpen = ref(false);
 const imageUrl = ref('');
 const pickingImage = ref(false);
 const choiceOpen = ref(false);
+const expanded = ref(false);
 
 const answerSplit = computed(() => splitAnswerLineText(body.value));
 const questionText = computed(() =>
@@ -202,7 +204,7 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <div class="card-editor">
+  <div class="card-editor" :class="{ 'is-expanded': expanded }">
     <div class="editor-head-row">
       <div class="editor-title-group">
         <h2 class="card-detail-title">
@@ -231,6 +233,17 @@ async function save(): Promise<void> {
         </div>
       </div>
       <div class="editor-actions">
+        <button
+          type="button"
+          class="editor-expand"
+          :class="{ 'is-active': expanded }"
+          :aria-label="expanded ? '还原编辑区域' : '放大编辑区域'"
+          :title="expanded ? '还原编辑区域' : '放大编辑区域'"
+          :aria-pressed="expanded"
+          @click="expanded = !expanded"
+        >
+          <PixelIcon name="expand" :size="16" aria-hidden="true" />
+        </button>
         <PixelButton variant="ghost" size="sm" @click="emit('close')">
           取消
         </PixelButton>
@@ -268,7 +281,7 @@ async function save(): Promise<void> {
       </div>
     </div>
 
-    <template v-else>
+    <div v-else class="editor-edit-body">
       <div class="field">
         <span class="field-label">题面与答案</span>
         <textarea
@@ -390,13 +403,56 @@ async function save(): Promise<void> {
           </button>
         </div>
       </div>
-    </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .card-editor {
+  box-sizing: border-box;
   padding: 24px 28px 48px;
+}
+
+.card-editor.is-expanded {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 16px 20px;
+}
+
+.card-editor.is-expanded .editor-head-row {
+  flex: none;
+}
+
+.editor-edit-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.card-editor.is-expanded .editor-edit-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.card-editor.is-expanded .editor-edit-body > .field:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.card-editor.is-expanded .body-area {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+}
+
+.card-editor.is-expanded .editor-preview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .card-detail-title {
@@ -453,7 +509,37 @@ async function save(): Promise<void> {
 
 .editor-actions {
   display: flex;
+  flex: none;
+  align-items: center;
   gap: 8px;
+}
+
+.editor-actions > * {
+  flex: none;
+}
+
+.editor-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background-color: transparent;
+  border: 1px solid var(--ld-line);
+  color: var(--ld-muted);
+  cursor: pointer;
+}
+
+.editor-expand:hover,
+.editor-expand.is-active {
+  color: var(--ld-ink);
+  background-color: var(--ld-accent-soft);
+  border-color: var(--ld-accent);
+}
+
+.editor-expand :deep(.pxi) {
+  background-color: currentColor;
 }
 
 .body-area {
