@@ -130,6 +130,7 @@ async function runFocusCommand(payload: FocusCommandPayload): Promise<void> {
   }
   if (command === 'complete') {
     if (focus.phase !== 'work' || !focus.active.taskId) return;
+    if (taskId !== undefined && taskId !== focus.active.taskId) return;
     const result = await completeFocusTask(focus.active.taskId);
     if (result.status === 'not_due') return;
     await focus.finishWork('manual');

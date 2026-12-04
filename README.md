@@ -114,7 +114,7 @@ npm run tauri:build    # NSIS .exe + MSI，产物在 src-tauri/target/release/bu
 - **Rust 提醒**：后台线程每 20 秒直接查 SQLite，窗口隐藏或 WebView 降频时仍会发系统通知，并向主窗广播提醒事件。
 - **开机自启**：设置 → 系统 → 开机自启，使用 `--hidden` 参数后台启动到托盘。
 - **全局快捷键**：`Ctrl+Alt+L` 显示/隐藏主窗口，`Ctrl+Alt+W` 显示/隐藏待办悬浮窗，`Ctrl+Alt+T` 打开/关闭全屏任务切换器，`Ctrl+Alt+P` 暂停/继续专注，`Ctrl+Alt+Shift+P` 结束当前专注；注册失败会在设置里提示。
-- **全屏任务切换**：`Ctrl+Alt+T` 在任意应用前弹出全屏切换器；左侧是悬浮窗同款标签分类，支持搜索、`↑/↓` 选择、`←/→` 或 `1–9` 切换分类、`Enter` 切换、`Esc` 关闭。有进行中的专注时直接换任务，没有时按悬浮窗默认时长开始。
+- **全屏任务切换**：`Ctrl+Alt+T` 在任意应用前弹出全屏切换器；左侧是悬浮窗同款标签分类，支持搜索、`↑/↓` 选择、`←/→` 或 `1–9` 切换分类、`Enter` 切换、`Esc` 关闭。有进行中的专注时直接换任务，没有时按悬浮窗默认时长开始。面板内还支持 `Ctrl+Enter` 完成选中任务（有未勾选子步骤时再按一次确认）、`Ctrl+Shift+Enter` 完成下一个子步骤、`Ctrl+N` 新建任务（自动带当前分类标签）、`Ctrl+Shift+N` 新建子步骤、`F2` 重命名；任务/子步骤编辑都在切换器内联完成。
 - **桌面专注组件**：悬浮窗专注页提供暂停/继续、换任务、完成任务、休息、结束本轮按钮；空闲时按默认时长一键开始自由专注。空格暂停、`T` 换任务、`C` 完成任务、`B` 休息、`F` 结束本轮、`Esc` 返回任务列表；任务有未勾选子步骤时先确认，未勾选步骤保持原状。主窗口隐藏时全局快捷键仍然可用。
 - **自动更新**：设置 → 系统 → 更新源填写 HTTPS `latest.json` 地址；启动时自动检查，也可手动检查并下载安装。构建会使用本机 `src-tauri/.keys/listdungeon.key` 签名，私钥不入库，请自行备份。
 
@@ -124,7 +124,7 @@ npm run tauri:build    # NSIS .exe + MSI，产物在 src-tauri/target/release/bu
 
 已完成端到端验证：
 
-- `npm run check` 全绿：平台无关扫描 + 字体令牌 + Prettier + `vue-tsc` + ESLint + **227 个测试**（Node 24 `node:sqlite` 真实 SQL）。
+- `npm run check` 全绿：平台无关扫描 + 字体令牌 + Prettier + `vue-tsc` + ESLint + **228 个测试**（Node 24 `node:sqlite` 真实 SQL）。
 - `vite build` 生产构建通过（题库大文件已拆成按需加载的 chunk）。
 - `cargo check` 与 release 编译通过（Rust 1.100.1 / Tauri 2.13 / rusqlite 0.32 bundled SQLite）。
 - `npm run tauri:dev` 原生窗口启动成功；`%APPDATA%\com.listdungeon.desktop\listdungeon-mock.db` 自动创建，直接读取确认：

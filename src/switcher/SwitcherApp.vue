@@ -10,8 +10,17 @@ import { isTaskStarted } from '@/domain/taskSchedule';
 import { sortTagCounts, summarizeTaskTags } from '@/domain/tagStats';
 import { listTaskItems, type TaskListItem } from '@/data/services/taskService';
 import { readActiveFocus } from '@/data/services/focusService';
+import {
+  completeTask as completeTaskCommand,
+  createTask,
+  toggleTaskStep,
+  updateTask,
+  type TaskStepInput,
+} from '@/data/commands/taskCommands';
+import type { TaskStepRow } from '@/data/rows';
+import { makeCommandContext } from '@/platform/appContext';
 import { listenFocusChanged, sendFocusCommand } from '@/platform/focusSync';
-import { listenQuestsChanged } from '@/platform/questSync';
+import { listenQuestsChanged, notifyQuestsChanged } from '@/platform/questSync';
 import type { ActiveFocusTimer } from '@/domain/focus';
 import { messageOf } from '@/utils/error';
 
@@ -43,6 +52,20 @@ const theme = ref<ThemeId>(
 );
 const focusMinutes = ref(readFocusMinutes());
 const searchInput = ref<HTMLInputElement | null>(null);
+const busy = ref(false);
+const armedTaskId = ref<string | null>(null);
+const editorTaskId = ref<string | null>(null);
+const newTaskOpen = ref(false);
+const newTaskTitle = ref('');
+const newTaskInput = ref<HTMLInputElement | null>(null);
+const editingTaskTitle = ref(false);
+const taskTitleDraft = ref('');
+const taskTitleInput = ref<HTMLInputElement | null>(null);
+const newStepOpen = ref(false);
+const newStepTitle = ref('');
+const newStepInput = ref<HTMLInputElement | null>(null);
+const editingStepId = ref<string | null>(null);
+const stepTitleDraft = ref('');
 
 let unlistenFocus: (() => void) | null = null;
 let unlistenQuests: (() => void) | null = null;
@@ -105,12 +128,79 @@ const currentTaskId = computed(() =>
 
 const isBreak = computed(() => activeTimer.value?.phase === 'break');
 
+const currentCategoryTag = computed(() =>
+  activeCategory.value.startsWith(TAG_PREFIX)
+    ? activeCategory.value.slice(TAG_PREFIX.length)
+    : null,
+);
+
+const inlineEditing = computed(
+  () =>
+    newTaskOpen.value ||
+    editingTaskTitle.value ||
+    newStepOpen.value ||
+    editingStepId.value !== null,
+);
+
 function tagsOf(task: TaskListItem): string[] {
   return parseTaskTags(task.tags);
 }
 
 function tagText(task: TaskListItem): string {
   return tagsOf(task).join(' · ');
+}
+
+function toStepInput(step: TaskStepRow): TaskStepInput {
+  return { id: step.id, title: step.title, done: step.done === 1 };
+}
+
+function focusInput(get: () => HTMLInputElement | null): void {
+  void nextTick(() => {
+    const input = get();
+    input?.focus();
+    input?.select();
+  });
+}
+
+function focusStepEditor(): void {
+  void nextTick(() => {
+    const input = document.querySelector<HTMLInputElement>(
+      '.switcher-step-input',
+    );
+    input?.focus();
+    input?.select();
+  });
+}
+
+function closeEditors(): void {
+  newTaskOpen.value = false;
+  newTaskTitle.value = '';
+  editingTaskTitle.value = false;
+  taskTitleDraft.value = '';
+  newStepOpen.value = false;
+  newStepTitle.value = '';
+  editingStepId.value = null;
+  stepTitleDraft.value = '';
+  editorTaskId.value = null;
+}
+
+function editorTask(): TaskListItem | null {
+  const id = editorTaskId.value;
+  return id ? (tasks.value.find((task) => task.id === id) ?? null) : null;
+}
+
+function finishEditing(): void {
+  closeEditors();
+  focusSearch();
+}
+
+function broadcastQuestChange(): void {
+  void notifyQuestsChanged('switcher').catch(() => {});
+}
+
+async function afterMutation(taskId?: string): Promise<void> {
+  broadcastQuestChange();
+  await refresh(taskId);
 }
 
 function syncCategory(): void {
@@ -120,7 +210,7 @@ function syncCategory(): void {
     : ALL_KEY;
 }
 
-async function refresh(): Promise<void> {
+async function refresh(selectTaskId?: string): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
@@ -134,9 +224,9 @@ async function refresh(): Promise<void> {
     theme.value = storage.get(THEME_KEY) === 'adaptly' ? 'adaptly' : 'paper';
     syncCategory();
 
-    const activeId = currentTaskId.value;
-    const index = activeId
-      ? filteredTasks.value.findIndex((task) => task.id === activeId)
+    const preferredId = selectTaskId ?? currentTaskId.value;
+    const index = preferredId
+      ? filteredTasks.value.findIndex((task) => task.id === preferredId)
       : -1;
     selectedIndex.value = index >= 0 ? index : 0;
   } catch (errorValue) {
@@ -159,11 +249,13 @@ function focusSearch(): void {
 }
 
 function selectCategory(key: string): void {
+  if (inlineEditing.value) return;
   if (key !== activeCategory.value) {
     activeCategory.value = key;
     storage.set(CATEGORY_KEY, key);
     selectedIndex.value = 0;
     notice.value = '';
+    armedTaskId.value = null;
   }
   focusSearch();
 }
@@ -187,6 +279,7 @@ function moveSelection(step: number): void {
 }
 
 async function choose(task: TaskListItem): Promise<void> {
+  if (inlineEditing.value) return;
   notice.value = '';
   if (isBreak.value) {
     notice.value = '休息中，结束后再切换任务';
@@ -224,9 +317,298 @@ async function closeOverlay(): Promise<void> {
   await getCurrentWindow().hide();
 }
 
+function openNewTask(): void {
+  if (busy.value) return;
+  closeEditors();
+  newTaskOpen.value = true;
+  newTaskTitle.value = '';
+  notice.value = '';
+  focusInput(() => newTaskInput.value);
+}
+
+function cancelNewTask(): void {
+  finishEditing();
+}
+
+async function createTaskFromForm(): Promise<void> {
+  if (busy.value) return;
+  const title = newTaskTitle.value.trim();
+  if (!title) {
+    notice.value = '请输入任务标题';
+    return;
+  }
+  const tag = currentCategoryTag.value;
+  busy.value = true;
+  try {
+    const db = await getDatabase();
+    const row = await createTask(db, makeCommandContext(), {
+      title,
+      tags: tag ? [tag] : [],
+      difficulty: 'normal',
+      quadrant: null,
+      dueAt: null,
+      repeatRule: 'none',
+    });
+    closeEditors();
+    query.value = '';
+    notice.value = tag
+      ? `已新建「${title}」，标签 ${tag}`
+      : `已新建「${title}」`;
+    await afterMutation(row.id);
+    focusSearch();
+  } catch (errorValue) {
+    notice.value = messageOf(errorValue);
+  } finally {
+    busy.value = false;
+  }
+}
+
+function startEditTaskTitle(): void {
+  const task = selectedTask.value;
+  if (!task || busy.value) return;
+  closeEditors();
+  editorTaskId.value = task.id;
+  editingTaskTitle.value = true;
+  taskTitleDraft.value = task.title;
+  notice.value = '';
+  focusInput(() => taskTitleInput.value);
+}
+
+function cancelTaskTitle(): void {
+  finishEditing();
+}
+
+async function saveTaskTitle(): Promise<void> {
+  const task = editorTask();
+  const title = taskTitleDraft.value.trim();
+  if (!task || busy.value) return;
+  if (!title) {
+    notice.value = '任务标题不能为空';
+    return;
+  }
+  if (title === task.title) {
+    finishEditing();
+    return;
+  }
+  busy.value = true;
+  try {
+    const db = await getDatabase();
+    await updateTask(db, makeCommandContext(), { taskId: task.id, title });
+    closeEditors();
+    notice.value = '任务已重命名';
+    await afterMutation(task.id);
+    focusSearch();
+  } catch (errorValue) {
+    notice.value = messageOf(errorValue);
+  } finally {
+    busy.value = false;
+  }
+}
+
+function openNewStep(): void {
+  const task = selectedTask.value;
+  if (!task || busy.value) return;
+  closeEditors();
+  editorTaskId.value = task.id;
+  newStepOpen.value = true;
+  newStepTitle.value = '';
+  notice.value = '';
+  focusInput(() => newStepInput.value);
+}
+
+function cancelNewStep(): void {
+  finishEditing();
+}
+
+async function saveNewStep(): Promise<void> {
+  const task = editorTask();
+  const title = newStepTitle.value.trim();
+  if (!task || busy.value) return;
+  if (!title) {
+    notice.value = '请输入子步骤标题';
+    return;
+  }
+  busy.value = true;
+  try {
+    const db = await getDatabase();
+    const steps: TaskStepInput[] = [
+      ...task.steps.map(toStepInput),
+      { title, done: false },
+    ];
+    await updateTask(db, makeCommandContext(), {
+      taskId: task.id,
+      title: task.title,
+      steps,
+    });
+    closeEditors();
+    notice.value = '已添加子步骤';
+    await afterMutation(task.id);
+    focusSearch();
+  } catch (errorValue) {
+    notice.value = messageOf(errorValue);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function toggleStep(step: TaskStepRow): Promise<void> {
+  const task = selectedTask.value;
+  if (!task || busy.value || inlineEditing.value) return;
+  const becomingDone = step.done !== 1;
+  busy.value = true;
+  try {
+    const db = await getDatabase();
+    await toggleTaskStep(db, makeCommandContext(), step.id);
+    notice.value = becomingDone
+      ? `已完成「${step.title}」`
+      : `已取消完成「${step.title}」`;
+    await afterMutation(task.id);
+  } catch (errorValue) {
+    notice.value = messageOf(errorValue);
+  } finally {
+    busy.value = false;
+  }
+}
+
+function startEditStep(step: TaskStepRow): void {
+  if (busy.value) return;
+  const task = selectedTask.value;
+  if (!task) return;
+  closeEditors();
+  editorTaskId.value = task.id;
+  editingStepId.value = step.id;
+  stepTitleDraft.value = step.title;
+  notice.value = '';
+  focusStepEditor();
+}
+
+function cancelStepEdit(): void {
+  finishEditing();
+}
+
+async function saveStepTitle(step: TaskStepRow): Promise<void> {
+  const task = editorTask();
+  const current = task?.steps.find((item) => item.id === step.id) ?? null;
+  const title = stepTitleDraft.value.trim();
+  if (!task || !current || busy.value) return;
+  if (!title) {
+    notice.value = '子步骤标题不能为空';
+    return;
+  }
+  if (title === current.title) {
+    finishEditing();
+    return;
+  }
+  busy.value = true;
+  try {
+    const db = await getDatabase();
+    const steps = task.steps.map((item) =>
+      item.id === step.id ? { ...toStepInput(item), title } : toStepInput(item),
+    );
+    await updateTask(db, makeCommandContext(), {
+      taskId: task.id,
+      title: task.title,
+      steps,
+    });
+    closeEditors();
+    notice.value = '子步骤已重命名';
+    await afterMutation(task.id);
+    focusSearch();
+  } catch (errorValue) {
+    notice.value = messageOf(errorValue);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function completeNextStep(): Promise<void> {
+  const task = selectedTask.value;
+  if (!task || busy.value || inlineEditing.value) return;
+  const next = task.steps.find((step) => step.done !== 1);
+  if (!next) {
+    notice.value =
+      task.steps.length > 0 ? '子步骤都完成了' : '这个任务没有子步骤';
+    return;
+  }
+  busy.value = true;
+  try {
+    const db = await getDatabase();
+    await toggleTaskStep(db, makeCommandContext(), next.id);
+    notice.value = `已完成「${next.title}」`;
+    await afterMutation(task.id);
+  } catch (errorValue) {
+    notice.value = messageOf(errorValue);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function completeSelectedTask(): Promise<void> {
+  const task = selectedTask.value;
+  if (!task || busy.value || inlineEditing.value) return;
+  const pending = task.stepCount - task.stepDone;
+  if (pending > 0 && armedTaskId.value !== task.id) {
+    armedTaskId.value = task.id;
+    notice.value = `「${task.title}」还有 ${pending} 个子步骤未完成，再按一次 Ctrl+Enter 确认`;
+    return;
+  }
+  armedTaskId.value = null;
+  const wasCurrent = task.id === currentTaskId.value;
+
+  busy.value = true;
+  try {
+    const db = await getDatabase();
+    const result = await completeTaskCommand(db, makeCommandContext(), {
+      taskId: task.id,
+    });
+    if (result.status === 'not_due') {
+      notice.value = '任务还没开始';
+      return;
+    }
+    // 完成任务走本地数据命令；如果它正是计时中的任务，再让主窗口结束本轮，
+    // 避免两套完成逻辑对 taskId 的时序依赖。
+    if (wasCurrent) await sendFocusCommand('finish');
+    closeEditors();
+    notice.value =
+      result.status === 'already'
+        ? '任务已经完成'
+        : result.xp > 0
+          ? `任务已完成 · +${result.xp} XP`
+          : '任务已完成';
+    await afterMutation();
+    focusSearch();
+  } catch (errorValue) {
+    notice.value = messageOf(errorValue);
+  } finally {
+    busy.value = false;
+  }
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.isComposing || event.keyCode === 229) return;
   if (event.defaultPrevented) return;
+  if (inlineEditing.value) return;
+
+  const key = event.key.toLowerCase();
+  if (event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (key === 'enter') {
+      event.preventDefault();
+      if (event.shiftKey) void completeNextStep();
+      else void completeSelectedTask();
+      return;
+    }
+    if (key === 'n') {
+      event.preventDefault();
+      if (event.shiftKey) openNewStep();
+      else openNewTask();
+      return;
+    }
+  }
+  if (event.key === 'F2' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    event.preventDefault();
+    startEditTaskTitle();
+    return;
+  }
   if (event.key === 'Escape') {
     event.preventDefault();
     void closeOverlay();
@@ -258,6 +640,8 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 function onWindowFocus(): void {
+  closeEditors();
+  armedTaskId.value = null;
   query.value = '';
   notice.value = '';
   void refresh().then(focusSearch);
@@ -278,6 +662,23 @@ watch(filteredTasks, (list) => {
     selectedIndex.value = Math.max(0, list.length - 1);
   }
   void scrollSelectedIntoView();
+});
+
+watch(
+  () => selectedTask.value?.id ?? null,
+  () => {
+    if (armedTaskId.value !== null) {
+      armedTaskId.value = null;
+      notice.value = '';
+    }
+  },
+);
+
+watch([query, activeCategory], () => {
+  if (armedTaskId.value !== null) {
+    armedTaskId.value = null;
+    notice.value = '';
+  }
 });
 
 onMounted(async () => {
@@ -356,6 +757,39 @@ onUnmounted(() => {
         <span class="switcher-count">{{ filteredTasks.length }} 个任务</span>
       </div>
 
+      <div v-if="newTaskOpen" class="switcher-inline switcher-new-task">
+        <input
+          ref="newTaskInput"
+          v-model="newTaskTitle"
+          class="switcher-inline-input"
+          type="text"
+          placeholder="新任务标题"
+          spellcheck="false"
+          autocomplete="off"
+          aria-label="新任务标题"
+          @keydown.enter.prevent.stop="createTaskFromForm"
+          @keydown.esc.prevent.stop="cancelNewTask"
+        />
+        <span v-if="currentCategoryTag" class="switcher-tag-chip">
+          {{ currentCategoryTag }}
+        </span>
+        <button
+          type="button"
+          class="switcher-inline-btn"
+          :disabled="busy"
+          @click="createTaskFromForm"
+        >
+          创建
+        </button>
+        <button
+          type="button"
+          class="switcher-inline-btn is-ghost"
+          @click="cancelNewTask"
+        >
+          取消
+        </button>
+      </div>
+
       <div class="switcher-body">
         <nav class="switcher-categories" aria-label="分类">
           <button
@@ -385,7 +819,9 @@ onUnmounted(() => {
             }"
             role="option"
             :aria-selected="index === safeSelectedIndex"
-            @mouseenter="selectedIndex = index"
+            @mouseenter="
+              !inlineEditing && !armedTaskId && (selectedIndex = index)
+            "
             @click="choose(task)"
           >
             <span class="switcher-task-main">
@@ -422,18 +858,148 @@ onUnmounted(() => {
 
         <aside v-if="selectedTask" class="switcher-detail">
           <div class="switcher-detail-label">选中任务</div>
-          <div class="switcher-detail-title">{{ selectedTask.title }}</div>
+          <div
+            v-if="editingTaskTitle"
+            class="switcher-inline switcher-detail-edit"
+          >
+            <input
+              ref="taskTitleInput"
+              v-model="taskTitleDraft"
+              class="switcher-inline-input"
+              type="text"
+              aria-label="任务标题"
+              spellcheck="false"
+              autocomplete="off"
+              @keydown.enter.prevent.stop="saveTaskTitle"
+              @keydown.esc.prevent.stop="cancelTaskTitle"
+            />
+            <button
+              type="button"
+              class="switcher-inline-btn"
+              :disabled="busy"
+              @click="saveTaskTitle"
+            >
+              保存
+            </button>
+            <button
+              type="button"
+              class="switcher-inline-btn is-ghost"
+              @click="cancelTaskTitle"
+            >
+              取消
+            </button>
+          </div>
+          <div
+            v-else
+            class="switcher-detail-title"
+            title="双击或 F2 重命名"
+            @dblclick="startEditTaskTitle"
+          >
+            {{ selectedTask.title }}
+          </div>
           <div v-if="tagsOf(selectedTask).length" class="switcher-detail-row">
             <span class="switcher-detail-key">标签</span>
             <span class="switcher-detail-tags">
               {{ tagText(selectedTask) }}
             </span>
           </div>
-          <div v-if="selectedTask.stepCount > 0" class="switcher-detail-row">
+          <div class="switcher-detail-row switcher-steps-head">
             <span class="switcher-detail-key">子步骤</span>
             <span
               >{{ selectedTask.stepDone }}/{{ selectedTask.stepCount }}</span
             >
+            <button
+              type="button"
+              class="switcher-step-add"
+              title="新增子步骤（Ctrl+Shift+N）"
+              aria-label="新增子步骤"
+              @click="openNewStep"
+            >
+              <PixelIcon name="plus" :size="12" tone="muted" />
+            </button>
+          </div>
+          <div v-if="selectedTask.steps.length" class="switcher-steps">
+            <div
+              v-for="step in selectedTask.steps"
+              :key="step.id"
+              class="switcher-step"
+              :class="{ 'is-done': step.done === 1 }"
+            >
+              <button
+                type="button"
+                class="switcher-step-check"
+                :class="{ 'is-done': step.done === 1 }"
+                :aria-pressed="step.done === 1"
+                :title="step.done === 1 ? '取消完成' : '完成子步骤'"
+                @click="toggleStep(step)"
+              >
+                <PixelIcon
+                  v-if="step.done === 1"
+                  name="check"
+                  :size="11"
+                  tone="on-accent"
+                />
+              </button>
+              <input
+                v-if="editingStepId === step.id"
+                v-model="stepTitleDraft"
+                class="switcher-inline-input switcher-step-input"
+                type="text"
+                aria-label="子步骤标题"
+                spellcheck="false"
+                autocomplete="off"
+                @keydown.enter.prevent.stop="saveStepTitle(step)"
+                @keydown.esc.prevent.stop="cancelStepEdit"
+              />
+              <span
+                v-else
+                class="switcher-step-title"
+                title="双击编辑"
+                @dblclick="startEditStep(step)"
+              >
+                {{ step.title }}
+              </span>
+              <button
+                v-if="editingStepId !== step.id"
+                type="button"
+                class="switcher-step-edit"
+                title="编辑子步骤"
+                aria-label="编辑子步骤"
+                @click="startEditStep(step)"
+              >
+                <PixelIcon name="edit" :size="12" tone="muted" />
+              </button>
+            </div>
+          </div>
+          <p v-else class="switcher-steps-empty">没有子步骤</p>
+          <div v-if="newStepOpen" class="switcher-inline switcher-new-step">
+            <input
+              ref="newStepInput"
+              v-model="newStepTitle"
+              class="switcher-inline-input"
+              type="text"
+              placeholder="新子步骤"
+              spellcheck="false"
+              autocomplete="off"
+              aria-label="新子步骤"
+              @keydown.enter.prevent.stop="saveNewStep"
+              @keydown.esc.prevent.stop="cancelNewStep"
+            />
+            <button
+              type="button"
+              class="switcher-inline-btn"
+              :disabled="busy"
+              @click="saveNewStep"
+            >
+              添加
+            </button>
+            <button
+              type="button"
+              class="switcher-inline-btn is-ghost"
+              @click="cancelNewStep"
+            >
+              取消
+            </button>
           </div>
           <div
             v-if="selectedTask.id === currentTaskId"
@@ -445,7 +1011,9 @@ onUnmounted(() => {
           <button
             type="button"
             class="switcher-primary"
-            :disabled="isBreak || selectedTask.id === currentTaskId"
+            :disabled="
+              isBreak || inlineEditing || selectedTask.id === currentTaskId
+            "
             @click="choose(selectedTask)"
           >
             <template v-if="selectedTask.id === currentTaskId"
@@ -459,7 +1027,9 @@ onUnmounted(() => {
 
       <footer class="switcher-foot">
         <span class="switcher-hint">
-          ↑/↓ 选择 · ←/→ 或 1–9 切换分类 · Enter 切换 · Esc 关闭
+          ↑/↓ 选择 · ←/→ 或 1–9 分类 · Enter 切换 · Esc 关闭<br />
+          Ctrl+Enter 完成 · Ctrl+Shift+Enter 完成下一子步骤 · Ctrl+N 新建任务 ·
+          Ctrl+Shift+N 新建子步骤 · F2 重命名
         </span>
         <span v-if="error" class="switcher-error">{{ error }}</span>
         <span v-else-if="notice" class="switcher-notice">{{ notice }}</span>
@@ -616,6 +1186,78 @@ onUnmounted(() => {
   flex: none;
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
+}
+
+.switcher-inline {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 20px 0;
+  padding: 6px 8px;
+  background-color: var(--ld-surface);
+  border: var(--ld-stroke-w) solid var(--ld-line);
+  border-radius: var(--ld-radius);
+}
+
+.switcher-inline-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  background-color: var(--ld-panel);
+  border: var(--ld-stroke-w) solid var(--ld-line);
+  border-radius: var(--ld-radius);
+  outline: none;
+  font: inherit;
+  font-size: var(--ld-fs-body-sm);
+  color: var(--ld-ink);
+  caret-color: var(--ld-accent);
+  user-select: text;
+}
+
+.switcher-inline-input:focus {
+  border-color: var(--ld-accent);
+}
+
+.switcher-inline-btn {
+  flex: none;
+  min-height: 30px;
+  padding: 0 12px;
+  background-color: var(--ld-accent);
+  border: var(--ld-stroke-w) solid var(--ld-accent);
+  border-radius: var(--ld-radius);
+  font: inherit;
+  font-size: var(--ld-fs-caption);
+  font-weight: 700;
+  color: var(--ld-on-accent);
+  cursor: pointer;
+}
+
+.switcher-inline-btn.is-ghost {
+  background-color: transparent;
+  border-color: var(--ld-line);
+  font-weight: 400;
+  color: var(--ld-text-soft);
+}
+
+.switcher-inline-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.switcher-tag-chip {
+  flex: none;
+  max-width: 120px;
+  overflow: hidden;
+  padding: 1px 8px;
+  background-color: var(--ld-hover);
+  border: var(--ld-stroke-w) solid var(--ld-line);
+  border-radius: 999px;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .switcher-body {
@@ -811,6 +1453,18 @@ onUnmounted(() => {
   word-break: break-word;
 }
 
+.switcher-detail-edit {
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.switcher-detail-edit .switcher-inline-input {
+  flex-basis: 100%;
+}
+
 .switcher-detail-row {
   display: flex;
   gap: 10px;
@@ -828,6 +1482,98 @@ onUnmounted(() => {
 .switcher-detail-tags {
   min-width: 0;
   word-break: break-word;
+}
+
+.switcher-steps-head {
+  align-items: center;
+}
+
+.switcher-steps-head > span:nth-child(2) {
+  flex: 1;
+}
+
+.switcher-step-add,
+.switcher-step-edit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: var(--ld-stroke-w) solid transparent;
+  border-radius: var(--ld-radius);
+  cursor: pointer;
+}
+
+.switcher-step-add:hover,
+.switcher-step-edit:hover {
+  background-color: var(--ld-hover);
+  border-color: var(--ld-line);
+}
+
+.switcher-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: -4px;
+}
+
+.switcher-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.switcher-step-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  background-color: var(--ld-panel);
+  border: var(--ld-stroke-w) solid var(--ld-line);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.switcher-step-check.is-done {
+  background-color: var(--ld-accent);
+  border-color: var(--ld-accent);
+}
+
+.switcher-step-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ld-fs-caption);
+  line-height: 1.5;
+  color: var(--ld-text-soft);
+  word-break: break-word;
+}
+
+.switcher-step.is-done .switcher-step-title {
+  color: var(--ld-muted);
+  text-decoration: line-through;
+}
+
+.switcher-step-input {
+  flex: 1;
+  height: 24px;
+  font-size: var(--ld-fs-caption);
+}
+
+.switcher-steps-empty {
+  margin: -2px 0 0 54px;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-muted);
+}
+
+.switcher-new-step {
+  margin: 4px 0 0;
 }
 
 .switcher-primary {
@@ -852,9 +1598,10 @@ onUnmounted(() => {
 .switcher-foot {
   display: flex;
   flex-shrink: 0;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 16px;
   padding: 10px 20px;
   border-top: var(--ld-stroke-w) solid var(--ld-line);
 }
@@ -862,12 +1609,13 @@ onUnmounted(() => {
 .switcher-hint,
 .switcher-note {
   font-size: var(--ld-fs-micro);
+  line-height: 1.6;
   color: var(--ld-muted);
 }
 
 .switcher-notice {
   font-size: var(--ld-fs-micro);
-  color: var(--ld-danger);
+  color: var(--ld-accent-dark);
 }
 
 .switcher-error {
