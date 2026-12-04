@@ -134,6 +134,10 @@ const totalCards = computed(() =>
 const totalDue = computed(() =>
   decks.value.reduce((sum, item) => sum + item.dueCount, 0),
 );
+const totalNew = computed(() =>
+  decks.value.reduce((sum, item) => sum + item.newCount, 0),
+);
+const todayTotal = computed(() => totalDue.value + totalNew.value);
 
 const editorCard = computed(() =>
   editor.value?.mode === 'edit' ? selectedCard.value : null,
@@ -512,8 +516,8 @@ onUnmounted(() => {
           <div class="page-eyebrow">SKILL TREE</div>
           <h1 class="page-title">技能书</h1>
           <div class="page-sub">
-            {{ decks.length }} 个技能系 · {{ totalCards }} 张卡 ·
-            {{ totalDue }} 张到期
+            {{ decks.length }} 个技能系 · {{ totalCards }} 张卡 · 今日
+            {{ todayTotal }} 张（到期 {{ totalDue }} · 新卡 {{ totalNew }}）
           </div>
         </div>
         <div class="page-header-actions">

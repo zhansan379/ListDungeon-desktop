@@ -13,6 +13,8 @@ const props = defineProps<{
   selectedDeckId: string;
   expandedDeckIds: string[];
   activeChapterId: string;
+  /** 搜索过滤后禁用排序，避免只写回部分顺序。 */
+  reorderEnabled: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -45,7 +47,8 @@ function groupBlockAt(y: number): HTMLElement | null {
 const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
   root: () => listRef.value,
   rowSelector: '.deck-block',
-  ids: () => props.decks.map((item) => item.deck.id),
+  ids: () =>
+    props.reorderEnabled ? props.decks.map((item) => item.deck.id) : [],
   commit: () => undefined,
   onDrop: async (orderedIds, movedId, point) => {
     const target = groupBlockAt(point.y);

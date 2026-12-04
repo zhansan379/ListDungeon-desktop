@@ -24,14 +24,29 @@ const emit = defineEmits<{
 
 const skill = useSkillStore();
 
+const deckQuery = ref('');
+const searching = computed(() => deckQuery.value.trim() !== '');
+
+const filteredDecks = computed(() => {
+  const keyword = deckQuery.value.trim().toLowerCase();
+  if (!keyword) return props.decks;
+  return props.decks.filter((item) =>
+    item.deck.name.toLowerCase().includes(keyword),
+  );
+});
+
 /** 分组顺序跟随后端，未分组的技能系永远排在最后。 */
 const buckets = computed(() => {
-  const grouped = props.groups.map((group) => ({
-    key: group.id,
-    group,
-    decks: props.decks.filter((item) => item.deck.group_id === group.id),
-  }));
-  const ungrouped = props.decks.filter((item) => !item.deck.group_id);
+  const grouped = props.groups
+    .map((group) => ({
+      key: group.id,
+      group,
+      decks: filteredDecks.value.filter(
+        (item) => item.deck.group_id === group.id,
+      ),
+    }))
+    .filter((bucket) => !searching.value || bucket.decks.length > 0);
+  const ungrouped = filteredDecks.value.filter((item) => !item.deck.group_id);
   return ungrouped.length
     ? [...grouped, { key: '__ungrouped', group: null, decks: ungrouped }]
     : grouped;
@@ -79,7 +94,7 @@ const {
 } = useDragReorder({
   root: () => scrollRef.value,
   rowSelector: '.group-block.is-sortable',
-  ids: () => props.groups.map((group) => group.id),
+  ids: () => (searching.value ? [] : props.groups.map((group) => group.id)),
   commit: async (orderedIds) => {
     await skill.reorderGroupItems(orderedIds);
   },
@@ -99,13 +114,32 @@ const {
       </button>
     </div>
 
+    <div class="deck-search-row">
+      <input
+        v-model="deckQuery"
+        class="text-input deck-search"
+        placeholder="搜索技能系"
+        aria-label="搜索技能系"
+      />
+      <button
+        v-if="searching"
+        type="button"
+        class="deck-search-clear"
+        aria-label="清除搜索"
+        title="清除搜索"
+        @click="deckQuery = ''"
+      >
+        <PixelIcon name="close" :size="14" aria-hidden="true" />
+      </button>
+    </div>
+
     <div ref="scrollRef" class="deck-scroll">
       <section
         v-for="bucket in buckets"
         :key="bucket.key"
         class="group-block"
         :class="{
-          'is-sortable': Boolean(bucket.group),
+          'is-sortable': Boolean(bucket.group) && !searching,
           'is-dragging': bucket.group?.id === draggingGroupId,
           'is-drop-target':
             deckHoverKey === bucket.key && deckHoverKey !== deckDragSourceKey,
@@ -122,7 +156,9 @@ const {
               : undefined
           "
           @pointerdown="
-            bucket.group ? onGroupPointerDown(bucket.key, $event) : undefined
+            bucket.group && !searching
+              ? onGroupPointerDown(bucket.key, $event)
+              : undefined
           "
         >
           <span class="group-name">{{ bucket.group?.name ?? '未分组' }}</span>
@@ -145,6 +181,7 @@ const {
           :selected-deck-id="selectedDeckId"
           :expanded-deck-ids="expandedDeckIds"
           :active-chapter-id="activeChapterId"
+          :reorder-enabled="!searching"
           @select="emit('select', $event)"
           @select-chapter="
             (deckId, chapterId) => emit('selectChapter', deckId, chapterId)
@@ -158,6 +195,9 @@ const {
       <div v-if="decks.length === 0" class="empty">
         <div class="empty-title">还没有技能系</div>
         <div>新建一个，或从内置题库导入。</div>
+      </div>
+      <div v-else-if="searching && filteredDecks.length === 0" class="empty">
+        没有匹配的技能系。
       </div>
     </div>
   </section>
@@ -202,6 +242,38 @@ const {
 
 .mini-btn:hover {
   text-decoration: underline;
+}
+
+.deck-search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px 0;
+}
+
+.deck-search {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  font-size: var(--ld-fs-caption);
+}
+
+.deck-search-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--ld-muted);
+  cursor: pointer;
+}
+
+.deck-search-clear :deep(.pxi) {
+  background-color: currentColor;
 }
 
 .deck-scroll {
