@@ -30,7 +30,6 @@ const {
   empty,
   error,
   deckId,
-  deckLevel,
   remainingSlots,
   limitReached,
   newQuotaReached,
@@ -193,13 +192,6 @@ onUnmounted(() => {
   <div class="review-page">
     <header class="page-header review-header">
       <div class="page-header-main">
-        <div class="page-eyebrow">TRAINING GROUND</div>
-        <h1 class="page-title">
-          闪卡训练
-          <span v-if="deckLevel" class="title-chip"
-            >Lv.{{ deckLevel.level }}</span
-          >
-        </h1>
         <div class="page-sub">
           新学 {{ budget.newLearned }}/{{ budget.newLimit }} · 复习
           {{ budget.reviewed }}/{{ budget.reviewLimit }}

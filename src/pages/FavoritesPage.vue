@@ -51,8 +51,6 @@ onMounted(() => {
   <div class="favorites-page">
     <header class="page-header">
       <div class="page-header-main">
-        <div class="page-eyebrow">FAVORITES</div>
-        <h1 class="page-title">收藏</h1>
         <div class="page-sub">跨技能系集中查看，拖动可调整收藏顺序。</div>
       </div>
       <div class="page-header-actions">

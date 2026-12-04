@@ -326,14 +326,6 @@ onMounted(() => {
 
 <template>
   <div class="settings-page page-scroll">
-    <header class="page-header">
-      <div class="page-header-main">
-        <div class="page-eyebrow">SETTINGS</div>
-        <h1 class="page-title">设置</h1>
-        <div class="page-sub">学习计划、系统、外观、任务与数据迁移</div>
-      </div>
-    </header>
-
     <div class="page-inner">
       <div class="settings-columns">
         <div class="settings-col">

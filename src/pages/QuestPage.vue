@@ -460,8 +460,6 @@ watch(
   <div class="quest-page">
     <header class="page-header">
       <div class="page-header-main">
-        <div class="page-eyebrow">ADVENTURE LOG</div>
-        <h1 class="page-title">冒险任务</h1>
         <div class="page-sub">{{ motto.text }}</div>
       </div>
       <div class="page-header-actions">

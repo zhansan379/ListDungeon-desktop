@@ -112,18 +112,6 @@
   user-select: none;
 }
 
-/* 页面标题旁的计数胶囊，任务页和复习页共用 */
-.title-chip {
-  padding: 2px 8px;
-  font-size: var(--ld-fs-micro);
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--ld-accent-deep);
-  background-color: var(--ld-accent-soft);
-  border: 1px solid var(--ld-accent-strong);
-  border-radius: 999px;
-}
-
 /* 表单里的快捷选项（提醒时间、标签建议），任务编辑器与标签组件共用 */
 .quick-chip {
   padding: 2px 8px;
