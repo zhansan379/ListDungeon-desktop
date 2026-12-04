@@ -593,6 +593,8 @@ onUnmounted(() => {
           </section>
         </template>
       </div>
+
+      <div id="skill-editor-focus" class="skill-editor-focus" />
     </div>
 
     <PromptDialog
@@ -645,11 +647,25 @@ onUnmounted(() => {
 }
 
 .skill-main {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.skill-editor-focus {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.skill-editor-focus:has(> .card-editor) {
+  pointer-events: auto;
+  background-color: var(--ld-bg);
+  border-left: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
 .skill-body {
