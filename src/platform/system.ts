@@ -1,0 +1,47 @@
+import { APP_VERSION } from './appContext';
+import { isTauri } from './notification';
+
+export const SHORTCUT_MAIN = 'Ctrl+Alt+L';
+export const SHORTCUT_WIDGET = 'Ctrl+Alt+W';
+
+export interface SystemInfo {
+  version: string;
+  shortcuts: string[];
+}
+
+export function isDesktopSystemSupported(): boolean {
+  return isTauri();
+}
+
+export async function readSystemInfo(): Promise<SystemInfo> {
+  if (!isTauri()) {
+    return { version: APP_VERSION, shortcuts: [] };
+  }
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<SystemInfo>('system_info');
+  } catch {
+    return { version: APP_VERSION, shortcuts: [] };
+  }
+}
+
+export async function getAutostartEnabled(): Promise<boolean> {
+  if (!isTauri()) return false;
+  try {
+    const { isEnabled } = await import('@tauri-apps/plugin-autostart');
+    return await isEnabled();
+  } catch {
+    return false;
+  }
+}
+
+export async function setAutostartEnabled(enabled: boolean): Promise<boolean> {
+  if (!isTauri()) return false;
+  try {
+    const { enable, disable } = await import('@tauri-apps/plugin-autostart');
+    await (enabled ? enable() : disable());
+    return true;
+  } catch {
+    return false;
+  }
+}

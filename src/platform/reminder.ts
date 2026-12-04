@@ -14,11 +14,13 @@ export interface ReminderSyncResult {
 }
 
 const NOTIFIED_KEY = 'listdungeon.notifiedReminders';
+const NATIVE_EVENT = 'listdungeon-reminder-fired';
 const POLL_MS = 30_000;
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let targets: ReminderTask[] = [];
 let permissionAsked = false;
+let nativeListening = false;
 
 type ReminderListener = (task: ReminderTask) => void;
 const listeners = new Set<ReminderListener>();
@@ -40,19 +42,6 @@ function writeNotified(map: Record<string, number>): void {
 }
 
 async function ensurePermission(): Promise<boolean> {
-  if (isTauri()) {
-    try {
-      const { isPermissionGranted, requestPermission } =
-        await import('@tauri-apps/plugin-notification');
-      if (await isPermissionGranted()) return true;
-      if (permissionAsked) return false;
-      permissionAsked = true;
-      return (await requestPermission()) === 'granted';
-    } catch {
-      return false;
-    }
-  }
-
   if (typeof Notification === 'undefined') return false;
   if (Notification.permission === 'granted') return true;
   if (Notification.permission === 'denied' || permissionAsked) return false;
@@ -64,16 +53,15 @@ async function ensurePermission(): Promise<boolean> {
   }
 }
 
-async function showReminder(task: ReminderTask): Promise<void> {
+async function showBrowserReminder(task: ReminderTask): Promise<void> {
   const granted = await ensurePermission();
   if (granted) {
     await sendSystemNotification('冒险任务提醒', task.title);
   }
-  // 无论系统通知是否可用，都同步触发应用内事件，避免静默丢失。
   for (const listener of listeners) listener(task);
 }
 
-async function tick(): Promise<void> {
+async function browserTick(): Promise<void> {
   const now = Date.now();
   const notified = readNotified();
   let changed = false;
@@ -85,7 +73,7 @@ async function tick(): Promise<void> {
     if (notified[key]) continue;
     notified[key] = now;
     changed = true;
-    await showReminder(task);
+    await showBrowserReminder(task);
   }
 
   if (changed) writeNotified(notified);
@@ -94,15 +82,39 @@ async function tick(): Promise<void> {
 function startPolling(): void {
   if (timer !== null) return;
   timer = setInterval(() => {
-    void tick();
+    void browserTick();
   }, POLL_MS);
-  void tick();
+  void browserTick();
+}
+
+async function listenNativeReminders(): Promise<void> {
+  if (nativeListening || !isTauri()) return;
+  nativeListening = true;
+  try {
+    const { listen } = await import('@tauri-apps/api/event');
+    await listen<{
+      taskId?: string;
+      title?: string;
+      remindAt?: number;
+    }>(NATIVE_EVENT, (event) => {
+      const payload = event.payload;
+      if (!payload?.taskId) return;
+      const task: ReminderTask = {
+        id: payload.taskId,
+        title: payload.title ?? '',
+        remind_at: payload.remindAt ?? Date.now(),
+      };
+      for (const listener of listeners) listener(task);
+    });
+  } catch {
+    nativeListening = false;
+  }
 }
 
 /**
  * 同步待提醒任务。
- * 桌面 MVP：前端 30s 轮询 + 系统通知；窗口恢复时立刻补发一次。
- * 提醒可靠性不依赖精确定时器（托盘后 WebView 会降频）。
+ * Tauri 下由 Rust 后台线程检查并弹出系统通知；这里只读一次数量，
+ * 浏览器预览仍使用页面内轮询作为降级方案。
  */
 export async function syncReminders(
   db: AppDatabase,
@@ -120,7 +132,7 @@ export async function syncReminders(
     targets = rows.filter(
       (row) => typeof row.remind_at === 'number' && row.remind_at > 0,
     );
-    startPolling();
+    if (!isTauri()) startPolling();
     return { scheduled: targets.length, supported: true };
   } catch (error) {
     console.warn('[ListDungeon] 提醒同步失败', error);
@@ -129,10 +141,14 @@ export async function syncReminders(
 }
 
 export function initReminderChannel(): void {
+  if (isTauri()) {
+    void listenNativeReminders();
+    return;
+  }
   void ensurePermission();
   if (typeof window !== 'undefined') {
     window.addEventListener('focus', () => {
-      void tick();
+      void browserTick();
     });
   }
 }
@@ -142,7 +158,9 @@ export function probeNativeReminder(): boolean {
 }
 
 export function reminderSupportText(): string {
-  return isTauri() ? '系统通知 · 应用内轮询' : '浏览器通知 · 仅页面打开时生效';
+  return isTauri()
+    ? 'Rust 后台检查 · 隐藏窗口也会提醒'
+    : '浏览器通知 · 仅页面打开时生效';
 }
 
 export interface TestReminderResult {
@@ -151,8 +169,10 @@ export interface TestReminderResult {
 }
 
 export async function scheduleTestReminder(): Promise<TestReminderResult> {
-  const granted = await ensurePermission();
-  if (!granted) return { ok: false, message: '通知权限未开启' };
+  if (!isTauri()) {
+    const granted = await ensurePermission();
+    if (!granted) return { ok: false, message: '通知权限未开启' };
+  }
   const sent = await sendSystemNotification('测试提醒', '提醒通道正常。');
   return sent
     ? { ok: true, message: '已发送测试通知' }

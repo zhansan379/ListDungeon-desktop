@@ -62,12 +62,12 @@ npm run check:core     # 平台无关扫描
 npm run typecheck      # vue-tsc
 npm run lint           # ESLint（含 Vue 规则）
 npm run format:check   # Prettier 格式检查
-npm test               # 202 用例
+npm test               # 212 用例
 
 # 代码风格
 npm run format         # Prettier 写入
 
-# 打包
+# 打包（自动使用 src-tauri/.keys/listdungeon.key 签名更新产物）
 npm run tauri:build    # NSIS .exe + MSI，产物在 src-tauri/target/release/bundle
 ```
 
@@ -102,10 +102,20 @@ npm run tauri:build    # NSIS .exe + MSI，产物在 src-tauri/target/release/bu
 | `/skills/builtin` | 全宽内置题库：搜索、分类、章节预览、添加 / 副本 / 更新 |
 | `/review` | 全宽复习：空格揭晓，`1/2/3` 评分，`S` 跳过，`Esc` 返回 |
 | `/growth` | 两栏（窄窗口回退单栏）：等级、活跃日历、学习节奏与遗忘曲线、专注统计、经验来源 |
-| `/settings` | 单栏 780px：学习计划、外观、复习、四象限、通知、数据 |
+| `/settings` | 两栏：学习计划、任务、系统（自启/快捷键/更新）、外观、数据 |
 | `/focus` | 沉浸计时：空格暂停/继续，`Esc` 结束并返回 |
 
 桌面端明确不复刻移动端的滚动叙事：头图视差、吸顶吸附、下拉刷新、Bottom Sheet、悬浮胶囊 TabBar 都不做。长按菜单改为右键菜单。
+
+## 系统集成
+
+- **托盘常驻**：关闭主窗口只隐藏到托盘，托盘菜单可打开/隐藏/退出；左键单击托盘图标切换主窗口。
+- **Rust 提醒**：后台线程每 20 秒直接查 SQLite，窗口隐藏或 WebView 降频时仍会发系统通知，并向主窗广播提醒事件。
+- **开机自启**：设置 → 系统 → 开机自启，使用 `--hidden` 参数后台启动到托盘。
+- **全局快捷键**：`Ctrl+Alt+L` 显示/隐藏主窗口，`Ctrl+Alt+W` 显示/隐藏待办悬浮窗；注册失败会在设置里提示。
+- **自动更新**：设置 → 系统 → 更新源填写 HTTPS `latest.json` 地址；启动时自动检查，也可手动检查并下载安装。构建会使用本机 `src-tauri/.keys/listdungeon.key` 签名，私钥不入库，请自行备份。
+
+更新清单使用 Tauri v2 格式，`platforms` 至少包含 `windows-x86_64`（或 `windows-x86_64-nsis`），每项提供 `url` 与 `signature`。`npm run tauri:build` 会自动把本机私钥交给 Tauri，生成 `.sig` 更新签名。
 
 ## 当前验证状态
 
@@ -119,7 +129,8 @@ npm run tauri:build    # NSIS .exe + MSI，产物在 src-tauri/target/release/bu
   - 15 张表（当时记录；v20 新增 `focus_break`，共 16 张）
   - mock 数据：20 个任务、36 张卡、70 条复习、144 条事件
 - 浏览器预览实测走通：新建任务、完成/撤销、拖拽排序、技能系导入、学习卡池、内置题库、卡片编辑与揭晓、卡片复习评分、专注计时、主题切换。
-- NSIS 安装包已产出：`src-tauri/target/release/bundle/nsis/ListDungeon_0.1.0_x64-setup.exe`（约 6.24 MiB）。
+- Tauri 原生集成实测：系统托盘与关闭到托盘、`Ctrl+Alt+L/W` 全局快捷键、Rust 后台提醒写入通知标记、开机自启开关、更新清单解析与版本检查。
+- NSIS 安装包已产出：`src-tauri/target/release/bundle/nsis/ListDungeon_0.1.0_x64-setup.exe`（约 6.24 MiB）；debug 包已验证生成更新签名 `.sig`。
 
 安装包使用正式库 `listdungeon.db`，首次启动为空库；`tauri dev` 使用 `listdungeon-mock.db`，两者互不影响。
 
@@ -136,8 +147,7 @@ NSIS SHA256：`1A0DBB4DA3BDBC2922E6EFC85946C9E232D709079BC480A3C6CBF984944E96BC`
 
 ## 已知边界
 
-- **提醒**：MVP 用 30 秒前端轮询 + 系统通知；窗口最小化到托盘后 WebView 定时器会降频，恢复窗口时会补发一次。托盘常驻与 Rust 侧定时器留到下一阶段。
-- **自动更新 / 开机自启 / 全局快捷键**：尚未接入。
+- **自动更新**：客户端已接入 Tauri updater，但更新源需要自行部署；未配置时设置页只显示「未配置」，不会静默失败。私钥 `src-tauri/.keys/listdungeon.key` 丢失后无法再签发兼容更新。
 - **像素字体**：Windows 125% / 150% 缩放下点阵字体可能插值发虚；可在设置里切到「现代晴空」矢量主题。
 - **手势滑卡**：桌面以键盘与按钮为主，`reviewPrefs` 仍保留模式开关，拖拽手势为后续增强。
 

@@ -16,6 +16,12 @@ import {
   syncReminders,
 } from '@/platform/reminder';
 import { resetSceneryForLaunch } from '@/platform/scenery';
+import { confirmModal } from '@/platform/confirm';
+import {
+  checkForUpdate,
+  getUpdateEndpoint,
+  installUpdate,
+} from '@/platform/update';
 import {
   listenOpenFocus,
   listenOpenTask,
@@ -45,10 +51,38 @@ async function refreshReminders(): Promise<void> {
   }
 }
 
+let launchUpdateChecked = false;
+let updateTimer: ReturnType<typeof setTimeout> | undefined;
+
+async function checkUpdatesOnLaunch(): Promise<void> {
+  if (launchUpdateChecked || !getUpdateEndpoint()) return;
+  if (document.visibilityState !== 'visible') return;
+  launchUpdateChecked = true;
+  try {
+    const info = await checkForUpdate();
+    if (!info) return;
+    const ok = await confirmModal({
+      title: '发现新版本',
+      content: `当前 v${info.currentVersion}，最新 v${info.version}。${
+        info.notes ? `\n\n${info.notes}` : ''
+      }`,
+      confirmText: '下载并安装',
+    });
+    if (ok) await installUpdate();
+  } catch (error) {
+    console.warn('[ListDungeon] 自动检查更新失败', error);
+  }
+}
+
 function onVisibilityChange(): void {
   if (document.visibilityState !== 'visible') return;
   focus.syncNow();
   void refreshReminders();
+  if (!launchUpdateChecked) {
+    updateTimer = setTimeout(() => {
+      void checkUpdatesOnLaunch();
+    }, 1500);
+  }
 }
 
 let unsubscribeReminder: (() => void) | null = null;
@@ -117,10 +151,13 @@ onMounted(() => {
   });
 
   unsubscribeReminder = onReminderClick((task) => {
-    if (!task.id) return;
+    if (!task.id || document.visibilityState !== 'visible') return;
     void router.push({ path: '/quests', query: { task: task.id } });
   });
   document.addEventListener('visibilitychange', onVisibilityChange);
+  updateTimer = setTimeout(() => {
+    void checkUpdatesOnLaunch();
+  }, 4000);
 });
 
 onUnmounted(() => {
@@ -130,6 +167,10 @@ onUnmounted(() => {
   unsubscribeStartFocus?.();
   unsubscribeOpenFocus?.();
   document.removeEventListener('visibilitychange', onVisibilityChange);
+  if (updateTimer) {
+    clearTimeout(updateTimer);
+    updateTimer = undefined;
+  }
 });
 </script>
 

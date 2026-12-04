@@ -27,6 +27,25 @@ import {
   readLastBackupAt,
 } from '@/platform/backup';
 import { confirmModal } from '@/platform/confirm';
+import { APP_VERSION } from '@/platform/appContext';
+import {
+  getAutostartEnabled,
+  isDesktopSystemSupported,
+  readSystemInfo,
+  setAutostartEnabled,
+  SHORTCUT_MAIN,
+  SHORTCUT_WIDGET,
+} from '@/platform/system';
+import {
+  checkForUpdate,
+  getUpdateEndpoint,
+  installUpdate,
+  setUpdateEndpoint,
+  updateEndpointLabel,
+  updateErrorText,
+  updateSupported,
+  type UpdateInfo,
+} from '@/platform/update';
 import { formatBytes, formatCount, formatDateTime } from '@/ui/display';
 import { messageOf } from '@/utils/error';
 import { useToast } from '@/composables/useToast';
@@ -43,6 +62,17 @@ const {
 } = storeToRefs(settingsStore);
 
 const busy = ref<'' | 'export' | 'import'>('');
+const desktopSupported = isDesktopSystemSupported();
+const autostartEnabled = ref(false);
+const autostartBusy = ref(false);
+const systemVersion = ref(APP_VERSION);
+const shortcuts = ref<string[]>([]);
+const updateBusy = ref<'idle' | 'check' | 'install'>('idle');
+const updateStatus = ref('');
+const updateInfo = ref<UpdateInfo | null>(null);
+const updateEndpointDialog = ref(false);
+const updateEndpointInput = ref('');
+const endpointLabel = ref(updateEndpointLabel());
 const dataMessage = ref('');
 const dataError = ref('');
 const stats = reactive({ task: 0, card: 0, review: 0 });
@@ -202,11 +232,95 @@ async function importBackup(): Promise<void> {
   }
 }
 
+async function refreshSystem(): Promise<void> {
+  const [info, autostart] = await Promise.all([
+    readSystemInfo(),
+    getAutostartEnabled(),
+  ]);
+  systemVersion.value = info.version || APP_VERSION;
+  shortcuts.value = info.shortcuts;
+  autostartEnabled.value = autostart;
+}
+
+async function toggleAutostart(): Promise<void> {
+  if (!desktopSupported || autostartBusy.value) return;
+  autostartBusy.value = true;
+  const next = !autostartEnabled.value;
+  const ok = await setAutostartEnabled(next);
+  if (ok) autostartEnabled.value = next;
+  else updateStatus.value = '修改开机自启失败';
+  autostartBusy.value = false;
+}
+
+function openUpdateEndpoint(): void {
+  if (!updateSupported()) {
+    updateStatus.value = '仅桌面端支持自动更新';
+    return;
+  }
+  updateEndpointInput.value = getUpdateEndpoint();
+  updateEndpointDialog.value = true;
+}
+
+function saveUpdateEndpoint(value: string): void {
+  setUpdateEndpoint(value);
+  endpointLabel.value = updateEndpointLabel();
+  updateEndpointDialog.value = false;
+  updateStatus.value = value.trim() ? '更新源已保存' : '已清除更新源';
+  updateInfo.value = null;
+}
+
+async function checkUpdate(): Promise<void> {
+  if (updateBusy.value !== 'idle') return;
+  if (!updateSupported()) {
+    updateStatus.value = '仅桌面端支持自动更新';
+    return;
+  }
+  if (!getUpdateEndpoint()) {
+    openUpdateEndpoint();
+    updateStatus.value = '先设置更新源';
+    return;
+  }
+  updateBusy.value = 'check';
+  updateStatus.value = '正在检查更新…';
+  updateInfo.value = null;
+  try {
+    const info = await checkForUpdate();
+    updateInfo.value = info;
+    updateStatus.value = info
+      ? `发现新版本 v${info.version}`
+      : '已经是最新版本';
+  } catch (error) {
+    updateStatus.value = updateErrorText(error);
+  } finally {
+    updateBusy.value = 'idle';
+  }
+}
+
+async function installAvailableUpdate(): Promise<void> {
+  const info = updateInfo.value;
+  if (!info || updateBusy.value !== 'idle') return;
+  const ok = await confirmModal({
+    title: '安装更新',
+    content: `将下载并安装 v${info.version}，应用会自动重启。`,
+    confirmText: '下载并安装',
+  });
+  if (!ok) return;
+  updateBusy.value = 'install';
+  updateStatus.value = '正在下载并安装…';
+  try {
+    await installUpdate();
+  } catch (error) {
+    updateStatus.value = updateErrorText(error);
+    updateBusy.value = 'idle';
+  }
+}
+
 onMounted(() => {
   refreshBackupTime();
   void refreshData();
   void refreshPlan();
   void settingsStore.load();
+  void refreshSystem();
 });
 </script>
 
@@ -216,7 +330,7 @@ onMounted(() => {
       <div class="page-header-main">
         <div class="page-eyebrow">SETTINGS</div>
         <h1 class="page-title">设置</h1>
-        <div class="page-sub">学习计划、外观、任务与数据迁移</div>
+        <div class="page-sub">学习计划、系统、外观、任务与数据迁移</div>
       </div>
     </header>
 
@@ -344,6 +458,93 @@ onMounted(() => {
 
         <div class="settings-col">
           <section class="panel">
+            <div class="panel-title">系统</div>
+
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="autostartEnabled"
+              :disabled="!desktopSupported || autostartBusy"
+              @click="toggleAutostart"
+            >
+              <span class="setting-label">开机自启</span>
+              <span
+                class="setting-switch"
+                :class="{ 'is-on': autostartEnabled }"
+              >
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+            <div class="hint">
+              自启时在后台打开并隐藏到托盘；关闭主窗口也会留在托盘。
+            </div>
+
+            <div class="system-line">
+              <span>后台提醒</span>
+              <span>Rust 每 20 秒检查，窗口隐藏也会通知</span>
+            </div>
+
+            <div class="shortcut-list">
+              <div class="shortcut-row">
+                <span>显示/隐藏主窗口</span>
+                <kbd>{{ SHORTCUT_MAIN }}</kbd>
+              </div>
+              <div class="shortcut-row">
+                <span>显示/隐藏待办悬浮窗</span>
+                <kbd>{{ SHORTCUT_WIDGET }}</kbd>
+              </div>
+            </div>
+            <div
+              v-if="desktopSupported && shortcuts.length === 0"
+              class="setting-error"
+            >
+              全局快捷键注册失败，可能被其他应用占用。
+            </div>
+
+            <div class="setting-block">
+              <div class="system-line">
+                <span>软件更新</span>
+                <span>当前 v{{ systemVersion }}</span>
+              </div>
+              <div class="update-actions">
+                <PixelButton
+                  size="sm"
+                  :disabled="updateBusy !== 'idle'"
+                  @click="checkUpdate"
+                >
+                  {{
+                    updateBusy === 'check'
+                      ? '检查中…'
+                      : updateBusy === 'install'
+                        ? '安装中…'
+                        : '检查更新'
+                  }}
+                </PixelButton>
+                <PixelButton
+                  v-if="updateInfo"
+                  size="sm"
+                  variant="ghost"
+                  :disabled="updateBusy !== 'idle'"
+                  @click="installAvailableUpdate"
+                >
+                  下载并安装 v{{ updateInfo.version }}
+                </PixelButton>
+                <button
+                  type="button"
+                  class="link-btn"
+                  @click="openUpdateEndpoint"
+                >
+                  更新源：{{ endpointLabel }}
+                </button>
+              </div>
+              <div v-if="updateStatus" class="update-status">
+                {{ updateStatus }}
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
             <div class="panel-title">外观</div>
             <div class="option-list">
               <button
@@ -406,6 +607,16 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <PromptDialog
+      :visible="updateEndpointDialog"
+      title="更新源"
+      :text-value="updateEndpointInput"
+      placeholder="https://example.com/latest.json"
+      confirm-text="保存"
+      @close="updateEndpointDialog = false"
+      @confirm-text="saveUpdateEndpoint"
+    />
 
     <PromptDialog
       :visible="limitDialog !== ''"
@@ -648,6 +859,72 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
+}
+
+.setting-row:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.system-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px dashed var(--ld-line);
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-text-soft);
+}
+
+.system-line > :last-child {
+  color: var(--ld-muted);
+  text-align: right;
+}
+
+.shortcut-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-top: 1px dashed var(--ld-line);
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-text);
+}
+
+.shortcut-row kbd {
+  padding: 1px 6px;
+  font-family: inherit;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-accent-deep);
+  background-color: var(--ld-accent-soft);
+  border: 1px solid var(--ld-accent);
+}
+
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.update-actions .link-btn {
+  margin-top: 0;
+}
+
+.update-status {
+  margin-top: 6px;
+  font-size: var(--ld-fs-note);
+  line-height: 1.5;
+  color: var(--ld-muted);
 }
 
 .data-stats {

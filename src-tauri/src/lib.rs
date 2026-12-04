@@ -5,7 +5,15 @@ use serde_json::{Map, Number, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::Manager;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Manager, WindowEvent};
+use tauri_plugin_global_shortcut::{
+    Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutEvent, ShortcutState,
+};
+use tauri_plugin_updater::UpdaterExt;
+use url::Url;
 
 struct DbState {
     conns: Mutex<HashMap<String, Connection>>,
@@ -18,6 +26,16 @@ impl Default for DbState {
         }
     }
 }
+
+#[derive(Default)]
+struct SystemState {
+    shortcuts: Mutex<Vec<String>>,
+}
+
+const MAIN_WINDOW: &str = "main";
+const REMINDER_EVENT: &str = "listdungeon-reminder-fired";
+const UPDATE_PROGRESS_EVENT: &str = "listdungeon-update-progress";
+const REMINDER_META_KEY: &str = "reminder_notified_v1";
 
 fn to_values(params: Vec<Value>) -> Vec<SqlValue> {
     params
@@ -311,6 +329,338 @@ fn notify_desktop(app: tauri::AppHandle, title: String, body: String) -> Result<
     }
 }
 
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn toggle_main_window_async(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+            if window.is_visible().unwrap_or(false) {
+                let _ = window.hide();
+            } else {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
+    });
+}
+
+fn toggle_widget_async(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let _ = toggle_quest_widget(app).await;
+    });
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "show", "打开主窗口", true, None::<&str>)?;
+    let hide = MenuItem::with_id(app, "hide", "隐藏到托盘", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "退出 ListDungeon", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
+
+    let icon = match app.default_window_icon() {
+        Some(icon) => icon.clone(),
+        None => return Ok(()),
+    };
+
+    TrayIconBuilder::with_id("listdungeon-tray")
+        .icon(icon)
+        .tooltip("ListDungeon")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show_main_window(app),
+            "hide" => {
+                if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                    let _ = window.hide();
+                }
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                toggle_main_window_async(tray.app_handle().clone());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
+    let main_handler = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT),
+        Code::KeyL,
+    );
+    let widget_handler = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT),
+        Code::KeyW,
+    );
+    let main_register = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT),
+        Code::KeyL,
+    );
+    let widget_register = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT),
+        Code::KeyW,
+    );
+
+    if let Err(error) = app.handle().plugin(
+        tauri_plugin_global_shortcut::Builder::new().with_handler(
+            move |app: &tauri::AppHandle,
+                  shortcut: &Shortcut,
+                  event: ShortcutEvent| {
+                if event.state() != ShortcutState::Pressed {
+                    return;
+                }
+                if shortcut == &main_handler {
+                    toggle_main_window_async(app.clone());
+                } else if shortcut == &widget_handler {
+                    toggle_widget_async(app.clone());
+                }
+            },
+        )
+        .build(),
+    ) {
+        eprintln!("[shortcut] 插件初始化失败: {error}");
+        return Ok(());
+    }
+
+    let mut registered = Vec::new();
+    match app.global_shortcut().register(main_register) {
+        Ok(()) => registered.push("Ctrl+Alt+L".to_string()),
+        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+L 失败: {error}"),
+    }
+    match app.global_shortcut().register(widget_register) {
+        Ok(()) => registered.push("Ctrl+Alt+W".to_string()),
+        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+W 失败: {error}"),
+    }
+
+    if let Ok(mut list) = app.state::<SystemState>().shortcuts.lock() {
+        *list = registered;
+    }
+    Ok(())
+}
+
+fn unix_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn read_reminder_marks(conn: &Connection) -> serde_json::Map<String, Value> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = ?1",
+            rusqlite::params![REMINDER_META_KEY],
+            |row| row.get(0),
+        )
+        .ok();
+    raw.and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn reminder_tick(app: &tauri::AppHandle, conn: &Connection) -> Result<(), String> {
+    let has_meta: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'meta'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    if has_meta == 0 {
+        return Ok(());
+    }
+
+    let now = unix_ms();
+    let from = now - 10 * 60_000;
+    let rows: Vec<(String, String, i64)> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, title, remind_at FROM task
+                 WHERE deleted_at IS NULL AND status = 'open'
+                   AND remind_at IS NOT NULL
+                   AND remind_at <= ?1 AND remind_at >= ?2
+                 ORDER BY remind_at ASC LIMIT 50",
+            )
+            .map_err(|error| format!("REMINDER_PREPARE_FAILED: {error}"))?;
+        let mapped = stmt
+            .query_map(rusqlite::params![now, from], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?))
+            })
+            .map_err(|error| format!("REMINDER_QUERY_FAILED: {error}"))?;
+        mapped
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("REMINDER_STEP_FAILED: {error}"))?
+    };
+    if rows.is_empty() {
+        return Ok(());
+    }
+
+    let mut marks = read_reminder_marks(conn);
+    let mut changed = false;
+    for (task_id, title, remind_at) in rows {
+        let key = format!("{task_id}:{remind_at}");
+        if marks.contains_key(&key) {
+            continue;
+        }
+        marks.insert(key, Value::from(now));
+        changed = true;
+        let _ = notify_desktop(app.clone(), "冒险任务提醒".to_string(), title.clone());
+        let _ = app.emit(
+            REMINDER_EVENT,
+            serde_json::json!({
+                "taskId": task_id,
+                "title": title,
+                "remindAt": remind_at,
+            }),
+        );
+    }
+
+    if !changed {
+        return Ok(());
+    }
+
+    let cutoff = now - 7 * 24 * 60 * 60_000;
+    let stale: Vec<String> = marks
+        .iter()
+        .filter(|(_, value)| value.as_i64().map(|at| at < cutoff).unwrap_or(true))
+        .map(|(key, _)| key.clone())
+        .collect();
+    for key in stale {
+        marks.remove(&key);
+    }
+
+    let json = Value::Object(marks).to_string();
+    conn.execute(
+        "INSERT INTO meta(key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        rusqlite::params![REMINDER_META_KEY, json],
+    )
+    .map_err(|error| format!("REMINDER_META_WRITE_FAILED: {error}"))?;
+    Ok(())
+}
+
+fn start_reminder_scheduler(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let db_name = if cfg!(debug_assertions) {
+            "listdungeon-mock"
+        } else {
+            "listdungeon"
+        };
+        let mut conn: Option<Connection> = None;
+        loop {
+            if conn.is_none() {
+                match open_connection(&app, db_name) {
+                    Ok(opened) => conn = Some(opened),
+                    Err(error) => eprintln!("[reminder] 打开数据库失败: {error}"),
+                }
+            }
+            if let Some(connection) = conn.as_ref() {
+                if let Err(error) = reminder_tick(&app, connection) {
+                    eprintln!("[reminder] 检查提醒失败: {error}");
+                }
+            }
+            std::thread::sleep(Duration::from_secs(20));
+        }
+    });
+}
+
+#[derive(serde::Serialize)]
+struct SystemInfo {
+    version: String,
+    shortcuts: Vec<String>,
+}
+
+#[tauri::command]
+fn system_info(app: tauri::AppHandle, state: tauri::State<'_, SystemState>) -> SystemInfo {
+    SystemInfo {
+        version: app.package_info().version.to_string(),
+        shortcuts: state
+            .shortcuts
+            .lock()
+            .map(|list| list.clone())
+            .unwrap_or_default(),
+    }
+}
+
+#[tauri::command]
+async fn check_update(
+    app: tauri::AppHandle,
+    endpoint: String,
+) -> Result<Option<Value>, String> {
+    let url = Url::parse(endpoint.trim())
+        .map_err(|error| format!("UPDATE_ENDPOINT_INVALID: {error}"))?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url])
+        .map_err(|error| format!("UPDATE_ENDPOINT_REJECTED: {error}"))?
+        .build()
+        .map_err(|error| format!("UPDATE_BUILD_FAILED: {error}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|error| format!("UPDATE_CHECK_FAILED: {error}"))?;
+    Ok(update.map(|update| {
+        serde_json::json!({
+            "version": update.version,
+            "currentVersion": update.current_version,
+            "notes": update.body,
+            "date": update.date.map(|date| date.to_string()),
+        })
+    }))
+}
+
+#[tauri::command]
+async fn install_update(
+    app: tauri::AppHandle,
+    endpoint: String,
+) -> Result<(), String> {
+    let url = Url::parse(endpoint.trim())
+        .map_err(|error| format!("UPDATE_ENDPOINT_INVALID: {error}"))?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url])
+        .map_err(|error| format!("UPDATE_ENDPOINT_REJECTED: {error}"))?
+        .build()
+        .map_err(|error| format!("UPDATE_BUILD_FAILED: {error}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|error| format!("UPDATE_CHECK_FAILED: {error}"))?;
+    let Some(update) = update else {
+        return Ok(());
+    };
+    let handle = app.clone();
+    update
+        .download_and_install(
+            move |chunk_length, content_length| {
+                let _ = handle.emit(
+                    UPDATE_PROGRESS_EVENT,
+                    serde_json::json!({
+                        "chunk": chunk_length,
+                        "total": content_length,
+                    }),
+                );
+            },
+            || {},
+        )
+        .await
+        .map_err(|error| format!("UPDATE_INSTALL_FAILED: {error}"))?;
+    app.restart()
+}
+
 const QUEST_WIDGET_LABEL: &str = "quest-widget";
 
 /// 桌面待办悬浮窗：首次点击创建在右上角，之后只切换显示/隐藏。
@@ -383,6 +733,7 @@ async fn toggle_quest_widget(app: tauri::AppHandle) -> Result<bool, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(SystemState::default())
         .setup(|app| {
             #[cfg(windows)]
             {
@@ -395,14 +746,38 @@ pub fn run() {
                 set_process_app_id(&app_id);
                 register_notification_identity(&app_id, &display_name);
             }
+
+            if let Err(error) = setup_tray(app) {
+                eprintln!("[tray] 创建托盘失败: {error}");
+            }
+            if let Err(error) = setup_shortcuts(app) {
+                eprintln!("[shortcut] 初始化失败: {error}");
+            }
+            start_reminder_scheduler(app.handle().clone());
+
+            let launched_hidden = std::env::args().any(|arg| arg == "--hidden");
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                if launched_hidden {
+                    let _ = window.hide();
+                } else {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
             Ok(())
         })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 let _ = window.unminimize();
+                let _ = window.show();
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--hidden"]),
+        ))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 // 悬浮窗的位置由前端 localStorage 记忆，避免“上次是隐藏状态”时又被恢复成隐藏
@@ -411,6 +786,15 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .on_window_event(|window, event| {
+            if window.label() != MAIN_WINDOW {
+                return;
+            }
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .manage(DbState::default())
         .invoke_handler(tauri::generate_handler![
             db_exec,
@@ -422,7 +806,10 @@ pub fn run() {
             file_write_text,
             file_read_base64,
             notify_desktop,
-            toggle_quest_widget
+            toggle_quest_widget,
+            system_info,
+            check_update,
+            install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running ListDungeon");

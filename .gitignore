@@ -19,3 +19,6 @@ Thumbs.db
 *.log
 npm-debug.log*
 shots/
+
+# updater signing key (local only)
+src-tauri/.keys/
