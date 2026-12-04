@@ -125,6 +125,19 @@ const newTagName = ref('');
 const tagEditName = ref('');
 const tagEditDraft = ref('');
 
+const TAG_PREVIEW = 8;
+const MOTTO_PREVIEW = 8;
+const tagsExpanded = ref(false);
+const mottosExpanded = ref(false);
+const visibleTags = computed(() =>
+  tagsExpanded.value ? taskTags.value : taskTags.value.slice(0, TAG_PREVIEW),
+);
+const visibleMottos = computed(() =>
+  mottosExpanded.value
+    ? mottoItems.value
+    : mottoItems.value.slice(0, MOTTO_PREVIEW),
+);
+
 const MAX_MOTTO_LENGTH = 60;
 const mottoDialogVisible = ref(false);
 const mottoEditId = ref('');
@@ -155,6 +168,7 @@ function saveMotto(value: string): void {
   }
   mottoError.value = '';
   mottoDialogVisible.value = false;
+  mottosExpanded.value = true;
   showToast(mottoEditId.value ? '已保存' : '已添加');
 }
 
@@ -211,6 +225,7 @@ async function createTag(): Promise<void> {
     const database = await getDatabase();
     await createTaskTag(database, name);
     newTagName.value = '';
+    tagsExpanded.value = true;
     await refreshTags();
     void reloadTaskTags();
   } catch (errorValue) {
@@ -451,7 +466,7 @@ async function clearAllData(): Promise<void> {
   const ok = await confirmModal({
     title: '清空全部数据',
     content:
-      '会删除所有任务、技能卡、复习、专注和成长记录；学习计划、标签配色方案等设置会保留。此操作不可恢复，建议先导出备份。',
+      '会删除所有任务、技能卡、复习、专注和成长记录；学习计划、外观等设置会保留。此操作不可恢复，建议先导出备份。',
     confirmText: '清空数据',
     danger: true,
   });
@@ -665,29 +680,72 @@ onMounted(() => {
           </section>
 
           <section class="panel">
-            <div class="panel-title">任务</div>
-            <button
-              type="button"
-              class="setting-row"
-              role="switch"
-              :aria-checked="questView.quadrantEnabled"
-              @click="questView.setQuadrantEnabled(!questView.quadrantEnabled)"
-            >
-              <span class="setting-label">启用四象限</span>
-              <span
-                class="setting-switch"
-                :class="{ 'is-on': questView.quadrantEnabled }"
-              >
-                <span class="setting-switch-knob" />
-              </span>
-            </button>
-            <div class="hint">
-              开启后，任务编辑器可选重要 / 紧急象限；右键菜单可直接移动任务。
+            <div class="panel-title">数据</div>
+            <div class="data-stats">
+              <div class="data-stat">
+                <span class="data-num">{{ formatCount(stats.task) }}</span>
+                <span class="data-label">任务</span>
+              </div>
+              <div class="data-stat">
+                <span class="data-num">{{ formatCount(stats.card) }}</span>
+                <span class="data-label">卡片</span>
+              </div>
+              <div class="data-stat">
+                <span class="data-num">{{ formatCount(stats.review) }}</span>
+                <span class="data-label">复习记录</span>
+              </div>
             </div>
-          </section>
 
+            <div class="data-row">
+              <span class="data-row-label">数据库占用</span>
+              <span class="data-row-value">{{ sizeText }}</span>
+            </div>
+            <div class="data-row">
+              <span class="data-row-label">上次备份</span>
+              <span class="data-row-value">{{ lastBackupText }}</span>
+            </div>
+
+            <div v-if="dataError" class="setting-error">{{ dataError }}</div>
+
+            <div class="panel-actions">
+              <PixelButton
+                size="sm"
+                :disabled="busy !== ''"
+                @click="exportBackup"
+              >
+                {{ busy === 'export' ? '导出中…' : '导出为文件' }}
+              </PixelButton>
+              <PixelButton
+                size="sm"
+                variant="ghost"
+                :disabled="busy !== ''"
+                @click="importBackup"
+              >
+                {{ busy === 'import' ? '导入中…' : '从文件导入' }}
+              </PixelButton>
+              <PixelButton
+                size="sm"
+                variant="danger"
+                :disabled="busy !== ''"
+                @click="clearAllData"
+              >
+                {{ busy === 'clear' ? '清空中…' : '清空全部数据' }}
+              </PixelButton>
+            </div>
+            <div class="hint">清空不可恢复，建议先导出备份。</div>
+
+            <div v-if="dataMessage" class="data-message">{{ dataMessage }}</div>
+          </section>
+        </div>
+
+        <div class="settings-col">
           <section class="panel">
-            <div class="panel-title">标签</div>
+            <div class="panel-title">
+              标签
+              <span v-if="taskTags.length" class="title-count">{{
+                taskTags.length
+              }}</span>
+            </div>
             <form class="tag-create" @submit.prevent="createTag">
               <input
                 v-model="newTagName"
@@ -706,7 +764,7 @@ onMounted(() => {
             </form>
 
             <div v-if="taskTags.length" class="tag-list">
-              <div v-for="tag in taskTags" :key="tag.name" class="tag-row">
+              <div v-for="tag in visibleTags" :key="tag.name" class="tag-row">
                 <span
                   class="tag-dot"
                   :class="`is-${tag.color}`"
@@ -767,17 +825,28 @@ onMounted(() => {
             <div v-else class="hint">
               还没有标签。可以先建一个空标签，之后再挂到任务上。
             </div>
-            <div class="hint">
-              删除标签会同时从所有任务上移除；改名成已有标签会自动合并。
+            <button
+              v-if="taskTags.length > TAG_PREVIEW"
+              type="button"
+              class="link-btn"
+              @click="tagsExpanded = !tagsExpanded"
+            >
+              {{ tagsExpanded ? '收起' : `展开全部 ${taskTags.length} 个标签` }}
+            </button>
+            <div class="hint list-hint">
+              改名成已有标签会自动合并；删除会从所有任务上移除。
             </div>
             <div v-if="tagError" class="setting-error">{{ tagError }}</div>
           </section>
 
           <section class="panel">
-            <div class="panel-title">励志语句</div>
+            <div class="panel-title">
+              励志语句
+              <span class="title-count">{{ mottoItems.length }}</span>
+            </div>
             <div v-if="mottoItems.length" class="motto-list">
               <div
-                v-for="item in mottoItems"
+                v-for="item in visibleMottos"
                 :key="item.id"
                 class="motto-row"
               >
@@ -801,6 +870,14 @@ onMounted(() => {
               </div>
             </div>
             <div v-else class="hint">还没有励志语句。</div>
+            <button
+              v-if="mottoItems.length > MOTTO_PREVIEW"
+              type="button"
+              class="link-btn"
+              @click="mottosExpanded = !mottosExpanded"
+            >
+              {{ mottosExpanded ? '收起' : `展开全部 ${mottoItems.length} 句` }}
+            </button>
             <div class="panel-actions">
               <PixelButton size="sm" @click="openMottoCreate">
                 添加语句
@@ -819,6 +896,45 @@ onMounted(() => {
         </div>
 
         <div class="settings-col">
+          <section class="panel">
+            <div class="panel-title">任务</div>
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="questView.quadrantEnabled"
+              @click="questView.setQuadrantEnabled(!questView.quadrantEnabled)"
+            >
+              <span class="setting-label">启用四象限</span>
+              <span
+                class="setting-switch"
+                :class="{ 'is-on': questView.quadrantEnabled }"
+              >
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+            <div class="hint">
+              开启后，任务编辑器可选重要 / 紧急象限；右键菜单可直接移动任务。
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">外观</div>
+            <div class="option-list">
+              <button
+                v-for="item in THEME_OPTIONS"
+                :key="item.id"
+                type="button"
+                class="option-row"
+                :class="{ 'is-active': theme.theme === item.id }"
+                @click="theme.setTheme(item.id)"
+              >
+                <span class="option-label">{{ item.name }}</span>
+                <span class="option-radio" />
+              </button>
+            </div>
+          </section>
+
           <section class="panel">
             <div class="panel-title">系统</div>
 
@@ -892,89 +1008,18 @@ onMounted(() => {
                 >
                   下载并安装 v{{ updateInfo.version }}
                 </PixelButton>
-                <button
-                  type="button"
-                  class="link-btn"
+                <PixelButton
+                  size="sm"
+                  variant="ghost"
                   @click="openUpdateEndpoint"
                 >
                   更新源：{{ endpointLabel }}
-                </button>
+                </PixelButton>
               </div>
               <div v-if="updateStatus" class="update-status">
                 {{ updateStatus }}
               </div>
             </div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-title">外观</div>
-            <div class="option-list">
-              <button
-                v-for="item in THEME_OPTIONS"
-                :key="item.id"
-                type="button"
-                class="option-row"
-                :class="{ 'is-active': theme.theme === item.id }"
-                @click="theme.setTheme(item.id)"
-              >
-                <span class="option-label">{{ item.name }}</span>
-                <span class="option-radio" />
-              </button>
-            </div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-title">数据</div>
-            <div class="data-stats">
-              <div class="data-stat">
-                <span class="data-num">{{ formatCount(stats.task) }}</span>
-                <span class="data-label">任务</span>
-              </div>
-              <div class="data-stat">
-                <span class="data-num">{{ formatCount(stats.card) }}</span>
-                <span class="data-label">卡片</span>
-              </div>
-              <div class="data-stat">
-                <span class="data-num">{{ formatCount(stats.review) }}</span>
-                <span class="data-label">复习记录</span>
-              </div>
-            </div>
-
-            <div class="data-row">
-              <span class="data-row-label">数据库占用</span>
-              <span class="data-row-value">{{ sizeText }}</span>
-            </div>
-            <div class="data-row">
-              <span class="data-row-label">上次备份</span>
-              <span class="data-row-value">{{ lastBackupText }}</span>
-            </div>
-
-            <div v-if="dataError" class="setting-error">{{ dataError }}</div>
-
-            <div class="panel-actions">
-              <PixelButton :disabled="busy !== ''" @click="exportBackup">
-                {{ busy === 'export' ? '导出中…' : '导出为文件' }}
-              </PixelButton>
-              <PixelButton
-                variant="ghost"
-                :disabled="busy !== ''"
-                @click="importBackup"
-              >
-                {{ busy === 'import' ? '导入中…' : '从文件导入' }}
-              </PixelButton>
-              <PixelButton
-                variant="danger"
-                :disabled="busy !== ''"
-                @click="clearAllData"
-              >
-                {{ busy === 'clear' ? '清空中…' : '清空全部数据' }}
-              </PixelButton>
-            </div>
-            <div class="hint">
-              清空会删除所有任务、卡片和记录，学习计划与外观设置保留；不可恢复，建议先导出备份。
-            </div>
-
-            <div v-if="dataMessage" class="data-message">{{ dataMessage }}</div>
           </section>
         </div>
       </div>
@@ -1022,12 +1067,12 @@ onMounted(() => {
 }
 
 .page-inner {
-  max-width: 920px;
+  max-width: 1180px;
 }
 
 .settings-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   align-items: start;
 }
@@ -1044,10 +1089,58 @@ onMounted(() => {
   margin-top: 0;
 }
 
-@media (max-width: 860px) {
+/* 两列：学习 + 数据在左，应用设置在右，内容管理（标签 / 励志）横跨底部并排。 */
+@media (max-width: 1140px) {
+  .settings-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-col:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .settings-col:nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .settings-col:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 880px) {
   .settings-columns {
     grid-template-columns: 1fr;
   }
+
+  .settings-col:nth-child(1),
+  .settings-col:nth-child(2),
+  .settings-col:nth-child(3) {
+    grid-column: auto;
+    grid-row: auto;
+    grid-template-columns: 1fr;
+  }
+
+  /* 窄屏单列时，应用设置排在内容管理之前。 */
+  .settings-col:nth-child(2) {
+    order: 3;
+  }
+
+  .settings-col:nth-child(3) {
+    order: 2;
+  }
+}
+
+.title-count {
+  margin-left: auto;
+  font-size: var(--ld-fs-micro);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-muted);
 }
 
 .saved-hint {
@@ -1125,8 +1218,8 @@ onMounted(() => {
 }
 
 .preset-chip {
-  min-height: 30px;
-  padding: 0 12px;
+  min-height: 28px;
+  padding: 0 10px;
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -1240,8 +1333,21 @@ onMounted(() => {
 .panel-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-top: 12px;
+}
+
+.panel-actions .link-btn {
+  margin-top: 0;
+}
+
+.panel-actions + .hint {
+  margin-top: 8px;
+}
+
+.list-hint {
+  margin-top: 6px;
 }
 
 .setting-row:disabled {
@@ -1297,10 +1403,6 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   margin-top: 8px;
-}
-
-.update-actions .link-btn {
-  margin-top: 0;
 }
 
 .update-status {
@@ -1413,7 +1515,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 0;
+  padding: 5px 0;
   border-top: 1px dashed var(--ld-line);
 }
 
@@ -1421,7 +1523,7 @@ onMounted(() => {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  padding: 0;
+  padding: 3px 0;
   background: none;
   border: 0;
   font: inherit;
@@ -1449,12 +1551,12 @@ onMounted(() => {
 .tag-colors {
   display: flex;
   flex: none;
-  gap: 3px;
+  gap: 4px;
 }
 
 .tag-color {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   padding: 0;
   background-color: var(--ld-tag-auto);
   border: 1px solid transparent;
@@ -1496,8 +1598,8 @@ onMounted(() => {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   background: none;
   border: 0;
@@ -1524,7 +1626,7 @@ onMounted(() => {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 7px 0;
+  padding: 6px 0;
   border-top: 1px dashed var(--ld-line);
 }
 
@@ -1552,8 +1654,8 @@ onMounted(() => {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   background: none;
   border: 0;
