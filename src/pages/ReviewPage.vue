@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRouter, useRoute } from 'vue-router';
 import PixelButton from '@/components/pixel/PixelButton.vue';
@@ -45,6 +45,17 @@ const {
 const showCandidates = ref(false);
 const showHelp = ref(false);
 const selectedDeck = ref(deckId.value ?? '');
+const cardEl = ref<HTMLElement | null>(null);
+
+// 换卡时回到顶部，避免沿用上一张卡长答案的滚动位置。
+watch(
+  () => current.value?.card.id,
+  () => {
+    void nextTick(() => {
+      if (cardEl.value) cardEl.value.scrollTop = 0;
+    });
+  },
+);
 
 const deckOptions = computed(() => [
   { value: '', label: '全部技能系' },
@@ -299,6 +310,7 @@ onUnmounted(() => {
       </div>
 
       <div
+        ref="cardEl"
         class="review-card"
         :class="{ 'is-revealed': revealed }"
         @click="review.toggleReveal()"
