@@ -4,6 +4,7 @@ import {
   firstOccurrence,
   isRepeatingRule,
   nextOccurrence,
+  occursOn,
   parseRepeatSpec,
   repeatModeOf,
   weekdayOf,
@@ -193,6 +194,33 @@ describe('range mode', () => {
     expect(nextOccurrence(rule, end - DAY, end - DAY, TZ)).toBe(end);
     // 最后一天完成后不再生成
     expect(nextOccurrence(rule, end, end, TZ)).toBeNull();
+  });
+});
+
+describe('occursOn', () => {
+  it('matches daily and weekly occurrences from the anchor', () => {
+    expect(occursOn('daily', T0, T0, TZ)).toBe(true);
+    expect(occursOn('daily', T0, T0 + 5 * DAY, TZ)).toBe(true);
+    expect(occursOn('daily', T0, T0 - DAY, TZ)).toBe(false);
+    expect(occursOn('weekly', T0, T0 + 7 * DAY, TZ)).toBe(true);
+    expect(occursOn('weekly', T0, T0 + 3 * DAY, TZ)).toBe(false);
+    expect(occursOn('weekly:1,4', T0, T0 + DAY, TZ)).toBe(true);
+    expect(occursOn('weekly:1,4', T0, T0 + 2 * DAY, TZ)).toBe(false);
+  });
+
+  it('matches range rules inside the date window only', () => {
+    const rule = 'range:2026-12-09:2026-12-15';
+    const start = Date.UTC(2026, 11, 9, 2, 0, 0);
+    const middle = Date.UTC(2026, 11, 12, 2, 0, 0);
+    const after = Date.UTC(2026, 11, 16, 2, 0, 0);
+    expect(occursOn(rule, start, start, TZ)).toBe(true);
+    expect(occursOn(rule, start, middle, TZ)).toBe(true);
+    expect(occursOn(rule, start, after, TZ)).toBe(false);
+  });
+
+  it('returns false for non-repeating rules', () => {
+    expect(occursOn('none', T0, T0, TZ)).toBe(false);
+    expect(occursOn('custom', T0, T0, TZ)).toBe(false);
   });
 });
 
