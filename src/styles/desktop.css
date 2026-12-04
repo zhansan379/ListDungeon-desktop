@@ -122,50 +122,6 @@ body.is-resizing-pane * {
   padding: 18px 10px 14px;
 }
 
-.sidebar-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 6px 16px;
-  overflow: hidden;
-  transition:
-    gap var(--ld-dur-move) var(--ld-ease-travel),
-    padding var(--ld-dur-move) var(--ld-ease-travel);
-}
-
-.sidebar-brand-text {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  opacity: 1;
-  transform: translateX(0);
-  transition:
-    opacity var(--ld-dur-feedback) var(--ld-ease-feedback),
-    transform var(--ld-dur-move) var(--ld-ease-travel);
-  transition-delay: 160ms;
-}
-
-.sidebar-mark {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  font-size: var(--ld-fs-section);
-  font-weight: 700;
-  color: var(--ld-on-accent);
-  background-color: var(--ld-accent);
-  border: var(--ld-stroke-w) solid var(--ld-stroke);
-}
-
-.sidebar-name {
-  font-size: var(--ld-fs-section);
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  color: var(--ld-ink);
-}
-
 .sidebar-nav {
   display: flex;
   flex-direction: column;
@@ -310,17 +266,6 @@ body.is-resizing-pane * {
 }
 
 /* 收缩态：图标居中成一条窄轨，文字全部淡出 */
-.app-sidebar.is-collapsed .sidebar-brand {
-  gap: 0;
-  padding: 2px 2px 16px;
-}
-
-.app-sidebar.is-collapsed .sidebar-brand-text {
-  opacity: 0;
-  transform: translateX(-6px);
-  transition-delay: 0ms;
-}
-
 .app-sidebar.is-collapsed .nav-item,
 .app-sidebar.is-collapsed .sidebar-toggle {
   gap: 0;
@@ -330,8 +275,7 @@ body.is-resizing-pane * {
 
 .app-sidebar.is-collapsed .nav-label,
 .app-sidebar.is-collapsed .nav-count,
-.app-sidebar.is-collapsed .sidebar-toggle-text,
-.app-sidebar.is-collapsed .sidebar-brand-text {
+.app-sidebar.is-collapsed .sidebar-toggle-text {
   transition-duration: var(--ld-dur-tap);
 }
 

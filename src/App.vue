@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, watch } from 'vue';
 import { RouterView, useRouter } from 'vue-router';
 import AppSidebar from '@/components/AppSidebar.vue';
+import AppTitleBar from '@/components/AppTitleBar.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import LevelUpDialog from '@/components/LevelUpDialog.vue';
 import { useThemeStore } from '@/stores/theme';
@@ -176,10 +177,13 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell ld-page" :class="themeClass">
-    <AppSidebar />
-    <main class="app-main">
-      <RouterView />
-    </main>
+    <AppTitleBar />
+    <div class="app-body">
+      <AppSidebar />
+      <main class="app-main">
+        <RouterView />
+      </main>
+    </div>
 
     <ConfirmDialog />
 
@@ -203,3 +207,15 @@ onUnmounted(() => {
     />
   </div>
 </template>
+
+<style scoped>
+.app-shell {
+  flex-direction: column;
+}
+
+.app-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+</style>

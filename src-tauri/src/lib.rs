@@ -757,6 +757,8 @@ pub fn run() {
 
             let launched_hidden = std::env::args().any(|arg| arg == "--hidden");
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                // 运行期再设一次，避免旧配置或窗口状态插件带回原生标题栏。
+                let _ = window.set_decorations(false);
                 if launched_hidden {
                     let _ = window.hide();
                 } else {

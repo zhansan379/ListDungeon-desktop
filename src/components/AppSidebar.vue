@@ -74,15 +74,6 @@ function openFocus(): void {
 
 <template>
   <aside class="app-sidebar" :class="{ 'is-collapsed': collapsed }">
-    <div class="sidebar-brand">
-      <div class="sidebar-mark" aria-hidden="true">
-        <PixelIcon name="brand" :size="18" />
-      </div>
-      <div class="sidebar-brand-text">
-        <div class="sidebar-name">ListDungeon</div>
-      </div>
-    </div>
-
     <nav id="sidebar-nav" class="sidebar-nav" aria-label="主导航">
       <button
         v-for="item in navItems"
@@ -146,10 +137,6 @@ function openFocus(): void {
 .nav-glyph :deep(.pxi),
 .toggle-glyph :deep(.pxi) {
   background-color: currentColor;
-}
-
-.sidebar-mark :deep(.pxi) {
-  background-color: var(--ld-on-accent);
 }
 
 .focus-pill-tag {
