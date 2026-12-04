@@ -61,46 +61,6 @@ export async function listenOpenTask(
   });
 }
 
-const START_FOCUS_EVENT = 'listdungeon-start-focus';
-
-export interface FocusStartRequest {
-  taskId: string;
-  taskTitle: string;
-  tags: string[];
-  minutes: number;
-}
-
-/** 悬浮窗里「开始专注」：用默认时长直接开一轮，不再逐次弹时长选择。 */
-export async function startFocusInMainWindow(
-  request: FocusStartRequest,
-): Promise<void> {
-  if (!isTauriRuntime()) {
-    window.open(
-      `/#/quests?task=${encodeURIComponent(request.taskId)}`,
-      '_blank',
-    );
-    return;
-  }
-  await bringMainWindowFront();
-  const { emit } = await import('@tauri-apps/api/event');
-  await emit(START_FOCUS_EVENT, request);
-}
-
-export async function listenStartFocus(
-  handler: (request: FocusStartRequest) => void,
-): Promise<() => void> {
-  if (!isTauriRuntime()) return () => {};
-  const { listen } = await import('@tauri-apps/api/event');
-  return listen<FocusStartRequest>(START_FOCUS_EVENT, (event) => {
-    const payload = event.payload;
-    if (!payload?.taskId || !payload.taskTitle || payload.minutes <= 0) return;
-    handler({
-      ...payload,
-      tags: Array.isArray(payload.tags) ? payload.tags : [],
-    });
-  });
-}
-
 const OPEN_FOCUS_EVENT = 'listdungeon-open-focus';
 
 /** 悬浮窗里「打开专注页」：把主窗口带到前台并切到 /focus。 */

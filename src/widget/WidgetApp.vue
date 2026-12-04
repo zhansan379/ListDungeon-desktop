@@ -23,7 +23,6 @@ import {
 import {
   openFocusPageInMainWindow,
   openTaskInMainWindow,
-  startFocusInMainWindow,
 } from '@/platform/questSync';
 import {
   sendFocusCommand,
@@ -115,11 +114,12 @@ function setWidgetMode(mode: FloatingWidgetMode): void {
   storage.set(FLOATING_WIDGET_MODE_KEY, mode);
 }
 
+/** 从任务菜单开始专注：只在背后起计时，不把主窗口和专注页顶到前面。 */
 async function startFocus(task: TaskListItem): Promise<void> {
   actionError.value = '';
   markStarting();
   try {
-    await startFocusInMainWindow({
+    await sendFocusCommand('start', {
       taskId: task.id,
       taskTitle: task.title,
       tags: parseTaskTags(task.tags),

@@ -27,7 +27,6 @@ import {
   listenOpenFocus,
   listenOpenTask,
   listenQuestsChanged,
-  listenStartFocus,
   notifyQuestsChanged,
 } from '@/platform/questSync';
 import {
@@ -96,7 +95,6 @@ function onVisibilityChange(): void {
 let unsubscribeReminder: (() => void) | null = null;
 let unsubscribeQuests: (() => void) | null = null;
 let unsubscribeOpenTask: (() => void) | null = null;
-let unsubscribeStartFocus: (() => void) | null = null;
 let unsubscribeOpenFocus: (() => void) | null = null;
 let unsubscribeFocusCommand: (() => void) | null = null;
 
@@ -181,27 +179,6 @@ onMounted(() => {
     unsubscribeOpenTask = unlisten;
   });
 
-  void listenStartFocus((request) => {
-    if (focus.active) {
-      void router.push('/focus');
-      return;
-    }
-    void focus
-      .start({
-        taskId: request.taskId,
-        taskTitle: request.taskTitle,
-        tags: request.tags,
-        mode: 'countdown',
-        plannedMs: request.minutes * 60_000,
-      })
-      .then((started) => {
-        if (started || focus.active) void router.push('/focus');
-      })
-      .catch(() => {});
-  }).then((unlisten) => {
-    unsubscribeStartFocus = unlisten;
-  });
-
   void listenOpenFocus(() => {
     void router.push('/focus');
   }).then((unlisten) => {
@@ -228,7 +205,6 @@ onUnmounted(() => {
   unsubscribeReminder?.();
   unsubscribeQuests?.();
   unsubscribeOpenTask?.();
-  unsubscribeStartFocus?.();
   unsubscribeOpenFocus?.();
   unsubscribeFocusCommand?.();
   document.removeEventListener('visibilitychange', onVisibilityChange);
