@@ -5,6 +5,7 @@ import {
   focusXpForDuration,
   formatFocusDuration,
   splitFocusHours,
+  splitTaskSpans,
   suggestBreakMs,
   workOvertimeMs,
 } from '../src/domain/focus';
@@ -65,6 +66,62 @@ describe('focus domain', () => {
     );
     expect(byHour[10]).toBe(10 * MINUTE);
     expect(byHour[11]).toBe(20 * MINUTE);
+  });
+
+  it('splits a round by task span and allocates flow time from the end', () => {
+    const spans = [
+      { at: T0, taskId: 'a', taskTitle: '任务 A', tags: [] },
+      { at: T0 + 12 * MINUTE, taskId: 'b', taskTitle: '任务 B', tags: [] },
+    ];
+    const slices = splitTaskSpans(
+      [{ start: T0, end: T0 + 30 * MINUTE }],
+      spans,
+      T0 + 30 * MINUTE,
+      5 * MINUTE,
+    );
+    expect(
+      slices.map((slice) => [slice.span.taskId, slice.durationMs]),
+    ).toEqual([
+      ['a', 12 * MINUTE],
+      ['b', 18 * MINUTE],
+    ]);
+    expect(slices[0].overtimeMs).toBe(0);
+    expect(slices[1].overtimeMs).toBe(5 * MINUTE);
+    expect(slices[1].plannedMs).toBe(13 * MINUTE);
+  });
+
+  it('keeps pause gaps out of each task slice', () => {
+    const spans = [
+      { at: T0, taskId: 'a', taskTitle: 'A', tags: [] },
+      { at: T0 + 10 * MINUTE, taskId: 'b', taskTitle: 'B', tags: [] },
+    ];
+    const slices = splitTaskSpans(
+      [
+        { start: T0, end: T0 + 5 * MINUTE },
+        { start: T0 + 20 * MINUTE, end: T0 + 30 * MINUTE },
+      ],
+      spans,
+      T0 + 30 * MINUTE,
+    );
+    expect(slices.map((slice) => slice.durationMs)).toEqual([
+      5 * MINUTE,
+      10 * MINUTE,
+    ]);
+  });
+
+  it('spills overtime past the last task back to earlier spans', () => {
+    const spans = [
+      { at: T0, taskId: 'a', taskTitle: 'A', tags: [] },
+      { at: T0 + 27 * MINUTE, taskId: 'b', taskTitle: 'B', tags: [] },
+    ];
+    const slices = splitTaskSpans(
+      [{ start: T0, end: T0 + 30 * MINUTE }],
+      spans,
+      T0 + 30 * MINUTE,
+      5 * MINUTE,
+    );
+    expect(slices[1].overtimeMs).toBe(3 * MINUTE);
+    expect(slices[0].overtimeMs).toBe(2 * MINUTE);
   });
 
   it('groups sessions by task and merges the tail into 其他', () => {

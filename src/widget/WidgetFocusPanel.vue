@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import WidgetDialog from './WidgetDialog.vue';
 import type { ActiveFocusTimer } from '@/domain/focus';
 
 const props = defineProps<{
   timer: ActiveFocusTimer | null;
   starting: boolean;
+  running: boolean;
   isFlow: boolean;
+  breakMs: number;
+  focusMinutes: number;
   clock: string;
   status: string;
   progress: number;
@@ -13,7 +17,13 @@ const props = defineProps<{
   error: string;
 }>();
 
-const emit = defineEmits<{ openFocus: [] }>();
+const emit = defineEmits<{
+  start: [];
+  openFocus: [];
+  toggle: [];
+  break: [];
+  finish: [];
+}>();
 
 const RING_RADIUS = 52;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -22,6 +32,35 @@ const ringVisible = computed(
   () => props.showRing && props.timer?.mode === 'countdown',
 );
 const ringOffset = computed(() => RING_CIRCUMFERENCE * (1 - props.progress));
+const breakLabel = computed(
+  () => `休息 ${Math.max(1, Math.round(props.breakMs / 60_000))} 分`,
+);
+const confirmFinish = ref(false);
+
+/** 点完按钮主动失焦，避免下一次空格被按钮原生激活吃掉。 */
+function releaseFocus(event: MouseEvent): void {
+  (event.currentTarget as HTMLElement | null)?.blur();
+}
+
+function requestToggle(event: MouseEvent): void {
+  releaseFocus(event);
+  emit('toggle');
+}
+
+function requestBreak(event: MouseEvent): void {
+  releaseFocus(event);
+  emit('break');
+}
+
+function requestFinish(event: MouseEvent): void {
+  releaseFocus(event);
+  confirmFinish.value = true;
+}
+
+function confirmFinishNow(): void {
+  confirmFinish.value = false;
+  emit('finish');
+}
 </script>
 
 <template>
@@ -65,9 +104,48 @@ const ringOffset = computed(() => RING_CIRCUMFERENCE * (1 - props.progress));
         </span>
       </div>
       <div class="widget-focus-status">{{ status }}</div>
+
+      <div class="widget-focus-actions">
+        <button
+          type="button"
+          class="widget-choice widget-focus-btn is-primary"
+          title="暂停 / 继续（空格）"
+          @click="requestToggle"
+        >
+          {{ running ? '暂停' : '继续' }}
+        </button>
+        <button
+          v-if="timer.phase === 'break'"
+          type="button"
+          class="widget-choice widget-focus-btn"
+          title="结束休息（B）"
+          @click="requestBreak"
+        >
+          结束休息
+        </button>
+        <button
+          v-else-if="breakMs > 0"
+          type="button"
+          class="widget-choice widget-focus-btn"
+          title="开始休息（B）"
+          @click="requestBreak"
+        >
+          {{ breakLabel }}
+        </button>
+        <button
+          v-if="timer.phase === 'work'"
+          type="button"
+          class="widget-choice widget-focus-btn"
+          title="结束本轮（F）"
+          @click="requestFinish"
+        >
+          结束本轮
+        </button>
+      </div>
+
       <button
         type="button"
-        class="widget-choice widget-focus-open"
+        class="widget-focus-link"
         @click="emit('openFocus')"
       >
         打开专注页
@@ -79,15 +157,49 @@ const ringOffset = computed(() => RING_CIRCUMFERENCE * (1 - props.progress));
       </div>
       <button
         type="button"
-        class="widget-choice widget-focus-open"
+        class="widget-choice widget-focus-btn is-primary"
+        :disabled="starting"
+        title="按默认时长开始自由专注"
+        @click="emit('start')"
+      >
+        开始专注 {{ focusMinutes }} 分
+      </button>
+      <button
+        type="button"
+        class="widget-focus-link"
         @click="emit('openFocus')"
       >
-        去专注页
+        打开专注页
       </button>
     </div>
     <div v-if="error" class="widget-error" role="alert">
       {{ error }}
     </div>
+
+    <WidgetDialog
+      v-if="confirmFinish"
+      :visible="true"
+      title="结束本轮"
+      close-label="关闭结束确认"
+      @close="confirmFinish = false"
+    >
+      <p class="widget-dialog-text">
+        结束后会记录本轮的专注时长，随时可以再来一轮。
+      </p>
+      <template #actions>
+        <button
+          type="button"
+          class="widget-choice"
+          data-autofocus
+          @click="confirmFinish = false"
+        >
+          取消
+        </button>
+        <button type="button" class="widget-choice" @click="confirmFinishNow">
+          结束本轮
+        </button>
+      </template>
+    </WidgetDialog>
   </div>
 </template>
 
@@ -175,11 +287,53 @@ const ringOffset = computed(() => RING_CIRCUMFERENCE * (1 - props.progress));
   color: var(--wg-muted);
 }
 
-.widget-choice.widget-focus-open {
+.widget-focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: min(100%, 300px);
+  margin-top: 2px;
+}
+
+.widget-focus-btn {
+  flex: 1 1 0;
+  min-width: 74px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.widget-focus-btn.is-primary {
+  background-color: var(--wg-accent);
+  border-color: var(--wg-accent);
+  font-weight: 700;
+  color: var(--wg-accent-ink);
+}
+
+.widget-focus-btn.is-primary:hover {
+  background-color: var(--wg-accent);
+  filter: brightness(1.06);
+}
+
+.widget-focus-empty .widget-focus-btn {
   flex: none;
-  min-width: 96px;
-  min-height: 30px;
+  min-width: 168px;
   padding: 0 14px;
+}
+
+.widget-focus-link {
+  min-height: 24px;
+  padding: 2px 4px;
+  background: transparent;
+  border: 0;
+  font-size: var(--ld-fs-micro);
+  color: var(--wg-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.widget-focus-link:hover {
+  color: var(--wg-text);
 }
 
 .widget-focus-empty {

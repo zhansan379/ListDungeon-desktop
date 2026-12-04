@@ -6,6 +6,7 @@ import {
   type FocusSegment,
   type FocusSessionLike,
   type FocusStats,
+  type FocusTaskSpan,
 } from '../../domain/focus';
 import { localDateToEpochInZone, shiftLocalDate } from '../../domain/time';
 import type { FocusSessionRow } from '../rows';
@@ -28,6 +29,27 @@ function parseSegments(raw: unknown): FocusSegment[] {
     if (end > start) segments.push({ start, end });
   }
   return segments;
+}
+
+function parseTaskSpans(raw: unknown): FocusTaskSpan[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const spans: FocusTaskSpan[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const value = item as Partial<FocusTaskSpan>;
+    if (!isFiniteNumber(value.at) || typeof value.taskTitle !== 'string') {
+      continue;
+    }
+    spans.push({
+      at: value.at,
+      taskId: typeof value.taskId === 'string' ? value.taskId : null,
+      taskTitle: value.taskTitle,
+      tags: Array.isArray(value.tags)
+        ? value.tags.filter((tag): tag is string => typeof tag === 'string')
+        : [],
+    });
+  }
+  return spans.length > 0 ? spans : undefined;
 }
 
 function parseActive(raw: string | null | undefined): ActiveFocusTimer | null {
@@ -60,6 +82,7 @@ function parseActive(raw: string | null | undefined): ActiveFocusTimer | null {
       lastSeenAt: isFiniteNumber(value.lastSeenAt)
         ? value.lastSeenAt
         : undefined,
+      taskSpans: parseTaskSpans(value.taskSpans),
       sourceFocusMs: isFiniteNumber(value.sourceFocusMs)
         ? value.sourceFocusMs
         : undefined,

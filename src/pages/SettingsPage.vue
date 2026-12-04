@@ -35,6 +35,8 @@ import {
   setAutostartEnabled,
   SHORTCUT_MAIN,
   SHORTCUT_WIDGET,
+  SHORTCUT_FOCUS_TOGGLE,
+  SHORTCUT_FOCUS_FINISH,
 } from '@/platform/system';
 import {
   checkForUpdate,
@@ -67,6 +69,12 @@ const autostartEnabled = ref(false);
 const autostartBusy = ref(false);
 const systemVersion = ref(APP_VERSION);
 const shortcuts = ref<string[]>([]);
+const shortcutRows = [
+  { label: '显示/隐藏主窗口', keys: SHORTCUT_MAIN },
+  { label: '显示/隐藏待办悬浮窗', keys: SHORTCUT_WIDGET },
+  { label: '暂停 / 继续专注', keys: SHORTCUT_FOCUS_TOGGLE },
+  { label: '结束当前专注', keys: SHORTCUT_FOCUS_FINISH },
+];
 const updateBusy = ref<'idle' | 'check' | 'install'>('idle');
 const updateStatus = ref('');
 const updateInfo = ref<UpdateInfo | null>(null);
@@ -478,20 +486,20 @@ onMounted(() => {
             </div>
 
             <div class="shortcut-list">
-              <div class="shortcut-row">
-                <span>显示/隐藏主窗口</span>
-                <kbd>{{ SHORTCUT_MAIN }}</kbd>
-              </div>
-              <div class="shortcut-row">
-                <span>显示/隐藏待办悬浮窗</span>
-                <kbd>{{ SHORTCUT_WIDGET }}</kbd>
+              <div
+                v-for="row in shortcutRows"
+                :key="row.keys"
+                class="shortcut-row"
+              >
+                <span>{{ row.label }}</span>
+                <kbd>{{ row.keys }}</kbd>
               </div>
             </div>
             <div
-              v-if="desktopSupported && shortcuts.length === 0"
+              v-if="desktopSupported && shortcuts.length < shortcutRows.length"
               class="setting-error"
             >
-              全局快捷键注册失败，可能被其他应用占用。
+              部分全局快捷键注册失败，可能被其他应用占用。
             </div>
 
             <div class="setting-block">

@@ -9,11 +9,13 @@ import {
   closeTimer,
   countdownEndAt,
   isFlowState,
+  splitTaskSpans,
   suggestBreakMs,
   trimFocusSegments,
   workOvertimeMs,
   type ActiveFocusTimer,
   type FocusMode,
+  type FocusTaskSpan,
 } from '@/domain/focus';
 import { ulid } from '@/domain/ids';
 import {
@@ -44,6 +46,7 @@ import {
   stopMusic,
 } from '@/platform/focusAudio';
 import { storage } from '@/platform/storage';
+import { notifyFocusChanged } from '@/platform/focusSync';
 
 const TICK_MS = 500;
 const SOUND_KEY = 'listdungeon.focusSound';
@@ -59,9 +62,18 @@ export interface StartFocusInput {
   plannedMs: number;
 }
 
+/** 换任务：只改本轮的任务归属，不重置计时 */
+export interface SwitchFocusInput {
+  taskId: string | null;
+  taskTitle: string;
+  tags: string[];
+}
+
 export interface FocusFinishInfo {
   taskId: string | null;
   taskTitle: string;
+  /** 本轮涉及的任务标题；中途换过任务时会多于 1 个 */
+  taskTitles: string[];
   tags: string[];
   mode: FocusMode;
   plannedMs: number;
@@ -87,6 +99,11 @@ export interface FocusBreakInfo {
 
 function readSoundPreference(): boolean {
   return storage.get(SOUND_KEY) !== '0';
+}
+
+/** 专注状态变化后通知桌面专注组件；浏览器预览下是空操作。 */
+function broadcastFocusChanged(): void {
+  void notifyFocusChanged().catch(() => {});
 }
 
 export const useFocusStore = defineStore('focus', () => {
@@ -206,6 +223,10 @@ export const useFocusStore = defineStore('focus', () => {
           ...active.value,
           tags: [...active.value.tags],
           segments: active.value.segments.map((segment) => ({ ...segment })),
+          taskSpans: active.value.taskSpans?.map((span) => ({
+            ...span,
+            tags: [...span.tags],
+          })),
         }
       : null;
     persistQueue = persistQueue
@@ -299,6 +320,14 @@ export const useFocusStore = defineStore('focus', () => {
       segments: [],
       segmentStart: startedAt,
       lastSeenAt: startedAt,
+      taskSpans: [
+        {
+          at: startedAt,
+          taskId: input.taskId,
+          taskTitle: input.taskTitle,
+          tags: [...input.tags],
+        },
+      ],
     };
     active.value = timer;
     lastResult.value = null;
@@ -313,6 +342,7 @@ export const useFocusStore = defineStore('focus', () => {
     scheduleNotifications(timer);
     playMusic('work');
     await persist();
+    broadcastFocusChanged();
     return true;
   }
 
@@ -332,7 +362,7 @@ export const useFocusStore = defineStore('focus', () => {
     cancelBreakEnd(timer.id);
     pauseMusic();
     lastSeenPersistedAt = at;
-    void persist();
+    void persist().then(broadcastFocusChanged);
   }
 
   function resume(): void {
@@ -348,7 +378,7 @@ export const useFocusStore = defineStore('focus', () => {
       playMusic(timer.phase === 'break' ? 'break' : 'work');
     }
     lastSeenPersistedAt = at;
-    void persist();
+    void persist().then(broadcastFocusChanged);
   }
 
   function syncNow(): void {
@@ -376,15 +406,14 @@ export const useFocusStore = defineStore('focus', () => {
     }
   }
 
-  async function finishWork(
-    reason: 'manual' | 'break' | 'cap' | 'app_close' = 'manual',
-    endAt?: number,
-  ): Promise<FocusFinishInfo | null> {
-    const timer = active.value;
-    if (!timer || timer.phase !== 'work' || finishing) return null;
-    finishing = true;
-
-    const finishAt = endAt ?? Date.now();
+  /** 收尾工作态：关闭片段，并裁到「计划时长 + 2 小时」以内 */
+  function closeWorkTimer(
+    timer: ActiveFocusTimer,
+    finishAt: number,
+  ): {
+    segments: ReturnType<typeof closeTimer>['segments'];
+    durationMs: number;
+  } {
     const closed = closeTimer(timer, finishAt);
     let segments = closed.segments;
     let durationMs = closed.durationMs;
@@ -399,6 +428,19 @@ export const useFocusStore = defineStore('focus', () => {
         0,
       );
     }
+    return { segments, durationMs };
+  }
+
+  async function finishWork(
+    reason: 'manual' | 'break' | 'cap' | 'app_close' = 'manual',
+    endAt?: number,
+  ): Promise<FocusFinishInfo | null> {
+    const timer = active.value;
+    if (!timer || timer.phase !== 'work' || finishing) return null;
+    finishing = true;
+
+    const finishAt = endAt ?? Date.now();
+    const { segments, durationMs } = closeWorkTimer(timer, finishAt);
 
     active.value = null;
     stopTicker();
@@ -408,9 +450,25 @@ export const useFocusStore = defineStore('focus', () => {
     now.value = finishAt;
 
     const overtimeMs = workOvertimeMs(durationMs, timer.mode, timer.plannedMs);
+    const spans: FocusTaskSpan[] =
+      timer.taskSpans && timer.taskSpans.length > 0
+        ? timer.taskSpans
+        : [
+            {
+              at: timer.startedAt,
+              taskId: timer.taskId,
+              taskTitle: timer.taskTitle,
+              tags: timer.tags,
+            },
+          ];
+    const slices = splitTaskSpans(segments, spans, finishAt, overtimeMs);
+    const taskTitles = [
+      ...new Set(slices.map((slice) => slice.span.taskTitle || '自由专注')),
+    ];
     const info: FocusFinishInfo = {
       taskId: timer.taskId,
       taskTitle: timer.taskTitle,
+      taskTitles: taskTitles.length > 0 ? taskTitles : [timer.taskTitle],
       tags: [...timer.tags],
       mode: timer.mode,
       plannedMs: timer.plannedMs,
@@ -426,25 +484,33 @@ export const useFocusStore = defineStore('focus', () => {
     try {
       await persist();
       const database = await ensureDb();
-      const result = await recordFocusSession(
-        database,
-        makeCommandContext(finishAt),
-        {
-          taskId: timer.taskId,
-          taskTitle: timer.taskTitle,
-          tags: timer.tags,
-          mode: timer.mode,
-          plannedMs: timer.plannedMs,
-          startedAt: timer.startedAt,
-          endedAt: finishAt,
-          segments,
-          suggestedBreakMs: info.suggestedBreakMs,
-        },
-      );
-      info.recorded = result.recorded;
-      info.xp = result.xp;
-      info.durationMs = result.recorded ? result.durationMs : durationMs;
-      lastRaw.value = result;
+      let recorded = false;
+      let xp = 0;
+      for (const slice of slices) {
+        const result = await recordFocusSession(
+          database,
+          makeCommandContext(finishAt),
+          {
+            taskId: slice.span.taskId,
+            taskTitle: slice.span.taskTitle,
+            tags: slice.span.tags,
+            mode: timer.mode,
+            plannedMs: slice.plannedMs,
+            startedAt: slice.startedAt,
+            endedAt: slice.endedAt,
+            segments: slice.segments,
+            suggestedBreakMs:
+              slice.durationMs >= BREAK_MIN_MS
+                ? suggestBreakMs(slice.durationMs)
+                : 0,
+          },
+        );
+        recorded = recorded || result.recorded;
+        xp += result.xp;
+        lastRaw.value = result;
+      }
+      info.recorded = recorded;
+      info.xp = xp;
     } catch {
       // 数据库写入失败时保留本轮时长用于展示，不阻断退出计时页
       info.recorded = false;
@@ -454,6 +520,7 @@ export const useFocusStore = defineStore('focus', () => {
       flowNotified = false;
       overtimeNotified = false;
       if (reason === 'cap') playChime('return');
+      broadcastFocusChanged();
     }
 
     return info;
@@ -501,6 +568,7 @@ export const useFocusStore = defineStore('focus', () => {
     playChime('break');
     playMusic('break');
     await persist();
+    broadcastFocusChanged();
     return true;
   }
 
@@ -556,6 +624,7 @@ export const useFocusStore = defineStore('focus', () => {
       lastBreak.value = info;
       finishing = false;
       if (auto) playChime('return');
+      broadcastFocusChanged();
     }
 
     return info;
@@ -563,6 +632,48 @@ export const useFocusStore = defineStore('focus', () => {
 
   function finish(): Promise<FocusFinishInfo | null> {
     return finishWork('manual');
+  }
+
+  /**
+   * 本轮没结束就换任务：只追加一段任务归属并改标题，
+   * 计时、计划时长和心流状态都保持不变；结束时再按任务分段入库。
+   */
+  async function switchTask(input: SwitchFocusInput): Promise<boolean> {
+    const timer = active.value;
+    if (!timer || timer.phase !== 'work' || finishing) return false;
+
+    const at = Date.now();
+    const spans: FocusTaskSpan[] =
+      timer.taskSpans && timer.taskSpans.length > 0
+        ? timer.taskSpans
+        : [
+            {
+              at: timer.startedAt,
+              taskId: timer.taskId,
+              taskTitle: timer.taskTitle,
+              tags: timer.tags,
+            },
+          ];
+    timer.taskSpans = [
+      ...spans,
+      {
+        at,
+        taskId: input.taskId,
+        taskTitle: input.taskTitle,
+        tags: [...input.tags],
+      },
+    ];
+    timer.taskId = input.taskId;
+    timer.taskTitle = input.taskTitle;
+    timer.tags = [...input.tags];
+    timer.lastSeenAt = at;
+    now.value = at;
+    // 通知文案跟着新任务走；计时本身不重置
+    scheduleNotifications(timer);
+    lastSeenPersistedAt = at;
+    await persist();
+    broadcastFocusChanged();
+    return true;
   }
 
   function skipBreak(): Promise<FocusBreakInfo | null> {
@@ -610,6 +721,7 @@ export const useFocusStore = defineStore('focus', () => {
     lastBreakRaw,
     init,
     start,
+    switchTask,
     pause,
     resume,
     finish,

@@ -2,14 +2,17 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { getDatabase } from '@/platform/db';
 import { readActiveFocus } from '@/data/services/focusService';
 import {
+  BREAK_MIN_MS,
   activeElapsedMs,
   activeRemainingMs,
   formatClock,
   formatCountdown,
   isFlowState,
+  suggestBreakMs,
   workOvertimeMs,
   type ActiveFocusTimer,
 } from '@/domain/focus';
+import { listenFocusChanged } from '@/platform/focusSync';
 
 const TICK_MS = 500;
 const REFRESH_MS = 1_000;
@@ -24,6 +27,8 @@ export function useWidgetFocus(options: { isActive: () => boolean }) {
   let lastReadAt = 0;
   let startTimer: ReturnType<typeof setTimeout> | null = null;
   let tickTimer: ReturnType<typeof setInterval> | null = null;
+  let unlistenChanged: (() => void) | null = null;
+  let disposed = false;
 
   const running = computed(
     () => timer.value !== null && timer.value.segmentStart !== null,
@@ -31,6 +36,12 @@ export function useWidgetFocus(options: { isActive: () => boolean }) {
   const isFlow = computed(() =>
     timer.value ? isFlowState(timer.value, now.value) : false,
   );
+  const breakMs = computed(() => {
+    const value = timer.value;
+    if (!value || value.phase !== 'work') return 0;
+    const worked = activeElapsedMs(value, now.value);
+    return worked >= BREAK_MIN_MS ? suggestBreakMs(worked) : 0;
+  });
   const elapsed = computed(() =>
     timer.value ? activeElapsedMs(timer.value, now.value) : 0,
   );
@@ -114,18 +125,29 @@ export function useWidgetFocus(options: { isActive: () => boolean }) {
     if (options.isActive()) void refresh();
   }
 
-  onMounted(() => {
+  onMounted(async () => {
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisibility);
     tickTimer = setInterval(tick, TICK_MS);
+    const unlisten = await listenFocusChanged(() => {
+      if (options.isActive()) void refresh();
+    });
+    if (disposed) {
+      unlisten();
+      return;
+    }
+    unlistenChanged = unlisten;
     void refresh();
   });
 
   onUnmounted(() => {
+    disposed = true;
     window.removeEventListener('focus', onFocus);
     document.removeEventListener('visibilitychange', onVisibility);
     if (tickTimer) clearInterval(tickTimer);
     if (startTimer) clearTimeout(startTimer);
+    unlistenChanged?.();
+    unlistenChanged = null;
     tickTimer = null;
     startTimer = null;
   });
@@ -133,7 +155,9 @@ export function useWidgetFocus(options: { isActive: () => boolean }) {
   return {
     timer,
     starting,
+    running,
     isFlow,
+    breakMs,
     clock,
     status,
     progress,
