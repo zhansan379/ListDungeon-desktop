@@ -6,6 +6,11 @@ import { parseTaskTags } from '@/domain/taskMeta';
 import { useTaskTags } from '@/composables/useTaskTags';
 import { parseQuadrant } from '@/domain/quadrant';
 import { formatDayLabel, xpOfDifficulty } from '@/ui/display';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
+
+const { t } = useI18n();
+const { showXp } = useUiMode();
 
 const props = withDefaults(
   defineProps<{
@@ -90,8 +95,20 @@ function onMenu(event: MouseEvent): void {
       :class="{ 'is-checked': visuallyDone }"
       role="checkbox"
       :aria-checked="visuallyDone"
-      :aria-label="completing ? '正在完成任务' : done ? '撤销完成' : '标记完成'"
-      :title="completing ? '正在完成' : done ? '撤销完成' : '标记完成'"
+      :aria-label="
+        completing
+          ? t('quest.taskRow.completing')
+          : done
+            ? t('quest.taskRow.undoComplete')
+            : t('quest.taskRow.complete')
+      "
+      :title="
+        completing
+          ? t('quest.taskRow.completingTitle')
+          : done
+            ? t('quest.taskRow.undoComplete')
+            : t('quest.taskRow.complete')
+      "
       :disabled="completing"
       @click="onCheck"
       @dblclick.stop
@@ -109,7 +126,7 @@ function onMenu(event: MouseEvent): void {
         class="task-main"
         role="button"
         tabindex="0"
-        :aria-label="`选择任务：${task.title}`"
+        :aria-label="t('quest.taskRow.selectAria', { title: task.title })"
         @keydown.enter.prevent="emit('select', task)"
         @keydown.space.prevent="emit('select', task)"
       >
@@ -138,8 +155,8 @@ function onMenu(event: MouseEvent): void {
           class="task-step"
           :aria-label="
             step.done === 1
-              ? `撤销完成步骤：${step.title}`
-              : `完成步骤：${step.title}`
+              ? t('quest.taskRow.stepUndoAria', { title: step.title })
+              : t('quest.taskRow.stepDoneAria', { title: step.title })
           "
           @click.stop="emit('stepToggle', step.id)"
         >
@@ -156,13 +173,13 @@ function onMenu(event: MouseEvent): void {
           </span>
         </button>
         <span v-if="moreSteps > 0" class="step-more">
-          还有 {{ moreSteps }} 步
+          {{ t('quest.taskRow.moreSteps', { count: moreSteps }) }}
         </span>
       </div>
     </div>
 
-    <span v-if="completing" class="task-xp is-float">+{{ xp }}</span>
-    <span v-else-if="done" class="task-xp">已完成</span>
+    <span v-if="showXp && completing" class="task-xp is-float">+{{ xp }}</span>
+    <span v-else-if="done" class="task-xp">{{ t('quest.index.done') }}</span>
   </div>
 </template>
 

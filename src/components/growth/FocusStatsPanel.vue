@@ -18,11 +18,15 @@ import { useFocusStatsStore } from '@/stores/focusStats';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
 import MiniCalendar from '@/components/quest/MiniCalendar.vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
 const focusStats = useFocusStatsStore();
 const { data, period, customFrom, customTo, loading, error } =
   storeToRefs(focusStats);
 const router = useRouter();
+const { t } = useI18n();
+const { labels } = useUiMode();
 
 const periodRef = ref<HTMLElement | null>(null);
 useSegmentedThumb(periodRef);
@@ -31,11 +35,11 @@ const rangeWrapRef = ref<HTMLElement | null>(null);
 const rangePanelRef = ref<HTMLElement | null>(null);
 const rangeOpen = ref(false);
 
-const PERIODS: Array<{ key: FocusPeriod; label: string }> = [
-  { key: 'day', label: '今天' },
-  { key: 'week', label: '本周' },
-  { key: 'month', label: '本月' },
-  { key: 'custom', label: '自定义' },
+const PERIODS: Array<{ key: FocusPeriod; labelKey: string }> = [
+  { key: 'day', labelKey: 'focus.stats.today' },
+  { key: 'week', labelKey: 'focus.stats.week' },
+  { key: 'month', labelKey: 'focus.stats.month' },
+  { key: 'custom', labelKey: 'focus.stats.custom' },
 ];
 
 const COLORS = [
@@ -48,7 +52,13 @@ const COLORS = [
   'var(--ld-chart-7)',
 ];
 
-const HOUR_LABELS = ['0 时', '6 时', '12 时', '18 时', '23 时'];
+const hourLabels = computed(() => [
+  t('focus.stats.hour0'),
+  t('focus.stats.hour6'),
+  t('focus.stats.hour12'),
+  t('focus.stats.hour18'),
+  t('focus.stats.hour23'),
+]);
 
 /** 骨架屏里的占位柱高，固定值避免每次加载跳动。 */
 const SKELETON_BARS = [
@@ -107,15 +117,17 @@ const hourBars = computed(() => {
 const peakText = computed(() => {
   const stats = data.value?.stats;
   if (!stats || stats.peakHour === null || stats.peakMs <= 0) return '';
-  return `峰值 ${formatHourRange(stats.peakHour)}`;
+  return t('focus.stats.peak', { range: formatHourRange(stats.peakHour) });
 });
 
 const hourSummary = computed(() => {
   const stats = data.value?.stats;
   if (!stats || stats.peakHour === null || stats.peakMs <= 0) {
-    return '专注时段分布';
+    return t('focus.stats.hoursSummary');
   }
-  return `专注时段分布，最集中在 ${formatHourRange(stats.peakHour)}`;
+  return t('focus.stats.hoursPeakSummary', {
+    range: formatHourRange(stats.peakHour),
+  });
 });
 
 function customButton(): HTMLElement | null {
@@ -191,7 +203,7 @@ function go(path: string): void {
 
 <template>
   <section class="panel focus-stats">
-    <div class="panel-title">专注统计</div>
+    <div class="panel-title">{{ t('focus.stats.title') }}</div>
 
     <div ref="rangeWrapRef" class="focus-periods-wrap">
       <div ref="periodRef" class="segmented focus-periods">
@@ -210,7 +222,7 @@ function go(path: string): void {
           :aria-expanded="item.key === 'custom' ? rangeOpen : undefined"
           @click="choosePeriod(item.key)"
         >
-          {{ item.label }}
+          {{ t(item.labelKey) }}
         </button>
       </div>
 
@@ -219,7 +231,7 @@ function go(path: string): void {
         ref="rangePanelRef"
         class="focus-range-popover"
         role="dialog"
-        aria-label="自定义专注统计时间范围"
+        :aria-label="t('focus.stats.customAria')"
         tabindex="-1"
       >
         <MiniCalendar
@@ -234,7 +246,7 @@ function go(path: string): void {
     <div v-if="error" class="error-box" role="alert">
       <span class="error-text">{{ error }}</span>
       <PixelButton variant="ghost" size="sm" @click="focusStats.load()">
-        重试
+        {{ t('common.retry') }}
       </PixelButton>
     </div>
 
@@ -244,7 +256,7 @@ function go(path: string): void {
       role="status"
       aria-busy="true"
     >
-      <span class="focus-sr-only">正在读取专注记录…</span>
+      <span class="focus-sr-only">{{ t('focus.stats.loading') }}</span>
 
       <div class="focus-summary" aria-hidden="true">
         <div class="focus-summary-item">
@@ -288,7 +300,7 @@ function go(path: string): void {
           </div>
         </div>
         <div class="focus-hour-axis">
-          <span v-for="label in HOUR_LABELS" :key="label">{{ label }}</span>
+          <span v-for="label in hourLabels" :key="label">{{ label }}</span>
         </div>
       </div>
     </div>
@@ -297,12 +309,16 @@ function go(path: string): void {
       <div
         class="focus-placeholder"
         role="img"
-        aria-label="这个时间段还没有专注记录，图表为空"
+        :aria-label="t('focus.stats.emptyAria')"
       >
         <div class="focus-summary">
           <div class="focus-summary-item">
-            <span class="focus-summary-value is-placeholder">0 分钟</span>
-            <span class="focus-summary-label">专注</span>
+            <span class="focus-summary-value is-placeholder">
+              {{ t('focus.domain.zeroMin') }}
+            </span>
+            <span class="focus-summary-label">{{
+              t('focus.stats.focus')
+            }}</span>
           </div>
         </div>
 
@@ -318,8 +334,12 @@ function go(path: string): void {
               />
             </svg>
             <div class="focus-donut-center">
-              <span class="focus-donut-total">0 分钟</span>
-              <span class="focus-donut-sub">0 次</span>
+              <span class="focus-donut-total">
+                {{ t('focus.domain.zeroMin') }}
+              </span>
+              <span class="focus-donut-sub">
+                {{ t('focus.stats.sessions', { count: 0 }) }}
+              </span>
             </div>
           </div>
 
@@ -329,7 +349,9 @@ function go(path: string): void {
                 class="focus-legend-dot is-placeholder"
                 aria-hidden="true"
               />
-              <span class="focus-legend-label">还没有记录</span>
+              <span class="focus-legend-label">
+                {{ t('focus.stats.noRecord') }}
+              </span>
               <span class="focus-legend-value">—</span>
             </div>
           </div>
@@ -337,28 +359,28 @@ function go(path: string): void {
 
         <div class="focus-hours">
           <div class="focus-hours-head">
-            <span class="focus-hours-title">时段分布</span>
-            <span class="focus-hours-peak">暂无峰值</span>
+            <span class="focus-hours-title">{{ t('focus.stats.hours') }}</span>
+            <span class="focus-hours-peak">{{ t('focus.stats.noPeak') }}</span>
           </div>
           <div
             class="focus-hour-bars is-placeholder"
             role="img"
-            aria-label="暂无专注时段数据"
+            :aria-label="t('focus.stats.hoursEmptyAria')"
           >
             <div v-for="hour in 24" :key="hour" class="focus-hour-track">
               <div class="focus-hour-bar is-placeholder" />
             </div>
           </div>
           <div class="focus-hour-axis" aria-hidden="true">
-            <span v-for="label in HOUR_LABELS" :key="label">{{ label }}</span>
+            <span v-for="label in hourLabels" :key="label">{{ label }}</span>
           </div>
         </div>
       </div>
 
       <div class="focus-empty">
-        <span>这个时间段还没有专注记录。</span>
+        <span>{{ t('focus.stats.empty') }}</span>
         <PixelButton variant="ghost" size="sm" @click="go('/focus')">
-          开始专注
+          {{ t('focus.page.startFocus') }}
         </PixelButton>
       </div>
     </template>
@@ -367,15 +389,15 @@ function go(path: string): void {
       <div class="focus-summary">
         <div class="focus-summary-item">
           <span class="focus-summary-value">{{ totalText }}</span>
-          <span class="focus-summary-label">专注</span>
+          <span class="focus-summary-label">{{ t('focus.stats.focus') }}</span>
         </div>
         <div v-if="hasOvertime" class="focus-summary-item">
           <span class="focus-summary-value is-flow">{{ overtimeLabel }}</span>
-          <span class="focus-summary-label">延长</span>
+          <span class="focus-summary-label">{{ labels.flowShort }}</span>
         </div>
         <div v-if="hasBreak" class="focus-summary-item">
           <span class="focus-summary-value">{{ breakText }}</span>
-          <span class="focus-summary-label">休息</span>
+          <span class="focus-summary-label">{{ t('focus.stats.rest') }}</span>
         </div>
       </div>
 
@@ -407,7 +429,11 @@ function go(path: string): void {
           <div class="focus-donut-center">
             <span class="focus-donut-total">{{ totalText }}</span>
             <span class="focus-donut-sub">
-              {{ data?.stats.sessionCount ?? 0 }} 次
+              {{
+                t('focus.stats.sessions', {
+                  count: data?.stats.sessionCount ?? 0,
+                })
+              }}
             </span>
           </div>
         </div>
@@ -431,7 +457,7 @@ function go(path: string): void {
 
       <div class="focus-hours">
         <div class="focus-hours-head">
-          <span class="focus-hours-title">时段分布</span>
+          <span class="focus-hours-title">{{ t('focus.stats.hours') }}</span>
           <span v-if="peakText" class="focus-hours-peak">{{ peakText }}</span>
         </div>
         <div class="focus-hour-bars" role="img" :aria-label="hourSummary">
@@ -444,7 +470,7 @@ function go(path: string): void {
           </div>
         </div>
         <div class="focus-hour-axis" aria-hidden="true">
-          <span v-for="label in HOUR_LABELS" :key="label">{{ label }}</span>
+          <span v-for="label in hourLabels" :key="label">{{ label }}</span>
         </div>
       </div>
     </template>

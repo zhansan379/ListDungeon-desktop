@@ -1,4 +1,5 @@
 import { storage } from './storage';
+import { t } from '@/i18n';
 
 export interface PickedTextFile {
   name: string;
@@ -16,7 +17,7 @@ function pickInBrowser(): Promise<PickedTextFile | null> {
   return new Promise((resolve, reject) => {
     const doc = globalThis.document;
     if (!doc) {
-      reject(new Error('当前环境不支持选择文件'));
+      reject(new Error(t('platform.backupUnsupported')));
       return;
     }
 
@@ -42,7 +43,7 @@ function pickInBrowser(): Promise<PickedTextFile | null> {
       };
       reader.onerror = (): void => {
         cleanup();
-        reject(new Error('文件读取失败'));
+        reject(new Error(t('platform.backupReadFailed')));
       };
       reader.readAsText(file, 'utf-8');
     };
@@ -88,7 +89,7 @@ export async function pickBackupFile(): Promise<PickedTextFile | null> {
   const selected = await open({
     multiple: false,
     directory: false,
-    filters: [{ name: 'ListDungeon 备份', extensions: ['json'] }],
+    filters: [{ name: t('platform.backupFilterName'), extensions: ['json'] }],
   });
   if (!selected || Array.isArray(selected)) return null;
   const text = await invoke<string>('file_read_text', { path: selected });
@@ -105,18 +106,19 @@ export async function exportBackupFile(
   text: string,
 ): Promise<string | null> {
   if (!(await isTauri())) {
-    if (downloadInBrowser(filename, text)) return '浏览器下载';
-    throw new Error('当前环境不支持文件保存');
+    if (downloadInBrowser(filename, text))
+      return t('platform.backupBrowserDownload');
+    throw new Error(t('platform.backupSaveUnsupported'));
   }
 
   const { save } = await import('@tauri-apps/plugin-dialog');
   const selected = await save({
     defaultPath: filename,
-    filters: [{ name: 'ListDungeon 备份', extensions: ['json'] }],
+    filters: [{ name: t('platform.backupFilterName'), extensions: ['json'] }],
   });
   if (!selected) return null;
   await invoke<void>('file_write_text', { path: selected, text });
-  return `已保存到 ${selected}`;
+  return t('platform.backupSavedTo', { path: selected });
 }
 
 export function makeBackupFilename(now = new Date()): string {

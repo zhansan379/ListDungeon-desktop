@@ -3,6 +3,8 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import DeckChapterList from './DeckChapterList.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import { useSkillStore } from '@/stores/skill';
 import type { DeckSummary } from '@/data/services/skillService';
 
@@ -26,6 +28,8 @@ const emit = defineEmits<{
 }>();
 
 const skill = useSkillStore();
+const { t } = useI18n();
+const { labels, showXp } = useUiMode();
 const listRef = ref<HTMLElement | null>(null);
 
 /** 从指针位置找分组块：分组容器在拖动中不发生高度变化，可以直接用 rect。 */
@@ -99,14 +103,18 @@ function isExpanded(deckId: string): boolean {
 }
 
 function deckLabel(item: DeckSummary): string {
-  return item.deck.name.trim() || '未命名技能系';
+  return item.deck.name.trim() || labels.value.unnamedDeck;
 }
 
 function deckLevelTitle(item: DeckSummary): string {
   const { level, currentLevelXP, needXP, isMax } = item.deckLevel;
+  const head = t('common.level', { level });
   return isMax
-    ? `Lv.${level} · 已满级`
-    : `Lv.${level} · ${currentLevelXP}/${needXP} XP`;
+    ? `${head} · ${t('skill.deck.maxLevel')}`
+    : `${head} · ${t('skill.deck.xpProgress', {
+        current: currentLevelXP,
+        need: needXP,
+      })}`;
 }
 
 function selectDeck(deckId: string): void {
@@ -141,13 +149,13 @@ function toggleDeck(deckId: string): void {
           :aria-controls="`deck-chapters-${item.deck.id}`"
           :aria-label="
             isExpanded(item.deck.id)
-              ? `收起 ${deckLabel(item)}`
-              : `展开 ${deckLabel(item)}`
+              ? t('skill.deck.collapse', { name: deckLabel(item) })
+              : t('skill.deck.expand', { name: deckLabel(item) })
           "
           :title="
             isExpanded(item.deck.id)
-              ? `收起 ${deckLabel(item)}`
-              : `展开 ${deckLabel(item)}`
+              ? t('skill.deck.collapse', { name: deckLabel(item) })
+              : t('skill.deck.expand', { name: deckLabel(item) })
           "
           @click.stop="toggleDeck(item.deck.id)"
         >
@@ -162,12 +170,15 @@ function toggleDeck(deckId: string): void {
           type="button"
           class="deck-select"
           :aria-current="item.deck.id === selectedDeckId ? 'true' : undefined"
-          :title="`${deckLabel(item)}（拖动可调整顺序，右键更多操作）`"
+          :title="t('skill.deck.dragHint', { name: deckLabel(item) })"
           @click="selectDeck(item.deck.id)"
           @pointerdown="onPointerDown(item.deck.id, $event)"
         >
-          <span class="deck-level" :title="deckLevelTitle(item)"
-            >Lv.{{ item.deckLevel.level }}</span
+          <span
+            v-if="showXp"
+            class="deck-level"
+            :title="deckLevelTitle(item)"
+            >{{ t('common.level', { level: item.deckLevel.level }) }}</span
           >
           <span class="deck-name">{{ deckLabel(item) }}</span>
           <span v-if="item.dueCount" class="due-badge">{{

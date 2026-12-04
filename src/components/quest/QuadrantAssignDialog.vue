@@ -5,8 +5,9 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import PixelModal from '@/components/pixel/PixelModal.vue';
 import type { TaskListItem } from '@/data/services/taskService';
 import { parseTaskTags } from '@/domain/taskMeta';
-import { quadrantMeta, type Quadrant } from '@/domain/quadrant';
+import type { Quadrant } from '@/domain/quadrant';
 import { useQuestStore } from '@/stores/quest';
+import { useI18n } from '@/i18n';
 
 const props = defineProps<{
   visible: boolean;
@@ -19,11 +20,16 @@ const emit = defineEmits<{
   assigned: [count: number];
 }>();
 
+const { t } = useI18n();
 const quest = useQuestStore();
 const selectedIds = ref<string[]>([]);
 const busy = ref(false);
 
-const meta = computed(() => quadrantMeta(props.quadrant));
+const quadrantLabel = computed(() =>
+  props.quadrant
+    ? t(`domain.quadrant${props.quadrant.toUpperCase()}`)
+    : t('quest.editor.fieldQuadrant'),
+);
 const selectedSet = computed(() => new Set(selectedIds.value));
 const allSelected = computed(
   () =>
@@ -80,11 +86,13 @@ async function confirm(): Promise<void> {
 <template>
   <PixelModal
     :visible="visible"
-    :title="`移入「${meta?.label ?? '四象限'}」`"
+    :title="t('quest.assign.title', { label: quadrantLabel })"
     @close="close"
   >
     <div class="assign">
-      <div class="assign-summary">未分类 {{ tasks.length }} 项</div>
+      <div class="assign-summary">
+        {{ t('quest.assign.summary', { count: tasks.length }) }}
+      </div>
 
       <div class="assign-list">
         <button
@@ -111,19 +119,29 @@ async function confirm(): Promise<void> {
           </span>
         </button>
 
-        <div v-if="tasks.length === 0" class="assign-empty">没有未分类任务</div>
+        <div v-if="tasks.length === 0" class="assign-empty">
+          {{ t('quest.assign.empty') }}
+        </div>
       </div>
 
       <div class="assign-foot">
         <button type="button" class="assign-all" @click="toggleAll">
-          {{ allSelected ? '取消全选' : '全选' }}
+          {{
+            allSelected
+              ? t('quest.assign.clearAll')
+              : t('quest.assign.selectAll')
+          }}
         </button>
         <PixelButton
           size="sm"
           :disabled="selectedIds.length === 0 || busy"
           @click="confirm"
         >
-          {{ busy ? '移入中…' : `加入（${selectedIds.length}）` }}
+          {{
+            busy
+              ? t('quest.assign.adding')
+              : t('quest.assign.addCount', { count: selectedIds.length })
+          }}
         </PixelButton>
       </div>
     </div>

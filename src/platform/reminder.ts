@@ -1,6 +1,8 @@
 import type { AppDatabase } from '@/data/sqlite/appDatabase';
 import { isTauri, sendSystemNotification } from './notification';
 import { storage } from './storage';
+import { t } from '@/i18n';
+import { currentUiText } from '@/i18n/uiMode';
 
 export interface ReminderTask {
   id: string;
@@ -56,7 +58,7 @@ async function ensurePermission(): Promise<boolean> {
 async function showBrowserReminder(task: ReminderTask): Promise<void> {
   const granted = await ensurePermission();
   if (granted) {
-    await sendSystemNotification('冒险任务提醒', task.title);
+    await sendSystemNotification(currentUiText().reminderTitle, task.title);
   }
   for (const listener of listeners) listener(task);
 }
@@ -159,8 +161,8 @@ export function probeNativeReminder(): boolean {
 
 export function reminderSupportText(): string {
   return isTauri()
-    ? 'Rust 后台检查 · 隐藏窗口也会提醒'
-    : '浏览器通知 · 仅页面打开时生效';
+    ? t('platform.reminderBackendRust')
+    : t('platform.reminderBackendBrowser');
 }
 
 export interface TestReminderResult {
@@ -171,12 +173,16 @@ export interface TestReminderResult {
 export async function scheduleTestReminder(): Promise<TestReminderResult> {
   if (!isTauri()) {
     const granted = await ensurePermission();
-    if (!granted) return { ok: false, message: '通知权限未开启' };
+    if (!granted)
+      return { ok: false, message: t('platform.reminderPermissionDenied') };
   }
-  const sent = await sendSystemNotification('测试提醒', '提醒通道正常。');
+  const sent = await sendSystemNotification(
+    t('platform.notificationTestTitle'),
+    t('platform.notificationTestBody'),
+  );
   return sent
-    ? { ok: true, message: '已发送测试通知' }
-    : { ok: false, message: '系统通知发送失败' };
+    ? { ok: true, message: t('platform.reminderTestSent') }
+    : { ok: false, message: t('platform.reminderTestFailed') };
 }
 
 export function handleReminderClick(payload: unknown): void {

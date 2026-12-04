@@ -36,6 +36,9 @@ import {
 import { completeFocusTask } from '@/platform/focusTask';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { reloadTaskTags } from '@/composables/useTaskTags';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
+import { applyShellTexts } from '@/platform/shellTexts';
 
 const theme = useThemeStore();
 const focus = useFocusStore();
@@ -44,12 +47,60 @@ const review = useReviewStore();
 const skill = useSkillStore();
 const router = useRouter();
 const route = useRoute();
+const { t, locale: appLocale } = useI18n();
+const { labels, showXp } = useUiMode();
 
 const themeClass = computed(() => theme.themeClass);
 const immersive = computed(() => route.path === '/focus');
 
+const pageTitle = computed(() => {
+  switch (route.name) {
+    case 'quests':
+      return labels.value.questsNav;
+    case 'skills':
+      return labels.value.skillsNav;
+    case 'skill-favorites':
+      return t('shell.page.skillsFavorites');
+    case 'skill-builtin':
+      return t('shell.page.skillsBuiltin');
+    case 'review':
+      return labels.value.reviewNav;
+    case 'growth':
+      return labels.value.growthNav;
+    case 'settings':
+      return labels.value.settingsNav;
+    case 'focus':
+      return t('shell.page.focus');
+    default:
+      return 'ListDungeon';
+  }
+});
+
+watch(
+  pageTitle,
+  (title) => {
+    document.title = title === 'ListDungeon' ? title : `${title} · ListDungeon`;
+  },
+  { immediate: true },
+);
+
+watch(
+  [appLocale, () => labels.value.reminderTitle],
+  () => {
+    void applyShellTexts();
+  },
+  { immediate: true },
+);
+
 const questLevelUp = computed(() => quest.levelUp);
 const reviewLevelUp = computed(() => review.levelUp);
+
+// 普通模式不展示等级提升；切回来时也不要补弹旧提示。
+watch(showXp, (enabled) => {
+  if (enabled) return;
+  quest.dismissLevelUp();
+  review.dismissLevelUp();
+});
 
 async function refreshReminders(): Promise<void> {
   try {
@@ -71,11 +122,12 @@ async function checkUpdatesOnLaunch(): Promise<void> {
     const info = await checkForUpdate();
     if (!info) return;
     const ok = await confirmModal({
-      title: '发现新版本',
-      content: `当前 v${info.currentVersion}，最新 v${info.version}。${
-        info.notes ? `\n\n${info.notes}` : ''
-      }`,
-      confirmText: '下载并安装',
+      title: t('platform.updateAvailable'),
+      content: `${t('platform.updateBody', {
+        current: info.currentVersion,
+        latest: info.version,
+      })}${info.notes ? `\n\n${info.notes}` : ''}`,
+      confirmText: t('platform.downloadInstall'),
     });
     if (ok) await installUpdate();
   } catch (error) {
@@ -108,7 +160,7 @@ async function runFocusCommand(payload: FocusCommandPayload): Promise<void> {
     const duration = Math.max(1, Math.min(180, Math.round(minutes ?? 25)));
     await focus.start({
       taskId: taskId ?? null,
-      taskTitle: taskTitle || '自由专注',
+      taskTitle: taskTitle || t('shell.freeFocus'),
       tags: tags ?? [],
       mode: 'countdown',
       plannedMs: duration * 60_000,
@@ -125,7 +177,7 @@ async function runFocusCommand(payload: FocusCommandPayload): Promise<void> {
     if (focus.phase !== 'work' || taskId === undefined) return;
     await focus.switchTask({
       taskId,
-      taskTitle: taskTitle || '自由专注',
+      taskTitle: taskTitle || t('shell.freeFocus'),
       tags: tags ?? [],
     });
     return;
@@ -261,21 +313,23 @@ onUnmounted(() => {
     <ConfirmDialog />
 
     <LevelUpDialog
+      v-if="showXp"
       :visible="questLevelUp !== null"
       :from="questLevelUp?.from ?? 0"
       :to="questLevelUp?.to ?? 0"
       :source="questLevelUp?.source"
       :theme="theme.theme"
-      action-text="继续冒险"
+      :action-text="labels.continueAction"
       @close="quest.dismissLevelUp()"
     />
     <LevelUpDialog
+      v-if="showXp"
       :visible="reviewLevelUp !== null"
       :from="reviewLevelUp?.from ?? 0"
       :to="reviewLevelUp?.to ?? 0"
       :source="reviewLevelUp?.source"
       :theme="theme.theme"
-      action-text="继续复习"
+      :action-text="t('common.continue')"
       @close="review.dismissLevelUp()"
     />
   </div>

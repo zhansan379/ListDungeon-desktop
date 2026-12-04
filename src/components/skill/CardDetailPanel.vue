@@ -4,6 +4,7 @@ import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
+import { useI18n } from '@/i18n';
 import type { CardWithState } from '@/data/services/skillService';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
 import { dueLabelOf, formatRating } from '@/utils/cardFormat';
@@ -12,6 +13,8 @@ const props = defineProps<{
   item: CardWithState;
   chapterName?: string;
 }>();
+
+const { t } = useI18n();
 
 const emit = defineEmits<{
   favorite: [];
@@ -30,7 +33,9 @@ const revealed = ref(false);
 
 const dueText = computed(() => dueLabelOf(props.item.state));
 const ratingText = computed(() => formatRating(props.item.state.last_rating));
-const chapterText = computed(() => props.chapterName || '未分章');
+const chapterText = computed(
+  () => props.chapterName || t('skill.ungroupedChapter'),
+);
 
 watch(
   () => props.item.card.id,
@@ -46,9 +51,13 @@ watch(
       <div class="card-meta">
         <span class="card-meta-item">{{ chapterText }}</span>
         <span>{{ dueText }}</span>
-        <span>复习 {{ item.state.review_count }} 次</span>
-        <span v-if="item.state.review_count > 0">上次 {{ ratingText }}</span>
-        <span v-else>未复习</span>
+        <span>{{
+          t('skill.card.reviewTimes', { count: item.state.review_count })
+        }}</span>
+        <span v-if="item.state.review_count > 0">{{
+          t('skill.card.lastRating', { label: ratingText })
+        }}</span>
+        <span v-else>{{ t('skill.cardFormat.unreviewed') }}</span>
       </div>
 
       <div class="detail-buttons">
@@ -59,25 +68,35 @@ watch(
             :tone="item.card.is_favorite === 1 ? 'warn' : 'muted'"
             aria-hidden="true"
           />
-          {{ item.card.is_favorite === 1 ? '已收藏' : '收藏' }}
+          {{
+            item.card.is_favorite === 1
+              ? t('skill.card.favorited')
+              : t('skill.card.favorite')
+          }}
         </PixelButton>
         <PixelButton size="sm" variant="ghost" @click="emit('togglePool')">
-          {{ item.state.in_study_pool === 1 ? '移出学习' : '加入学习' }}
+          {{
+            item.state.in_study_pool === 1
+              ? t('skill.preview.removeStudy')
+              : t('skill.preview.addToStudy')
+          }}
         </PixelButton>
-        <PixelButton size="sm" @click="emit('edit')">编辑</PixelButton>
+        <PixelButton size="sm" @click="emit('edit')">{{
+          t('common.edit')
+        }}</PixelButton>
         <PixelButton
           size="sm"
           variant="ghost"
           class="detail-danger"
           @click="emit('remove')"
         >
-          删除
+          {{ t('common.delete') }}
         </PixelButton>
         <button
           type="button"
           class="detail-close"
-          aria-label="关闭详情"
-          title="关闭详情"
+          :aria-label="t('skill.detail.close')"
+          :title="t('skill.detail.close')"
           @click="emit('close')"
         >
           <PixelIcon name="close" :size="16" aria-hidden="true" />
@@ -87,7 +106,7 @@ watch(
 
     <article class="card-sheet">
       <div class="card-block is-question">
-        <div class="card-label">正面</div>
+        <div class="card-label">{{ t('skill.card.front') }}</div>
         <MarkdownBody :html="preview.questionHtml" />
       </div>
 
@@ -106,9 +125,13 @@ watch(
           aria-controls="card-answer"
           @click="revealed = !revealed"
         >
-          {{ revealed ? '收起答案' : '查看答案' }}
+          {{
+            revealed
+              ? t('skill.preview.collapseAnswer')
+              : t('skill.preview.viewAnswer')
+          }}
         </PixelButton>
-        <span v-else class="answer-empty">这张卡还没有答案</span>
+        <span v-else class="answer-empty">{{ t('skill.card.noAnswer') }}</span>
       </div>
 
       <div
@@ -116,7 +139,7 @@ watch(
         id="card-answer"
         class="card-block is-answer"
       >
-        <div class="card-label">背面</div>
+        <div class="card-label">{{ t('skill.card.back') }}</div>
         <MarkdownBody :html="preview.answerHtml" />
       </div>
     </article>

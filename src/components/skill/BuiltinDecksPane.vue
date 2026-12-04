@@ -9,6 +9,8 @@ import type {
   BuiltinDeck,
 } from '@/data/builtinDecks';
 import type { DeckSummary } from '@/data/services/skillService';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import { useSkillStore } from '@/stores/skill';
 import { useToast } from '@/composables/useToast';
 
@@ -16,6 +18,8 @@ const emit = defineEmits<{ open: [deckId: string] }>();
 
 const skill = useSkillStore();
 const { toast, showToast } = useToast();
+const { t } = useI18n();
+const { labels } = useUiMode();
 
 const query = ref('');
 const busyId = ref('');
@@ -94,7 +98,10 @@ function subcategoryLabel(item: BuiltinDeck): string {
 }
 
 function deckMeta(item: BuiltinDeck): string {
-  const parts = [`${item.cards.length} 张`, categoryLabel(item.category)];
+  const parts = [
+    t('skill.catalog.cardsCount', { count: item.cards.length }),
+    categoryLabel(item.category),
+  ];
   const sub = subcategoryLabel(item);
   if (sub) parts.push(sub);
   return parts.join(' · ');
@@ -105,7 +112,7 @@ const detailChapters = computed(() => {
   if (!item) return [];
   const buckets = new Map<string, BuiltinCard[]>();
   for (const card of item.cards) {
-    const key = card.chapter?.trim() || '未分章';
+    const key = card.chapter?.trim() || t('skill.ungroupedChapter');
     const bucket = buckets.get(key);
     if (bucket) bucket.push(card);
     else buckets.set(key, [card]);
@@ -145,10 +152,10 @@ async function addDeck(item: BuiltinDeck): Promise<void> {
   try {
     const deckId = await skill.addBuiltinDeck(item);
     if (!deckId) {
-      errorText.value = skill.error || '添加失败';
+      errorText.value = skill.error || t('skill.catalog.addFailed');
       return;
     }
-    showToast(`「${item.name}」已添加`);
+    showToast(t('skill.builtinActions.addedToast', { name: item.name }));
   } finally {
     busyId.value = '';
   }
@@ -167,13 +174,13 @@ async function addCopy(item: BuiltinDeck): Promise<void> {
   try {
     const deckId = await skill.addBuiltinDeck(item, { allowDuplicate: true });
     if (!deckId) {
-      errorText.value = skill.error || '创建副本失败';
+      errorText.value = skill.error || t('skill.catalog.copyFailed');
       return;
     }
     const copyName =
       skill.decks.find((entry) => entry.deck.id === deckId)?.deck.name ??
-      `${item.name} 副本`;
-    showToast(`已创建「${copyName}」`);
+      labels.value.copyName(item.name);
+    showToast(t('skill.catalog.copiedToast', { name: copyName }));
   } finally {
     busyId.value = '';
   }
@@ -187,10 +194,15 @@ async function updateDeck(item: BuiltinDeck): Promise<void> {
   try {
     const ok = await skill.syncBuiltinDeck(deckId, item);
     if (!ok) {
-      errorText.value = skill.error || '更新失败';
+      errorText.value = skill.error || t('skill.builtinActions.updateFailed');
       return;
     }
-    showToast(`「${item.name}」已更新到 v${item.version ?? 1}`);
+    showToast(
+      t('skill.builtinActions.updatedToast', {
+        name: item.name,
+        version: item.version ?? 1,
+      }),
+    );
   } finally {
     updatingId.value = '';
   }
@@ -219,17 +231,26 @@ onMounted(() => {
           v-model="query"
           class="text-input builtin-search"
           type="search"
-          placeholder="搜索题库"
-          aria-label="搜索题库"
+          :placeholder="t('skill.index.searchBuiltinDecks')"
+          :aria-label="t('skill.index.searchBuiltinDecks')"
           autocomplete="off"
           spellcheck="false"
         />
         <span v-if="!loading" class="builtin-count">
-          {{ decks.length }} 个题库 · {{ totalCards }} 张卡
+          {{
+            t('skill.catalog.deckCount', {
+              decks: decks.length,
+              cards: totalCards,
+            })
+          }}
         </span>
       </div>
 
-      <div class="builtin-cats" role="group" aria-label="题库分类">
+      <div
+        class="builtin-cats"
+        role="group"
+        :aria-label="t('skill.catalog.categoriesLabel')"
+      >
         <button
           v-for="category in categories"
           :key="category.key"
@@ -257,7 +278,7 @@ onMounted(() => {
     </div>
 
     <div v-if="loading" class="builtin-state" role="status">
-      正在加载内置题库…
+      {{ t('skill.catalog.loading') }}
     </div>
 
     <div v-else class="builtin-browser">
@@ -274,11 +295,13 @@ onMounted(() => {
           <span class="builtin-desc">{{ item.description }}</span>
           <span class="builtin-meta">
             {{ deckMeta(item) }}
-            <span v-if="existingId(item)" class="builtin-added">已添加</span>
+            <span v-if="existingId(item)" class="builtin-added">{{
+              t('skill.builtin.added')
+            }}</span>
           </span>
         </button>
         <div v-if="filtered.length === 0" class="builtin-empty">
-          没有匹配的题库。
+          {{ labels.noBuiltinMatch }}
         </div>
       </div>
 
@@ -302,7 +325,7 @@ onMounted(() => {
               </div>
             </div>
             <span v-if="existingId(selected)" class="builtin-badge">
-              已添加
+              {{ t('skill.builtin.added') }}
             </span>
           </div>
 
@@ -315,12 +338,16 @@ onMounted(() => {
                 :disabled="busyId !== ''"
                 @click="addDeck(selected)"
               >
-                {{ busyId === selected.id ? '添加中…' : '添加' }}
+                {{
+                  busyId === selected.id
+                    ? t('skill.builtin.adding')
+                    : t('skill.builtin.add')
+                }}
               </PixelButton>
             </template>
             <template v-else>
               <PixelButton size="sm" @click="openExisting(selected)">
-                打开
+                {{ t('skill.builtin.open') }}
               </PixelButton>
               <PixelButton
                 size="sm"
@@ -328,7 +355,11 @@ onMounted(() => {
                 :disabled="busyId !== ''"
                 @click="addCopy(selected)"
               >
-                {{ busyId === selected.id ? '创建中…' : '新建副本' }}
+                {{
+                  busyId === selected.id
+                    ? t('skill.catalog.creating')
+                    : labels.newCopy
+                }}
               </PixelButton>
               <PixelButton
                 v-if="updateAvailable(selected)"
@@ -339,8 +370,11 @@ onMounted(() => {
               >
                 {{
                   updatingId === selected.id
-                    ? '更新中…'
-                    : `检查更新（v${existingVersion(selected)} → v${selected.version ?? 1}）`
+                    ? t('skill.builtin.updating')
+                    : t('skill.catalog.checkUpdate', {
+                        from: existingVersion(selected),
+                        to: selected.version ?? 1,
+                      })
                 }}
               </PixelButton>
             </template>
@@ -351,7 +385,7 @@ onMounted(() => {
           </div>
 
           <div v-if="updateAvailable(selected)" class="builtin-update-note">
-            内置题库有新增内容，更新会补入缺失卡片，不会覆盖已编辑的卡片。
+            {{ t('skill.catalog.updateNote') }}
           </div>
 
           <div class="builtin-chapters">
@@ -378,7 +412,7 @@ onMounted(() => {
         </template>
 
         <div v-else class="builtin-detail is-empty">
-          从左侧选择题库，查看章节和卡片内容。
+          {{ t('skill.catalog.pickHint') }}
         </div>
       </div>
     </div>

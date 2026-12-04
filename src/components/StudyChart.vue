@@ -7,11 +7,14 @@ import {
   type StudyDayPoint,
 } from '@/domain/studyChart';
 import { useRovingFocus } from '@/composables/useRovingFocus';
+import { useI18n } from '@/i18n';
 
 const props = defineProps<{
   days: StudyDayPoint[];
   today: string;
 }>();
+
+const { t } = useI18n();
 
 const chart = computed(() =>
   buildStudyChart(props.days, { today: props.today }),
@@ -55,10 +58,14 @@ const detailText = computed(() => {
   if (!bar) return '';
   const parts = [
     formatStudyDate(bar.localDate),
-    `新学 ${bar.newCount}`,
-    `复习 ${bar.reviewCount}`,
+    t('components.studyChartTipNew', { count: bar.newCount }),
+    t('components.studyChartTipReview', { count: bar.reviewCount }),
   ];
-  if (bar.forecastCount > 0) parts.push(`待学 ${bar.forecastCount}`);
+  if (bar.forecastCount > 0) {
+    parts.push(
+      t('components.studyChartTipForecast', { count: bar.forecastCount }),
+    );
+  }
   return parts.join(' · ');
 });
 
@@ -69,11 +76,15 @@ function pick(localDate: string): void {
 function barLabel(bar: StudyChartBar): string {
   const parts = [
     bar.localDate.slice(5),
-    `新学 ${bar.newCount}`,
-    `复习 ${bar.reviewCount}`,
+    t('components.studyChartTipNew', { count: bar.newCount }),
+    t('components.studyChartTipReview', { count: bar.reviewCount }),
   ];
-  if (bar.forecastCount > 0) parts.push(`待学 ${bar.forecastCount}`);
-  return parts.join('，');
+  if (bar.forecastCount > 0) {
+    parts.push(
+      t('components.studyChartTipForecast', { count: bar.forecastCount }),
+    );
+  }
+  return parts.join(' · ');
 }
 </script>
 
@@ -82,15 +93,21 @@ function barLabel(bar: StudyChartBar): string {
     <div class="study-legend">
       <div class="study-legend-item">
         <div class="study-dot is-new" />
-        <span class="study-legend-text">新学</span>
+        <span class="study-legend-text">
+          {{ t('components.studyChartNew') }}
+        </span>
       </div>
       <div class="study-legend-item">
         <div class="study-dot is-review" />
-        <span class="study-legend-text">复习</span>
+        <span class="study-legend-text">
+          {{ t('components.studyChartReview') }}
+        </span>
       </div>
       <div class="study-legend-item">
         <div class="study-dot is-forecast" />
-        <span class="study-legend-text">待学预测</span>
+        <span class="study-legend-text">
+          {{ t('components.studyChartForecast') }}
+        </span>
       </div>
     </div>
 
@@ -118,7 +135,7 @@ function barLabel(bar: StudyChartBar): string {
         <div
           class="study-bars"
           role="group"
-          aria-label="学习节奏，可用左右方向键切换日期"
+          :aria-label="t('growth.studyChartAria')"
         >
           <div
             v-for="(bar, index) in chart.bars"

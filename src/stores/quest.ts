@@ -31,6 +31,8 @@ import { getTimeZone } from '@/platform/device';
 import { syncReminders } from '@/platform/reminder';
 import { makeCommandContext } from '@/platform/appContext';
 import { messageOf } from '@/utils/error';
+import { t } from '@/i18n';
+import { currentUiText } from '@/i18n/uiMode';
 
 function todayString(): string {
   return localDate(Date.now(), getTimeZone());
@@ -203,14 +205,14 @@ export const useQuestStore = defineStore('quest', () => {
           taskId: task.id,
         });
         if (result.status === 'reversed') {
-          showToast(`经验已回退 ${Math.abs(result.xp)}`);
+          showToast(currentUiText().undoToast(Math.abs(result.xp)));
         }
       } else {
         const result = await completeTask(database, makeCommandContext(), {
           taskId: task.id,
         });
         if (result.status === 'completed') {
-          showToast(`+${result.xp} XP`);
+          showToast(currentUiText().doneToast(result.xp));
           if (result.levelAfter.level > result.levelBefore.level) {
             levelUp.value = {
               from: result.levelBefore.level,
@@ -220,7 +222,7 @@ export const useQuestStore = defineStore('quest', () => {
             };
           }
         } else if (result.status === 'not_due') {
-          showToast('还没开始');
+          showToast(t('common.notStarted'));
         }
       }
 
@@ -269,7 +271,7 @@ export const useQuestStore = defineStore('quest', () => {
     const ordered = openTasks.value.map((task) => task.id);
     if (!ordered.includes(taskId)) return;
     if (ordered[0] === taskId) {
-      showToast('已经在最前面');
+      showToast(t('quest.index.alreadyTop'));
       return;
     }
     await reorder([taskId, ...ordered.filter((id) => id !== taskId)]);

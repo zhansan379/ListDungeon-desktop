@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelModal from '@/components/pixel/PixelModal.vue';
 import type { FocusMode, FocusTaskOption } from '@/domain/focus';
+import { useI18n } from '@/i18n';
 
 const props = withDefaults(
   defineProps<{
@@ -28,10 +29,12 @@ const props = withDefaults(
     showTaskPicker: false,
     pickerOnly: false,
     size: 'md',
-    title: '开始专注',
+    title: '',
     startLabel: '',
   },
 );
+
+const { t } = useI18n();
 
 const emit = defineEmits<{
   close: [];
@@ -54,6 +57,8 @@ const customSelected = ref(false);
 const customMinutes = ref(45);
 const taskId = ref<string | null>(null);
 const selectedTags = ref<string[]>([]);
+
+const dialogTitle = computed(() => props.title || t('focus.page.startFocus'));
 
 const taskList = computed(() => props.tasks ?? []);
 const showTasks = computed(
@@ -143,7 +148,7 @@ function start(): void {
     mode: mode.value,
     minutes: value,
     taskId: task?.id ?? null,
-    taskTitle: task?.title ?? '自由专注',
+    taskTitle: task?.title ?? t('focus.page.freeFocus'),
     tags: task?.tags ?? [],
   });
 }
@@ -152,18 +157,18 @@ function start(): void {
 <template>
   <PixelModal
     :visible="visible"
-    :title="title"
+    :title="dialogTitle"
     :size="size"
     @close="emit('close')"
   >
     <div class="focus-setup" :class="{ 'is-picker-only': pickerOnly }">
       <template v-if="showTasks">
-        <div class="setup-label">任务</div>
+        <div class="setup-label">{{ t('focus.setup.task') }}</div>
         <div
           v-if="availableTags.length > 0"
           class="setup-filters"
           role="group"
-          aria-label="按标签筛选任务"
+          :aria-label="t('focus.setup.filterByTag')"
         >
           <button
             type="button"
@@ -172,7 +177,7 @@ function start(): void {
             :aria-pressed="selectedTags.length === 0"
             @click="clearTags"
           >
-            全部
+            {{ t('common.all') }}
           </button>
           <button
             v-for="tag in availableTags"
@@ -186,7 +191,11 @@ function start(): void {
             {{ tag }}
           </button>
         </div>
-        <div class="setup-tasks" role="listbox" aria-label="选择任务">
+        <div
+          class="setup-tasks"
+          role="listbox"
+          :aria-label="t('focus.setup.chooseTask')"
+        >
           <button
             type="button"
             class="setup-task"
@@ -195,7 +204,9 @@ function start(): void {
             :class="{ 'is-active': taskId === null }"
             @click="taskId = null"
           >
-            <span class="setup-task-title">自由专注</span>
+            <span class="setup-task-title">{{
+              t('focus.page.freeFocus')
+            }}</span>
           </button>
           <button
             v-for="item in visibleTasks"
@@ -211,12 +222,12 @@ function start(): void {
             <span class="setup-task-title">{{ item.title }}</span>
           </button>
           <div v-if="visibleTasks.length === 0" class="setup-empty">
-            没有匹配的任务
+            {{ t('focus.setup.noMatch') }}
           </div>
         </div>
       </template>
       <template v-if="!pickerOnly">
-        <div class="setup-label">计时方式</div>
+        <div class="setup-label">{{ t('focus.setup.method') }}</div>
         <div class="setup-modes">
           <button
             type="button"
@@ -225,8 +236,10 @@ function start(): void {
             :aria-pressed="mode === 'countdown'"
             @click="mode = 'countdown'"
           >
-            <span class="setup-mode-title">倒计时</span>
-            <span class="setup-mode-sub">番茄钟</span>
+            <span class="setup-mode-title">{{
+              t('focus.setup.countdown')
+            }}</span>
+            <span class="setup-mode-sub">{{ t('focus.setup.pomodoro') }}</span>
           </button>
           <button
             type="button"
@@ -235,13 +248,17 @@ function start(): void {
             :aria-pressed="mode === 'stopwatch'"
             @click="mode = 'stopwatch'"
           >
-            <span class="setup-mode-title">正向计时</span>
-            <span class="setup-mode-sub">记录实际用时</span>
+            <span class="setup-mode-title">{{
+              t('focus.setup.stopwatch')
+            }}</span>
+            <span class="setup-mode-sub">
+              {{ t('focus.setup.stopwatchSub') }}
+            </span>
           </button>
         </div>
 
         <template v-if="mode === 'countdown'">
-          <div class="setup-label">时长</div>
+          <div class="setup-label">{{ t('focus.setup.duration') }}</div>
           <div class="setup-minutes">
             <button
               v-for="value in PRESET_MINUTES"
@@ -252,7 +269,10 @@ function start(): void {
               @click="chooseMinutes(value)"
             >
               <span class="setup-minute-value">
-                {{ value }}<span class="setup-minute-unit">分钟</span>
+                {{ value
+                }}<span class="setup-minute-unit">
+                  {{ t('focus.setup.minutes') }}</span
+                >
               </span>
             </button>
             <button
@@ -261,26 +281,31 @@ function start(): void {
               :class="{ 'is-active': customSelected }"
               @click="chooseCustom"
             >
-              自定义
+              {{ t('focus.setup.custom') }}
             </button>
           </div>
 
           <label v-if="customSelected" class="setup-custom">
-            <span>分钟</span>
+            <span>{{ t('focus.setup.minutes') }}</span>
             <input
               v-model.number="customMinutes"
               type="number"
               min="1"
               max="180"
               class="setup-custom-input"
-              aria-label="自定义专注分钟数"
+              :aria-label="t('focus.setup.customMinutesAria')"
             />
           </label>
         </template>
       </template>
 
       <PixelButton block @click="start">
-        {{ startLabel || (mode === 'countdown' ? '开始专注' : '开始正计时') }}
+        {{
+          startLabel ||
+          (mode === 'countdown'
+            ? t('focus.setup.start')
+            : t('focus.setup.startStopwatch'))
+        }}
       </PixelButton>
     </div>
   </PixelModal>

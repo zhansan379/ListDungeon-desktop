@@ -11,6 +11,8 @@ import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import SelectMenu from '@/components/SelectMenu.vue';
 import { useReviewStore } from '@/stores/review';
 import { useSkillStore } from '@/stores/skill';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
 import { confirmModal } from '@/platform/confirm';
 import type { Rating } from '@/domain/types';
@@ -19,6 +21,8 @@ const review = useReviewStore();
 const skill = useSkillStore();
 const router = useRouter();
 const route = useRoute();
+const { t } = useI18n();
+const { labels, showXp } = useUiMode();
 
 const { decks } = storeToRefs(skill);
 const {
@@ -57,10 +61,12 @@ watch(
 );
 
 const deckOptions = computed(() => [
-  { value: '', label: '全部技能系' },
+  { value: '', label: labels.value.allDecks },
   ...decks.value.map((item) => ({
     value: item.deck.id,
-    label: `Lv.${item.deckLevel.level} · ${item.deck.name}`,
+    label: showXp.value
+      ? `${t('common.level', { level: item.deckLevel.level })} · ${item.deck.name}`
+      : item.deck.name,
   })),
 ]);
 
@@ -98,18 +104,18 @@ function rate(rating: Rating): void {
 
 async function markKnown(): Promise<void> {
   const ok = await confirmModal({
-    title: '标记熟识',
-    content: '这张卡会排到 180 天后，本轮不再出现。此操作不发 XP。',
-    confirmText: '标记',
+    title: t('review.knownTitle'),
+    content: labels.value.knownConfirm,
+    confirmText: t('review.mark'),
   });
   if (ok) void review.markKnown();
 }
 
 async function removeCard(): Promise<void> {
   const ok = await confirmModal({
-    title: '移出学习',
-    content: '卡片仍留在原技能系，之后可以重新加入学习卡池。',
-    confirmText: '移出',
+    title: t('review.removeTitle'),
+    content: labels.value.removeStudyMessage,
+    confirmText: t('review.remove'),
     danger: true,
   });
   if (ok) void review.removeFromStudy();
@@ -202,8 +208,14 @@ onUnmounted(() => {
     <header class="page-header review-header">
       <div class="page-header-main">
         <div class="page-sub">
-          新学 {{ budget.newLearned }}/{{ budget.newLimit }} · 复习
-          {{ budget.reviewed }}/{{ budget.reviewLimit }}
+          {{
+            t('review.budgetSummary', {
+              newLearned: budget.newLearned,
+              newLimit: budget.newLimit,
+              reviewed: budget.reviewed,
+              reviewLimit: budget.reviewLimit,
+            })
+          }}
         </div>
       </div>
       <div class="page-header-actions">
@@ -211,20 +223,24 @@ onUnmounted(() => {
           :model-value="selectedDeck"
           class="deck-select"
           :options="deckOptions"
-          label="选择技能系"
+          :label="t('review.selectDeck', { deck: labels.deck })"
           @update:model-value="onDeckChange"
         />
         <PixelButton variant="ghost" size="sm" @click="showHelp = true">
-          快捷键
+          {{ t('review.shortcuts') }}
         </PixelButton>
       </div>
     </header>
 
-    <div v-if="loading" class="empty" role="status">正在准备复习队列…</div>
+    <div v-if="loading" class="empty" role="status">
+      {{ t('review.preparing') }}
+    </div>
 
     <div v-else-if="error" class="review-error" role="alert">
       <div>{{ error }}</div>
-      <PixelButton variant="ghost" @click="review.restart()">重试</PixelButton>
+      <PixelButton variant="ghost" @click="review.restart()">{{
+        t('common.retry')
+      }}</PixelButton>
     </div>
 
     <div v-else-if="empty" class="review-state">
@@ -234,26 +250,28 @@ onUnmounted(() => {
       <div class="empty-title">
         {{
           limitReached
-            ? '今日复习已完成'
+            ? t('review.reviewDone')
             : newQuotaReached
-              ? '今日新卡已学满'
-              : '今天没有待复习卡片'
+              ? t('review.newDone')
+              : t('review.noDue')
         }}
       </div>
       <div class="state-text">
         {{
           limitReached
-            ? '还有到期卡，明天继续；也可以到设置里调整每日复习上限。'
+            ? t('review.dueHint')
             : newQuotaReached
-              ? '池里还有未学卡片，明天继续；也可以到设置里调整每日新增上限。'
-              : '可以先回技能库添加几张，或者下一轮再继续。'
+              ? t('review.newHint')
+              : labels.reviewEmptyHint
         }}
       </div>
       <div class="state-actions">
         <PixelButton v-if="remainingSlots > 0" @click="openCandidates">
-          选择新卡
+          {{ t('review.pickNew') }}
         </PixelButton>
-        <PixelButton variant="ghost" @click="goSkills">返回技能书</PixelButton>
+        <PixelButton variant="ghost" @click="goSkills">{{
+          t('skill.backToLibrary', { library: labels.deckLibrary })
+        }}</PixelButton>
       </div>
     </div>
 
@@ -261,39 +279,47 @@ onUnmounted(() => {
       <div class="state-mark">
         <PixelIcon name="sparkle" :size="32" aria-hidden="true" />
       </div>
-      <div class="state-text">本轮完成 {{ stats.total }} 张</div>
+      <div class="state-text">
+        {{ t('review.roundSummary', { count: stats.total }) }}
+      </div>
       <div class="summary-grid">
         <div class="summary-item">
           <div class="summary-num">{{ stats.newCount }}</div>
-          <div class="summary-label">新学</div>
+          <div class="summary-label">{{ t('review.newLearned') }}</div>
         </div>
         <div class="summary-item">
           <div class="summary-num">{{ stats.reviewCount }}</div>
-          <div class="summary-label">复习</div>
+          <div class="summary-label">{{ t('review.reviewed') }}</div>
         </div>
-        <div class="summary-item">
+        <div v-if="showXp" class="summary-item">
           <div class="summary-num">{{ stats.xp }}</div>
           <div class="summary-label">XP</div>
         </div>
       </div>
       <div class="rating-counts">
-        <span class="count-good">认识 {{ stats.good }}</span>
-        <span class="count-hard">模糊 {{ stats.hard }}</span>
-        <span class="count-again">忘记 {{ stats.again }}</span>
-        <span v-if="stats.skipped">跳过 {{ stats.skipped }}</span>
+        <span class="count-good">{{ t('review.good') }} {{ stats.good }}</span>
+        <span class="count-hard">{{ t('review.hard') }} {{ stats.hard }}</span>
+        <span class="count-again"
+          >{{ t('review.again') }} {{ stats.again }}</span
+        >
+        <span v-if="stats.skipped"
+          >{{ t('review.skip') }} {{ stats.skipped }}</span
+        >
       </div>
       <div class="state-actions">
         <PixelButton :disabled="busy" @click="review.restart()">
-          再训练一轮
+          {{ t('review.trainAgain') }}
         </PixelButton>
         <PixelButton
           v-if="remainingSlots > 0"
           variant="ghost"
           @click="openCandidates"
         >
-          加入 {{ remainingSlots }} 张新卡
+          {{ t('review.pickAdded', { count: remainingSlots }) }}
         </PixelButton>
-        <PixelButton variant="ghost" @click="goSkills">返回技能书</PixelButton>
+        <PixelButton variant="ghost" @click="goSkills">{{
+          t('skill.backToLibrary', { library: labels.deckLibrary })
+        }}</PixelButton>
       </div>
     </div>
 
@@ -306,8 +332,10 @@ onUnmounted(() => {
           />
         </div>
         <span class="progress-label">{{ progressLabel }}</span>
-        <span v-if="current.isNew" class="chip is-accent">新卡</span>
-        <span v-else class="chip">复习</span>
+        <span v-if="current.isNew" class="chip is-accent">{{
+          t('review.newCardLabel')
+        }}</span>
+        <span v-else class="chip">{{ t('review.reviewed') }}</span>
       </div>
 
       <div
@@ -319,7 +347,7 @@ onUnmounted(() => {
         <Transition name="review-swap" mode="out-in">
           <div :key="current.card.id" class="card-body">
             <div class="card-face">
-              <div class="card-label">问题</div>
+              <div class="card-label">{{ t('review.question') }}</div>
               <MarkdownBody :html="parsed.questionHtml" />
               <FlashcardChoiceList
                 v-if="parsed.isChoice"
@@ -330,7 +358,7 @@ onUnmounted(() => {
 
             <Transition name="answer">
               <div v-if="revealed" class="card-answer" aria-live="polite">
-                <div class="card-label">答案</div>
+                <div class="card-label">{{ t('review.answer') }}</div>
                 <MarkdownBody :html="parsed.answerHtml" />
               </div>
             </Transition>
@@ -367,20 +395,20 @@ onUnmounted(() => {
             class="reveal-btn"
             @click="review.reveal()"
           >
-            揭晓答案（空格）
+            {{ t('review.revealWithKey') }}
           </PixelButton>
         </Transition>
       </div>
 
       <div class="card-tools">
         <button type="button" class="tool-btn" @click="review.skip()">
-          跳过 S
+          {{ t('review.skipKey') }}
         </button>
         <button type="button" class="tool-btn" @click="markKnown">
-          标记熟识
+          {{ t('review.markKnown') }}
         </button>
         <button type="button" class="tool-btn" @click="removeCard">
-          移出学习
+          {{ t('review.removeStudy') }}
         </button>
         <button
           v-if="remainingSlots > 0"
@@ -388,19 +416,19 @@ onUnmounted(() => {
           class="tool-btn"
           @click="openCandidates"
         >
-          加入新卡
+          {{ t('review.pickNew') }}
         </button>
       </div>
     </div>
 
     <PixelModal
       :visible="showCandidates"
-      title="选择新卡加入本轮"
+      :title="t('review.pickJoinTitle')"
       @close="showCandidates = false"
     >
       <div class="candidate-list">
         <div v-if="candidates.length === 0" class="empty">
-          没有可加入的新卡。
+          {{ t('review.pickEmpty') }}
         </div>
         <button
           v-for="item in candidates"
@@ -410,21 +438,27 @@ onUnmounted(() => {
           @click="addCandidate(item.card.id)"
         >
           <span class="candidate-front">{{ item.card.front }}</span>
-          <span class="chip">加入</span>
+          <span class="chip">{{ t('common.add') }}</span>
         </button>
       </div>
     </PixelModal>
 
     <PixelModal
       :visible="showHelp"
-      title="键盘快捷键"
+      :title="t('review.shortcutsTitle')"
       @close="showHelp = false"
     >
       <div class="help-list">
-        <div><kbd>空格</kbd> / <kbd>Enter</kbd> 揭晓答案</div>
-        <div><kbd>1</kbd> 忘记 · <kbd>2</kbd> 模糊 · <kbd>3</kbd> 认识</div>
-        <div><kbd>S</kbd> 跳过本张</div>
-        <div><kbd>Esc</kbd> 关闭弹窗 / 返回</div>
+        <div>
+          <kbd>{{ t('review.keySpace') }}</kbd> / <kbd>Enter</kbd>
+          {{ t('review.helpReveal') }}
+        </div>
+        <div>
+          <kbd>1</kbd> {{ t('review.again') }} · <kbd>2</kbd>
+          {{ t('review.hard') }} · <kbd>3</kbd> {{ t('review.good') }}
+        </div>
+        <div><kbd>S</kbd> {{ t('review.helpSkip') }}</div>
+        <div><kbd>Esc</kbd> {{ t('review.helpEsc') }}</div>
       </div>
     </PixelModal>
 

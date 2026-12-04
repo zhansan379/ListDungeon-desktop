@@ -4,6 +4,7 @@ import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import PixelModal from '@/components/pixel/PixelModal.vue';
 import { fireLevelUpConfetti } from '@/platform/confetti';
+import { useI18n } from '@/i18n';
 
 const props = withDefaults(
   defineProps<{
@@ -16,12 +17,13 @@ const props = withDefaults(
   }>(),
   {
     source: '',
-    actionText: '继续',
+    actionText: '',
     theme: 'default',
   },
 );
 
 const emit = defineEmits<{ close: [] }>();
+const { t } = useI18n();
 
 /** 退场动画期间父组件已经把数值清空，这里冻结最后一次展示的内容。 */
 const shownFrom = ref(props.from);
@@ -42,7 +44,11 @@ watch(
 </script>
 
 <template>
-  <PixelModal :visible="visible" title="等级提升" @close="emit('close')">
+  <PixelModal
+    :visible="visible"
+    :title="t('components.levelUp')"
+    @close="emit('close')"
+  >
     <div class="levelup">
       <span class="levelup-title">
         <span>Lv.{{ shownFrom }}</span>
@@ -51,6 +57,8 @@ watch(
       </span>
       <span v-if="shownSource" class="levelup-source">{{ shownSource }}</span>
     </div>
-    <PixelButton block @click="emit('close')">{{ actionText }}</PixelButton>
+    <PixelButton block @click="emit('close')">
+      {{ actionText || t('common.continue') }}
+    </PixelButton>
   </PixelModal>
 </template>

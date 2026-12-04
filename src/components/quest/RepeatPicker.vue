@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   dayOfMonth,
   encodeRepeatSpec,
@@ -12,10 +12,11 @@ import { localDate, localDateToEpoch } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
 import {
   MONTH_DAY_OPTIONS,
-  REPEAT_MODE_OPTIONS,
-  WEEKDAY_OPTIONS,
+  repeatModeOptions,
+  weekdayOptions,
 } from '@/ui/taskPickerOptions';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
+import { useI18n } from '@/i18n';
 
 const props = defineProps<{
   /** 编码后的重复规则，和 task.repeat_rule 同格式 */
@@ -31,6 +32,9 @@ interface RepeatChange {
 
 const emit = defineEmits<{ change: [payload: RepeatChange] }>();
 
+const { t } = useI18n();
+const modeOptions = computed(() => repeatModeOptions());
+const dayOptions = computed(() => weekdayOptions());
 const mode = ref<RepeatMode>('none');
 const days = ref<number[]>([]);
 const modeSegRef = ref<HTMLElement | null>(null);
@@ -155,7 +159,7 @@ applyRule(props.rule);
   <div class="repeat-panel">
     <div ref="modeSegRef" class="segmented repeat-modes">
       <button
-        v-for="option in REPEAT_MODE_OPTIONS"
+        v-for="option in modeOptions"
         :key="option.key"
         type="button"
         class="segmented-item"
@@ -168,13 +172,13 @@ applyRule(props.rule);
 
     <div v-if="mode === 'weekly'" class="repeat-days">
       <button
-        v-for="day in WEEKDAY_OPTIONS"
+        v-for="day in dayOptions"
         :key="day.value"
         type="button"
         class="repeat-day"
         :class="{ 'is-active': days.includes(day.value) }"
         :aria-pressed="days.includes(day.value)"
-        :aria-label="`周${day.label}`"
+        :aria-label="day.fullLabel"
         @click="toggleDay(day.value)"
       >
         {{ day.label }}
@@ -189,7 +193,7 @@ applyRule(props.rule);
         class="repeat-day"
         :class="{ 'is-active': days.includes(day) }"
         :aria-pressed="days.includes(day)"
-        :aria-label="`${day} 号`"
+        :aria-label="t('quest.repeat.monthDayAria', { day })"
         @click="toggleDay(day)"
       >
         {{ day }}

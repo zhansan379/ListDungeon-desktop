@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { MemoryCurve } from '@/domain/memoryCurve';
+import { useI18n } from '@/i18n';
 
 const props = defineProps<{ curve: MemoryCurve }>();
+const { t } = useI18n();
 
 const WIDTH = 640;
 const HEIGHT = 190;
@@ -50,18 +52,23 @@ const ebbinghausPath = computed(() =>
 );
 
 function dayLabel(day: number): string {
-  if (day === 0) return '今天';
-  if (day === 1) return '明天';
-  if (day === 2) return '后天';
-  return `${day} 天后`;
+  if (day === 0) return t('domain.studyToday');
+  if (day === 1) return t('domain.studyTomorrow');
+  if (day === 2) return t('domain.studyDayAfter');
+  return t('domain.studyInDays', { count: day });
 }
 
 const summary = computed(() => {
   const first = points.value[0];
   const last = points.value[points.value.length - 1];
-  if (!first || !last) return '遗忘曲线';
+  if (!first || !last) return t('growth.forgettingCurve');
   const percent = (value: number): string => `${Math.round(value * 100)}%`;
-  return `个人遗忘曲线：今天预计保留 ${percent(first.personal)}，${dayLabel(last.day)}保留 ${percent(last.personal)}；艾宾浩斯基线 ${dayLabel(last.day)}保留 ${percent(last.ebbinghaus)}。`;
+  return t('growth.curveSummary', {
+    today: percent(first.personal),
+    day: dayLabel(last.day),
+    personal: percent(last.personal),
+    baseline: percent(last.ebbinghaus),
+  });
 });
 </script>
 
@@ -129,11 +136,11 @@ const summary = computed(() => {
     <div class="memory-curve-legend">
       <span class="memory-curve-legend-item">
         <span class="memory-curve-swatch is-personal" aria-hidden="true" />
-        我的记忆
+        {{ t('growth.legendMine') }}
       </span>
       <span class="memory-curve-legend-item">
         <span class="memory-curve-swatch is-baseline" aria-hidden="true" />
-        艾宾浩斯
+        {{ t('growth.legendEbbinghaus') }}
       </span>
     </div>
   </div>

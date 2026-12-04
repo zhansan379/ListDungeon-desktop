@@ -4,6 +4,8 @@ import { storeToRefs } from 'pinia';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import { useFavoriteStore } from '@/stores/favorite';
 import type { FavoriteCard } from '@/data/services/favoriteService';
 import { dueLabelOf } from '@/utils/cardFormat';
@@ -20,6 +22,8 @@ const emit = defineEmits<{
 }>();
 
 const favorite = useFavoriteStore();
+const { t } = useI18n();
+const { labels } = useUiMode();
 const { items, loading, busy, error } = storeToRefs(favorite);
 
 const listRef = ref<HTMLElement | null>(null);
@@ -50,11 +54,15 @@ onMounted(() => {
 
 <template>
   <div ref="listRef" class="favorites-pane">
-    <div v-if="loading && items.length === 0" class="empty">正在加载收藏…</div>
+    <div v-if="loading && items.length === 0" class="empty">
+      {{ t('skill.favorites.loading') }}
+    </div>
 
     <div v-else-if="error" class="favorite-error" role="alert">
       <span>{{ error }}</span>
-      <PixelButton variant="ghost" @click="favorite.load()">重试</PixelButton>
+      <PixelButton variant="ghost" @click="favorite.load()">{{
+        t('common.retry')
+      }}</PixelButton>
     </div>
 
     <template v-else>
@@ -76,7 +84,11 @@ onMounted(() => {
         <button
           type="button"
           class="favorite-main"
-          :title="`打开「${plainFlashcardText(item.card.front)}」`"
+          :title="
+            t('skill.favorites.openTitle', {
+              name: plainFlashcardText(item.card.front),
+            })
+          "
           :aria-current="item.card.id === props.selectedId ? 'true' : undefined"
           @click="openCard(item)"
         >
@@ -97,14 +109,20 @@ onMounted(() => {
         <div class="favorite-side">
           <span class="favorite-due">{{ dueLabelOf(item.state) }}</span>
           <span v-if="item.state.review_count > 0" class="favorite-level">
-            复习 {{ item.state.review_count }} 次
+            {{
+              t('skill.card.reviewTimes', { count: item.state.review_count })
+            }}
           </span>
           <button
             type="button"
             class="favorite-remove"
             :disabled="busy"
-            :aria-label="`取消收藏：${plainFlashcardText(item.card.front)}`"
-            title="取消收藏"
+            :aria-label="
+              t('skill.card.unfavoriteLabel', {
+                name: plainFlashcardText(item.card.front),
+              })
+            "
+            :title="t('skill.card.unfavorite')"
             @click.stop="removeCard(item.card.id)"
           >
             <PixelIcon name="star" :size="16" tone="warn" aria-hidden="true" />
@@ -116,11 +134,18 @@ onMounted(() => {
         <span class="favorite-empty-mark" aria-hidden="true">
           <PixelIcon name="star" :size="28" tone="accent" />
         </span>
-        <div class="favorite-empty-title">还没有收藏的卡片</div>
+        <div class="favorite-empty-title">{{ t('skill.favorites.empty') }}</div>
         <p class="favorite-empty-text">
-          在技能书里点开任意卡片，点「收藏」就会出现在这里。
+          {{
+            t('skill.favorites.emptyHint', {
+              library: labels.deckLibrary,
+              favorite: t('skill.card.favorite'),
+            })
+          }}
         </p>
-        <PixelButton @click="emit('browse')">去技能书看看</PixelButton>
+        <PixelButton @click="emit('browse')">{{
+          t('skill.favorites.browse', { library: labels.deckLibrary })
+        }}</PixelButton>
       </div>
     </template>
   </div>

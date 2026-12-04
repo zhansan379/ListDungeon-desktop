@@ -2,6 +2,9 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import { useI18n } from '@/i18n';
+
+const { t } = useI18n();
 
 const props = withDefaults(
   defineProps<{
@@ -79,7 +82,7 @@ onUnmounted(() => {
           v-if="closeable"
           type="button"
           class="close"
-          aria-label="关闭"
+          :aria-label="t('common.close')"
           @click="emit('close')"
         >
           <PixelIcon name="close" :size="16" tone="muted" />

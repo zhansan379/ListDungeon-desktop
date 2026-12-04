@@ -30,7 +30,11 @@ import { makeCommandContext } from '@/platform/appContext';
 import { messageOf } from '@/utils/error';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
 import { useDragReorder } from '@/composables/useDragReorder';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
+const { t } = useI18n();
+const { showXp } = useUiMode();
 const quest = useQuestStore();
 const focus = useFocusStore();
 const motto = useMottoStore();
@@ -99,10 +103,29 @@ watch([tab, viewMode], ([nextTab, nextView]) => {
 });
 
 const tabItems = computed(() => [
-  { key: 'open' as const, label: '待完成', count: openTasks.value.length },
-  { key: 'future' as const, label: '未来', count: futureTasks.value.length },
-  { key: 'done' as const, label: '已完成', count: doneTasks.value.length },
+  {
+    key: 'open' as const,
+    label: t('quest.index.pending'),
+    count: openTasks.value.length,
+  },
+  {
+    key: 'future' as const,
+    label: t('quest.index.future'),
+    count: futureTasks.value.length,
+  },
+  {
+    key: 'done' as const,
+    label: t('quest.index.done'),
+    count: doneTasks.value.length,
+  },
 ]);
+
+const quadrantOptions = computed(() =>
+  QUADRANTS.map((item) => ({
+    key: item.key,
+    label: t(`domain.quadrant${item.key.toUpperCase()}`),
+  })),
+);
 
 const baseList = computed<TaskListItem[]>(() => {
   if (tab.value === 'future') return futureTasks.value;
@@ -145,9 +168,9 @@ const visibleList = computed<TaskListItem[]>(() => {
 });
 
 const sortTitle = computed(() => {
-  if (dateSort.value === 'asc') return '日期升序，点击切换为降序';
-  if (dateSort.value === 'desc') return '日期降序，点击恢复默认顺序';
-  return '按日期排序';
+  if (dateSort.value === 'asc') return t('quest.index.sortDateAsc');
+  if (dateSort.value === 'desc') return t('quest.index.sortDateDesc');
+  return t('quest.index.sortDate');
 });
 
 const sortIcon = computed(() => {
@@ -177,8 +200,8 @@ async function toggleWidget(): Promise<void> {
   } catch (errorValue) {
     const message = messageOf(errorValue);
     error.value = message;
-    quest.showToast(`悬浮窗打开失败：${message}`);
-    console.error('[ListDungeon] 悬浮窗打开失败', errorValue);
+    quest.showToast(t('quest.index.widgetOpenFailed', { message }));
+    console.error('[ListDungeon] open floating widget failed', errorValue);
   }
 }
 
@@ -325,9 +348,9 @@ const quickAddDueDate = computed(() =>
 
 const quickAddPlaceholder = computed(() => {
   const date = quickAddDueDate.value;
-  if (!date) return '添加任务，回车即可保存';
+  if (!date) return t('quest.index.quickAddPlaceholder');
   const [, month = 1, day = 1] = date.split('-').map(Number);
-  return `添加到 ${month}月${day}日，回车即可保存`;
+  return t('quest.index.quickAddPlaceholderDate', { month, day });
 });
 
 async function quickAddTask(): Promise<void> {
@@ -392,9 +415,12 @@ async function toggleListTask(task: TaskListItem): Promise<void> {
 async function removeTask(task: TaskListItem): Promise<void> {
   menu.value = null;
   const ok = await confirmModal({
-    title: '删除任务',
-    content: `「${task.title}」会移出列表；历史与已获得经验保留。`,
-    confirmText: '删除',
+    title: t('quest.index.deleteTask'),
+    content: t('quest.index.deleteTaskMessage', {
+      title: task.title,
+      record: showXp.value ? t('common.xp') : t('common.records'),
+    }),
+    confirmText: t('common.delete'),
     danger: true,
   });
   if (!ok) return;
@@ -533,8 +559,8 @@ watch(
             v-model="query"
             class="text-input search-input"
             type="search"
-            placeholder="搜索标题 / 标签"
-            aria-label="搜索任务"
+            :placeholder="t('quest.index.searchPlaceholder')"
+            :aria-label="t('quest.index.searchAria')"
             autocomplete="off"
             spellcheck="false"
           />
@@ -559,15 +585,15 @@ watch(
             ref="viewSegRef"
             class="segmented view-seg"
             role="group"
-            aria-label="任务视图"
+            :aria-label="t('quest.index.taskView')"
           >
             <button
               type="button"
               class="segmented-item"
               :class="{ 'is-active': !boardView && viewMode === 'list' }"
               :aria-pressed="!boardView && viewMode === 'list'"
-              title="列表视图"
-              aria-label="列表视图"
+              :title="t('quest.index.listView')"
+              :aria-label="t('quest.index.listView')"
               @click="setViewMode('list')"
             >
               <PixelIcon name="list" :size="16" aria-hidden="true" />
@@ -577,8 +603,8 @@ watch(
               class="segmented-item"
               :class="{ 'is-active': !boardView && viewMode === 'calendar' }"
               :aria-pressed="!boardView && viewMode === 'calendar'"
-              title="日历视图"
-              aria-label="日历视图"
+              :title="t('quest.index.calendarView')"
+              :aria-label="t('quest.index.calendarView')"
               @click="setViewMode('calendar')"
             >
               <PixelIcon name="calendar" :size="16" aria-hidden="true" />
@@ -589,8 +615,8 @@ watch(
               class="segmented-item"
               :class="{ 'is-active': boardView }"
               :aria-pressed="boardView"
-              title="四象限看板"
-              aria-label="四象限看板"
+              :title="t('quest.index.boardView')"
+              :aria-label="t('quest.index.boardView')"
               @click="toggleBoardView"
             >
               <PixelIcon name="board" :size="16" aria-hidden="true" />
@@ -599,8 +625,8 @@ watch(
           <button
             type="button"
             class="tool-btn"
-            title="打开桌面待办悬浮窗"
-            aria-label="打开桌面待办悬浮窗"
+            :title="t('quest.index.openWidget')"
+            :aria-label="t('quest.index.openWidget')"
             @click="toggleWidget"
           >
             <PixelIcon name="float" :size="16" aria-hidden="true" />
@@ -628,10 +654,10 @@ watch(
             v-if="activeTags.length > 0"
             type="button"
             class="filter-chip is-clear"
-            aria-label="清除标签筛选"
+            :aria-label="t('quest.index.clearTagFilter')"
             @click="activeTags = []"
           >
-            清除 {{ activeTags.length }}
+            {{ t('quest.index.clearTagCount', { count: activeTags.length }) }}
           </button>
         </div>
 
@@ -639,7 +665,7 @@ watch(
           <div v-if="error" class="list-error" role="alert">
             {{ error }}
             <button type="button" class="link-btn" @click="quest.init()">
-              重试
+              {{ t('common.retry') }}
             </button>
           </div>
 
@@ -648,7 +674,7 @@ watch(
             class="empty"
             role="status"
           >
-            正在打开本地数据库…
+            {{ t('common.loadingDb') }}
           </div>
 
           <QuadrantBoard
@@ -711,20 +737,20 @@ watch(
               <div class="empty-title">
                 {{
                   activeTags.length > 0 || query.trim()
-                    ? '没有符合条件的任务'
+                    ? t('quest.index.emptyFiltered')
                     : tab === 'future'
-                      ? '没有未来任务'
-                      : '没有待办任务'
+                      ? t('quest.index.emptyFuture')
+                      : t('quest.index.emptyOpen')
                 }}
               </div>
               <template v-if="activeTags.length > 0 || query.trim()">
-                <div>试试清除筛选，或换个关键词。</div>
+                <div>{{ t('quest.index.emptyFilterHint') }}</div>
                 <button type="button" class="link-btn" @click="clearFilters">
-                  清除筛选
+                  {{ t('quest.index.clearFilters') }}
                 </button>
               </template>
               <div v-else-if="tab === 'open'">
-                在底部输入标题，写下第一件事。
+                {{ t('quest.index.emptyOpenHint') }}
               </div>
             </div>
           </template>
@@ -755,7 +781,7 @@ watch(
             :disabled="quickBusy"
             @click="quickAddTask"
           >
-            {{ quickBusy ? '添加中…' : '添加' }}
+            {{ quickBusy ? t('quest.index.addingTask') : t('common.add') }}
           </button>
         </div>
       </section>
@@ -768,7 +794,7 @@ watch(
           :min-width="320"
           :max-width="620"
           :reserved-width="389"
-          label="调整任务详情宽度"
+          :label="t('quest.index.resizeDetail')"
           controls="quest-detail-pane"
           @update:width="detailWidth = $event"
         />
@@ -804,7 +830,7 @@ watch(
           class="ctx-item"
           @click="pinTask(menu.task)"
         >
-          置顶任务
+          {{ t('quest.index.pinTask') }}
         </button>
         <button
           v-if="menu.task.status !== 'done'"
@@ -812,20 +838,20 @@ watch(
           class="ctx-item"
           @click="openFocus(menu.task)"
         >
-          开始专注
+          {{ t('quest.index.startFocus') }}
         </button>
         <template
           v-if="questView.quadrantEnabled && menu.task.status !== 'done'"
         >
           <div class="ctx-divider" />
           <button
-            v-for="item in QUADRANTS"
+            v-for="item in quadrantOptions"
             :key="item.key"
             type="button"
             class="ctx-item"
             @click="moveQuadrant(menu.task, item.key)"
           >
-            移到「{{ item.label }}」
+            {{ t('quest.index.moveInto', { label: item.label }) }}
           </button>
           <button
             v-if="parseQuadrant(menu.task.quadrant)"
@@ -833,7 +859,7 @@ watch(
             class="ctx-item"
             @click="moveQuadrant(menu.task, null)"
           >
-            移出四象限
+            {{ t('quest.index.removeFromBoard') }}
           </button>
         </template>
         <div class="ctx-divider" />
@@ -842,7 +868,7 @@ watch(
           class="ctx-item is-danger"
           @click="removeTask(menu.task)"
         >
-          删除任务
+          {{ t('quest.index.deleteTask') }}
         </button>
       </div>
     </Teleport>

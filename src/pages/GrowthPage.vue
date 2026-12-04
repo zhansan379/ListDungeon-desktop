@@ -14,22 +14,44 @@ import { useFocusStatsStore } from '@/stores/focusStats';
 import { buildMemoryCurve } from '@/domain/memoryCurve';
 import { localDate } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
 const growth = useGrowthStore();
 const focusStats = useFocusStatsStore();
 const { data, loading, error } = storeToRefs(growth);
 const router = useRouter();
+const { t } = useI18n();
+const { labels, showXp, isAdventure } = useUiMode();
 const today = localDate(Date.now(), getTimeZone());
 
-const masteryLabels = ['生疏', '初识', '熟悉', '掌握', '精熟', '大成'];
+const masteryLabels = computed(() =>
+  [0, 1, 2, 3, 4, 5].map((index) => t(`growth.mastery${index}`)),
+);
 
 const sourceItems = computed(() => {
   if (!data.value) return [];
   return [
-    { key: 'task', label: '任务', value: data.value.source.task },
-    { key: 'review', label: '复习', value: data.value.source.review },
-    { key: 'focus', label: '专注', value: data.value.source.focus },
-    { key: 'other', label: '其他', value: data.value.source.other },
+    {
+      key: 'task',
+      label: t('growth.sourceTask'),
+      value: data.value.source.task,
+    },
+    {
+      key: 'review',
+      label: t('growth.sourceReview'),
+      value: data.value.source.review,
+    },
+    {
+      key: 'focus',
+      label: t('growth.sourceFocus'),
+      value: data.value.source.focus,
+    },
+    {
+      key: 'other',
+      label: t('growth.sourceOther'),
+      value: data.value.source.other,
+    },
   ].filter((item) => item.value !== 0);
 });
 
@@ -44,7 +66,7 @@ const masteryTotal = computed(() =>
 const masteryItems = computed(() =>
   (data.value?.mastery ?? []).map((value, index) => ({
     key: index,
-    label: masteryLabels[index] ?? '',
+    label: masteryLabels.value[index] ?? '',
     value,
   })),
 );
@@ -86,11 +108,17 @@ onMounted(() => {
     <header class="page-header growth-header">
       <div class="growth-header-inner">
         <div class="page-header-main">
-          <div class="page-sub">累计有效经验、活跃日历与学习节奏</div>
+          <div class="page-sub">
+            {{
+              isAdventure
+                ? t('growth.subtitleAdventure')
+                : t('growth.subtitlePlain')
+            }}
+          </div>
         </div>
         <div class="page-header-actions">
           <PixelButton variant="ghost" size="sm" @click="refresh">
-            刷新
+            {{ t('growth.refresh') }}
           </PixelButton>
         </div>
       </div>
@@ -98,61 +126,80 @@ onMounted(() => {
 
     <div class="page-inner growth-inner">
       <div v-if="loading && !data" class="empty" role="status">
-        正在整理成长记录…
+        {{ t('growth.loading') }}
       </div>
       <div v-else-if="error" class="error-box" role="alert">
         <div class="error-text">{{ error }}</div>
-        <PixelButton variant="ghost" @click="refresh">重试</PixelButton>
+        <PixelButton variant="ghost" @click="refresh">
+          {{ t('common.retry') }}
+        </PixelButton>
       </div>
 
       <template v-else-if="data">
-        <section class="level-panel">
-          <div class="level-main">
-            <div class="level-eyebrow">LEVEL</div>
+        <section class="level-panel" :class="{ 'is-plain': !showXp }">
+          <div v-if="showXp" class="level-main">
+            <div class="level-eyebrow">{{ labels.levelWord }}</div>
             <div class="level-row">
-              <span class="level-num">Lv.{{ data.level.level }}</span>
+              <span class="level-num">
+                {{ t('common.level', { level: data.level.level }) }}
+              </span>
               <span class="level-xp">
-                {{ data.level.currentLevelXP }} / {{ data.level.needXP }} XP
+                {{
+                  t('growth.levelXp', {
+                    current: data.level.currentLevelXP,
+                    need: data.level.needXP,
+                  })
+                }}
               </span>
             </div>
             <XpProgress :level="data.level" />
             <div class="level-foot">
-              <span>生涯有效经验 {{ data.level.totalValidXP }}</span>
+              <span>
+                {{ t('growth.lifetimeXp', { xp: data.level.totalValidXP }) }}
+              </span>
               <span class="level-foot-right">
-                <span>今日 +{{ data.today.xpGained }} XP</span>
-                <span v-if="data.streak > 0">连续 {{ data.streak }} 天</span>
+                <span>
+                  {{ t('growth.todayXp', { xp: `+${data.today.xpGained}` }) }}
+                </span>
+                <span v-if="data.streak > 0">
+                  {{ t('growth.streak', { days: data.streak }) }}
+                </span>
               </span>
             </div>
           </div>
           <div class="level-stats">
             <div class="level-stat">
               <div class="level-stat-num">{{ data.activeDays }}</div>
-              <div class="level-stat-label">活跃天数</div>
+              <div class="level-stat-label">
+                {{ t('growth.statActiveDays') }}
+              </div>
             </div>
             <div class="level-stat">
               <div class="level-stat-num">{{ data.bestStreak }}</div>
-              <div class="level-stat-label">最长连续</div>
+              <div class="level-stat-label">
+                {{ t('growth.statBestStreak') }}
+              </div>
             </div>
             <div class="level-stat">
               <div class="level-stat-num">{{ data.totalReviews }}</div>
-              <div class="level-stat-label">累计复习</div>
+              <div class="level-stat-label">
+                {{ t('growth.statReviews') }}
+              </div>
             </div>
             <div class="level-stat">
               <div class="level-stat-num">{{ data.totalTasks }}</div>
-              <div class="level-stat-label">完成任务</div>
+              <div class="level-stat-label">{{ t('growth.statTasks') }}</div>
             </div>
           </div>
         </section>
 
         <section v-if="isNewUser" class="panel growth-start">
           <div>
-            <div class="growth-start-title">还没有成长记录</div>
-            <div class="hint">
-              完成第一个任务，或复习第一张卡片，这里就会开始记录。
-            </div>
+            <div class="growth-start-title">{{ t('growth.noRecords') }}</div>
+            <div class="hint">{{ labels.firstRecord }}</div>
           </div>
           <PixelButton variant="ghost" size="sm" @click="go('/quests')">
-            去冒险任务
+            {{ labels.growthCta }}
           </PixelButton>
         </section>
 
@@ -160,34 +207,36 @@ onMounted(() => {
           <div class="growth-col-main">
             <section class="panel">
               <div class="panel-title">
-                活跃日历
-                <span class="panel-hint">最近 12 个月</span>
+                {{ t('growth.activeCalendar') }}
+                <span class="panel-hint">{{ t('growth.last12Months') }}</span>
               </div>
               <ActivityCalendar :days="data.days" :today="today" :months="12" />
             </section>
 
             <section class="panel">
               <div class="panel-title">
-                学习节奏
-                <span class="panel-hint">近 30 天 · 预测 7 天</span>
+                {{ t('growth.studyRhythm') }}
+                <span class="panel-hint">{{ t('growth.last30') }}</span>
               </div>
               <StudyChart v-if="hasStudy" :days="data.study" :today="today" />
               <div v-else class="growth-empty">
-                <span>还没有卡片学习记录。</span>
+                <span>{{ labels.emptyStudyRecords }}</span>
                 <PixelButton variant="ghost" size="sm" @click="go('/skills')">
-                  去技能书
+                  {{ labels.goDeckLibrary }}
                 </PixelButton>
               </div>
             </section>
 
             <section class="panel">
               <div class="panel-title">
-                遗忘曲线
+                {{ t('growth.forgettingCurve') }}
                 <span class="panel-hint">
                   {{
                     memoryCurve.sampleCount > 0
-                      ? `基于 ${memoryCurve.sampleCount} 张已学卡片`
-                      : '还没有复习记录'
+                      ? t('growth.basedOn', {
+                          count: memoryCurve.sampleCount,
+                        })
+                      : t('growth.noReviewRecords')
                   }}
                 </span>
               </div>
@@ -196,9 +245,9 @@ onMounted(() => {
                 :curve="memoryCurve"
               />
               <div v-else class="growth-empty">
-                <span>复习几张卡片后，这里会生成你的遗忘曲线。</span>
+                <span>{{ t('growth.curveEmpty') }}</span>
                 <PixelButton variant="ghost" size="sm" @click="go('/review')">
-                  去复习
+                  {{ t('growth.goReview') }}
                 </PixelButton>
               </div>
             </section>
@@ -208,18 +257,18 @@ onMounted(() => {
             <FocusStatsPanel />
 
             <div class="growth-side-stack">
-              <section class="panel">
-                <div class="panel-title">经验来源</div>
+              <section v-if="showXp" class="panel">
+                <div class="panel-title">{{ t('growth.xpSource') }}</div>
                 <div v-if="sourceItems.length === 0" class="hint">
-                  还没有产生经验。
+                  {{ t('growth.noXpSource') }}
                 </div>
                 <StatBarList v-else :items="sourceItems" :total="sourceTotal" />
               </section>
 
               <section class="panel">
-                <div class="panel-title">掌握分布</div>
+                <div class="panel-title">{{ t('growth.mastery') }}</div>
                 <div v-if="masteryTotal === 0" class="hint">
-                  还没有复习过的卡片。
+                  {{ t('growth.noMastery') }}
                 </div>
                 <StatBarList
                   v-else
@@ -323,6 +372,16 @@ onMounted(() => {
   gap: 1px;
   flex: 0 0 260px;
   border: var(--ld-stroke-w) solid var(--ld-stroke);
+}
+
+/* 普通模式藏起等级与经验，四格统计铺满整行。 */
+.level-panel.is-plain {
+  padding: 16px 20px;
+}
+
+.level-panel.is-plain .level-stats {
+  flex: 1 1 auto;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
 
 .level-stat {

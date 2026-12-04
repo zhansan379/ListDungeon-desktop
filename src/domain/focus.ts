@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { localHour, shiftLocalDate } from './time';
 import { weekdayIndex } from './activityCalendar';
 
@@ -279,13 +280,15 @@ export function formatCountdown(remainingMs: number): string {
 }
 
 export function formatFocusDuration(durationMs: number): string {
-  if (durationMs <= 0) return '0 分钟';
-  if (durationMs < 60 * 1000) return '<1 分钟';
+  if (durationMs <= 0) return t('focus.domain.zeroMin');
+  if (durationMs < 60 * 1000) return t('focus.domain.lessThanMin');
   const totalMinutes = Math.floor(durationMs / (60 * 1000));
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  if (hours <= 0) return `${minutes} 分钟`;
-  return minutes > 0 ? `${hours} 小时 ${minutes} 分` : `${hours} 小时`;
+  if (hours <= 0) return t('focus.domain.minutes', { count: minutes });
+  return minutes > 0
+    ? t('focus.domain.hoursMinutes', { hours, minutes })
+    : t('focus.domain.hours', { hours });
 }
 
 export function formatHourRange(hour: number): string {
@@ -420,7 +423,7 @@ export function buildFocusStats(
 
   for (const session of sessions) {
     // 周期任务每期会生成新的 task_id，按标题聚合才能把同一个习惯累计到一起
-    const key = `title:${session.taskTitle.trim() || '未命名任务'}`;
+    const key = `title:${session.taskTitle.trim() || t('focus.domain.unnamedTask')}`;
     const existing = groups.get(key);
     if (existing) {
       existing.ms += Math.max(0, session.durationMs);
@@ -444,7 +447,7 @@ export function buildFocusStats(
   const ordered = [...groups.entries()]
     .map(([key, value]) => ({
       key,
-      label: value.label || '未命名任务',
+      label: value.label || t('focus.domain.unnamedTask'),
       ms: value.ms,
       overtimeMs: value.overtimeMs,
       count: value.count,
@@ -456,7 +459,7 @@ export function buildFocusStats(
   if (rest.length > 0) {
     slices.push({
       key: '__other',
-      label: '其他',
+      label: t('focus.domain.other'),
       ms: rest.reduce((sum, item) => sum + item.ms, 0),
       overtimeMs: rest.reduce((sum, item) => sum + item.overtimeMs, 0),
       count: rest.reduce((sum, item) => sum + item.count, 0),

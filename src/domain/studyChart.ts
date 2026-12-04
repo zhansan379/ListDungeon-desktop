@@ -1,3 +1,5 @@
+import { t } from '@/i18n';
+
 export interface StudyDayPoint {
   localDate: string;
   /** 当天首次学习的卡片数 */
@@ -61,12 +63,12 @@ export function formatStudyDate(localDate: string): string {
 export function formatStudyTick(localDate: string, today: string): string {
   if (!today) return formatStudyDate(localDate);
   const diff = serialOf(localDate) - serialOf(today);
-  if (diff === 0) return '今天';
-  if (diff === 1) return '明天';
-  if (diff === 2) return '后天';
-  if (diff === -1) return '昨天';
-  if (diff >= 3 && diff <= 7) return `${diff} 天后`;
-  if (diff <= -2 && diff >= -7) return `${-diff} 天前`;
+  if (diff === 0) return t('common.today');
+  if (diff === 1) return t('common.tomorrow');
+  if (diff === 2) return t('common.dayAfterTomorrow');
+  if (diff === -1) return t('common.yesterday');
+  if (diff >= 3 && diff <= 7) return t('common.daysLater', { count: diff });
+  if (diff <= -2 && diff >= -7) return t('common.daysAgo', { count: -diff });
   return formatStudyDate(localDate);
 }
 

@@ -47,6 +47,7 @@ import {
 } from '@/platform/focusAudio';
 import { storage } from '@/platform/storage';
 import { notifyFocusChanged } from '@/platform/focusSync';
+import { t } from '@/i18n';
 
 const TICK_MS = 500;
 const SOUND_KEY = 'listdungeon.focusSound';
@@ -470,7 +471,11 @@ export const useFocusStore = defineStore('focus', () => {
           ];
     const slices = splitTaskSpans(segments, spans, finishAt, overtimeMs);
     const taskTitles = [
-      ...new Set(slices.map((slice) => slice.span.taskTitle || '自由专注')),
+      ...new Set(
+        slices.map(
+          (slice) => slice.span.taskTitle || t('focus.page.freeFocus'),
+        ),
+      ),
     ];
     const info: FocusFinishInfo = {
       taskId: timer.taskId,
@@ -691,7 +696,7 @@ export const useFocusStore = defineStore('focus', () => {
     const timer = active.value;
     if (!timer || timer.taskId !== input.taskId) return false;
 
-    const taskTitle = input.taskTitle.trim() || '自由专注';
+    const taskTitle = input.taskTitle.trim() || t('focus.page.freeFocus');
     const tags = [...input.tags];
     const sameTags =
       tags.length === timer.tags.length &&

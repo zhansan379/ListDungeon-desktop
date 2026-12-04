@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
-  CALENDAR_WEEKDAYS,
   buildActivityCalendar,
+  calendarWeekdays,
   type CalendarCell,
 } from '@/domain/activityCalendar';
 import type { DailyStat } from '@/domain/types';
 import { useRovingFocus } from '@/composables/useRovingFocus';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
 const props = withDefaults(
   defineProps<{
@@ -16,6 +18,10 @@ const props = withDefaults(
   }>(),
   { months: 3 },
 );
+
+const { t } = useI18n();
+const { labels } = useUiMode();
+const weekdays = computed(() => calendarWeekdays());
 
 const LABEL_W = 16;
 const LABEL_GAP = 6;
@@ -76,15 +82,25 @@ const todayIndex = computed(() =>
 );
 
 function cellLabel(cell: CalendarCell): string {
-  return `${cell.localDate.slice(5)}，${cell.xpGained > 0 ? `${cell.xpGained} XP` : '无经验'}`;
+  return labels.value.calendarInfo(
+    cell.localDate.slice(5),
+    cell.taskCount,
+    cell.reviewCount,
+    cell.xpGained,
+  );
 }
 
 const info = computed(() => {
   const cell = selected.value;
   if (cell) {
-    return `${cell.localDate.slice(5)} · 任务 ${cell.taskCount} · 复习 ${cell.reviewCount} · ${cell.xpGained} XP`;
+    return labels.value.calendarInfo(
+      cell.localDate.slice(5),
+      cell.taskCount,
+      cell.reviewCount,
+      cell.xpGained,
+    );
   }
-  return `${calendar.value.activeDays} 天活跃`;
+  return t('domain.activityDaysActive', { count: calendar.value.activeDays });
 });
 
 function pick(cell: CalendarCell | null): void {
@@ -116,7 +132,7 @@ watch(
       <div
         class="cal"
         role="grid"
-        aria-label="活跃日历"
+        :aria-label="t('domain.activityCalendar')"
         :style="{ width: `${gridWidth}px` }"
       >
         <div
@@ -146,7 +162,7 @@ watch(
             :style="{ width: `${LABEL_W}px`, gap: `${gapSize}px` }"
           >
             <div
-              v-for="(label, index) in CALENDAR_WEEKDAYS"
+              v-for="(label, index) in weekdays"
               :key="label"
               class="cal-weekday"
               :style="{ height: `${cellSize}px` }"
@@ -207,14 +223,14 @@ watch(
     <div class="cal-foot">
       <span class="cal-info">{{ info }}</span>
       <div class="cal-legend">
-        <span class="cal-legend-text">少</span>
+        <span class="cal-legend-text">{{ t('domain.activityLess') }}</span>
         <div
           v-for="level in 5"
           :key="level"
           class="cal-swatch"
           :class="`is-level-${level - 1}`"
         />
-        <span class="cal-legend-text">多</span>
+        <span class="cal-legend-text">{{ t('domain.activityMore') }}</span>
       </div>
     </div>
   </div>

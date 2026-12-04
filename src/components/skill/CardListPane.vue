@@ -7,6 +7,8 @@ import SkillMindMap from '@/components/skill/SkillMindMap.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
 import { useToast } from '@/composables/useToast';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import { useSkillStore } from '@/stores/skill';
 import type { CardWithState, StudyQuota } from '@/data/services/skillService';
 import { getStudyQuota } from '@/data/services/skillService';
@@ -43,6 +45,8 @@ const emit = defineEmits<{
 }>();
 
 const skill = useSkillStore();
+const { t } = useI18n();
+const { labels } = useUiMode();
 
 const viewSegRef = ref<HTMLElement | null>(null);
 useSegmentedThumb(viewSegRef);
@@ -114,10 +118,17 @@ const poolWarning = computed(() => {
   if (poolFilter.value === 'in' || selectedPoolCount.value === 0) return '';
   const totalAfterAdd = addedToday.value + selectedPoolCount.value;
   if (totalAfterAdd > quota.value.limit) {
-    return `今天已加入 ${addedToday.value} 张，本次选择后共 ${totalAfterAdd} 张，超过每日新学额度 ${quota.value.limit} 张；多出的会排队，明天继续。`;
+    return t('skill.study.warnAddedOver', {
+      added: addedToday.value,
+      total: totalAfterAdd,
+      limit: quota.value.limit,
+    });
   }
   if (selectedPoolCount.value > remainingQuota.value) {
-    return `今日还能学 ${remainingQuota.value} 张新卡，本次选了 ${selectedPoolCount.value} 张；多出的会排队。`;
+    return t('skill.study.warnQuotaOver', {
+      remaining: remainingQuota.value,
+      selected: selectedPoolCount.value,
+    });
   }
   return '';
 });
@@ -229,7 +240,7 @@ async function fillPool(mode: 'order' | 'random'): Promise<void> {
       (item) => item.state.in_study_pool !== 1 && !manual.has(item.card.id),
     );
   if (pool.length === 0) {
-    showToast('没有可补位的未加入卡片');
+    showToast(t('skill.study.poolEmpty'));
     return;
   }
 
@@ -239,13 +250,11 @@ async function fillPool(mode: 'order' | 'random'): Promise<void> {
   );
   if (room === 0) {
     if (addedRoom.value === 0) {
-      showToast(
-        `今天已加入 ${addedToday.value} 张，达到每日新学额度；仍可手动加入，多出的会排队`,
-      );
+      showToast(t('skill.study.quotaFull', { added: addedToday.value }));
     } else if (remainingQuota.value === 0) {
-      showToast('今日新学额度已用完；仍可手动加入，多出的会排队');
+      showToast(t('skill.study.quotaUsed'));
     } else {
-      showToast('已选卡片达到今日剩余额度');
+      showToast(t('skill.study.selectionFull'));
     }
     return;
   }
@@ -280,13 +289,16 @@ async function applyPool(): Promise<void> {
   try {
     const ok = await skill.setCardsStudyPool(ids, nextInPool);
     if (!ok) {
-      showToast(skill.error || '操作失败');
+      showToast(skill.error || t('skill.study.actionFailed'));
       return;
     }
     showToast(
       nextInPool
-        ? `已加入 ${ids.length} 张，按每天 ${quota.value.limit} 张学`
-        : `已移出 ${ids.length} 张`,
+        ? t('skill.study.added', {
+            count: ids.length,
+            limit: quota.value.limit,
+          })
+        : t('skill.study.removedCount', { count: ids.length }),
     );
     poolSelectedIds.value = [];
     poolAutoIds.value = [];
@@ -381,7 +393,7 @@ const chapterGroups = computed<ChapterGroup[]>(() => {
   );
   const ungrouped = buckets.get(UNGROUPED_KEY) ?? [];
   if (ungrouped.length > 0 || groups.length === 0) {
-    groups.push(toGroup(UNGROUPED_KEY, null, '未分章'));
+    groups.push(toGroup(UNGROUPED_KEY, null, t('skill.ungroupedChapter')));
   }
 
   return hasActiveFilter.value
@@ -605,24 +617,40 @@ function isOverdue(item: CardWithState): boolean {
           <span class="deck-title">{{ deck.name }}</span>
           <span
             class="pool-quota"
-            :title="`今日新学 ${quota.used}/${quota.limit}；今日已加入 ${addedToday} 张。加入卡池不占新学额度，实际每天按 ${quota.limit} 张出卡。`"
+            :title="
+              t('skill.study.quotaTitle', {
+                used: quota.used,
+                limit: quota.limit,
+                added: addedToday,
+              })
+            "
           >
-            今日 {{ quota.used }}/{{ quota.limit }} · 已加入 {{ addedToday }} 张
+            {{
+              t('skill.study.quotaLine', {
+                used: quota.used,
+                limit: quota.limit,
+                added: addedToday,
+              })
+            }}
           </span>
         </div>
         <div class="card-pane-actions">
           <PixelButton
             size="sm"
             variant="ghost"
-            aria-label="新建章节"
+            :aria-label="t('skill.chapters.new')"
             @click="emit('createChapter')"
           >
             <PixelIcon name="plus" :size="14" aria-hidden="true" />
-            章节
+            {{ t('skill.chapters.entity') }}
           </PixelButton>
-          <PixelButton size="sm" aria-label="新建卡片" @click="emit('create')">
+          <PixelButton
+            size="sm"
+            :aria-label="t('skill.editor.newCard')"
+            @click="emit('create')"
+          >
             <PixelIcon name="plus" :size="14" aria-hidden="true" />
-            卡片
+            {{ labels.flashcard }}
           </PixelButton>
         </div>
       </div>
@@ -639,8 +667,8 @@ function isOverdue(item: CardWithState): boolean {
             class="text-input search-input"
             :value="query"
             type="search"
-            placeholder="搜索卡片"
-            aria-label="搜索卡片"
+            :placeholder="t('skill.study.searchCards')"
+            :aria-label="t('skill.study.searchCards')"
             autocomplete="off"
             spellcheck="false"
             @input="
@@ -652,14 +680,14 @@ function isOverdue(item: CardWithState): boolean {
           ref="viewSegRef"
           class="segmented view-seg"
           role="group"
-          aria-label="卡片展示方式"
+          :aria-label="t('skill.study.viewModeLabel')"
         >
           <button
             type="button"
             class="segmented-item"
             :class="{ 'is-active': viewMode === 'list' }"
-            title="列表模式"
-            aria-label="列表模式"
+            :title="t('skill.study.listMode')"
+            :aria-label="t('skill.study.listMode')"
             :aria-pressed="viewMode === 'list'"
             @click="emit('update:viewMode', 'list')"
           >
@@ -674,8 +702,8 @@ function isOverdue(item: CardWithState): boolean {
             type="button"
             class="segmented-item"
             :class="{ 'is-active': viewMode === 'mindmap' }"
-            title="思维导图模式"
-            aria-label="思维导图模式"
+            :title="t('skill.study.mindmapMode')"
+            :aria-label="t('skill.study.mindmapMode')"
             :aria-pressed="viewMode === 'mindmap'"
             @click="emit('update:viewMode', 'mindmap')"
           >
@@ -690,7 +718,11 @@ function isOverdue(item: CardWithState): boolean {
       </div>
 
       <div v-show="viewMode === 'list'" class="pool-toolbar">
-        <div class="pool-tools" role="group" aria-label="学习卡池筛选">
+        <div
+          class="pool-tools"
+          role="group"
+          :aria-label="t('skill.study.poolFilterLabel')"
+        >
           <button type="button" class="pool-tool" @click="toggleAllPool">
             <span
               class="pool-tool-check"
@@ -715,14 +747,18 @@ function isOverdue(item: CardWithState): boolean {
                 aria-hidden="true"
               />
             </span>
-            {{ allPoolSelected ? '取消全选' : '全选' }}
+            {{
+              allPoolSelected
+                ? t('components.cancelAll')
+                : t('components.selectAll')
+            }}
           </button>
           <template v-if="poolFilter !== 'in'">
             <button type="button" class="pool-tool" @click="fillPool('order')">
-              顺选
+              {{ t('skill.study.order') }}
             </button>
             <button type="button" class="pool-tool" @click="fillPool('random')">
-              随机
+              {{ t('skill.study.random') }}
             </button>
           </template>
         </div>
@@ -730,8 +766,11 @@ function isOverdue(item: CardWithState): boolean {
           <span class="pool-toolbar-count">
             {{
               selectedPoolCount > 0
-                ? `已选 ${selectedPoolCount} 张`
-                : `共 ${items.length} 张 · 在学 ${inPoolCount}`
+                ? t('skill.study.selectedCount', { count: selectedPoolCount })
+                : t('skill.study.totalLine', {
+                    count: items.length,
+                    inPool: inPoolCount,
+                  })
             }}
           </span>
           <button
@@ -742,8 +781,8 @@ function isOverdue(item: CardWithState): boolean {
           >
             {{
               poolFilter === 'in'
-                ? `移出学习 ${selectedPoolCount} 张`
-                : `加入学习 ${selectedPoolCount} 张`
+                ? t('skill.study.removeCount', { count: selectedPoolCount })
+                : t('skill.study.addCount', { count: selectedPoolCount })
             }}
           </button>
         </div>
@@ -753,7 +792,7 @@ function isOverdue(item: CardWithState): boolean {
         v-show="viewMode === 'list'"
         class="pool-tabs"
         role="tablist"
-        aria-label="学习卡池分类"
+        :aria-label="t('skill.study.poolTabsLabel')"
       >
         <button
           type="button"
@@ -763,7 +802,7 @@ function isOverdue(item: CardWithState): boolean {
           :aria-selected="poolFilter === 'all'"
           @click="setPoolFilter('all')"
         >
-          全部
+          {{ t('skill.study.tabAll') }}
           <span class="pool-tab-count">{{ items.length }}</span>
         </button>
         <button
@@ -774,7 +813,7 @@ function isOverdue(item: CardWithState): boolean {
           :aria-selected="poolFilter === 'in'"
           @click="setPoolFilter('in')"
         >
-          在学
+          {{ t('skill.study.tabInStudy') }}
           <span class="pool-tab-count">{{ inPoolCount }}</span>
         </button>
         <button
@@ -785,7 +824,7 @@ function isOverdue(item: CardWithState): boolean {
           :aria-selected="poolFilter === 'out'"
           @click="setPoolFilter('out')"
         >
-          未学
+          {{ t('skill.study.tabNotStudy') }}
           <span class="pool-tab-count">{{ unselectedCount }}</span>
         </button>
       </div>
@@ -803,7 +842,7 @@ function isOverdue(item: CardWithState): boolean {
           v-if="listSourceItems.length === 0 && hasActiveFilter"
           class="empty"
         >
-          没有符合条件的卡片。
+          {{ t('skill.study.noMatch') }}
         </div>
 
         <div
@@ -828,7 +867,9 @@ function isOverdue(item: CardWithState): boolean {
                 'is-partial': groupSomeSelected(group),
               }"
               :aria-pressed="groupAllSelected(group)"
-              :aria-label="`选择章节：${group.name}`"
+              :aria-label="
+                t('skill.study.selectChapterLabel', { name: group.name })
+              "
               @click.stop="toggleGroupPool(group)"
             >
               <PixelIcon
@@ -868,8 +909,10 @@ function isOverdue(item: CardWithState): boolean {
               v-if="group.chapter"
               type="button"
               class="chapter-menu-btn"
-              :aria-label="`章节菜单：${group.name}`"
-              :title="`章节菜单：${group.name}`"
+              :aria-label="
+                t('skill.study.chapterMenuLabel', { name: group.name })
+              "
+              :title="t('skill.study.chapterMenuLabel', { name: group.name })"
               @click="openChapterMenu(group.chapter.id, $event)"
             >
               <PixelIcon name="more" :size="14" aria-hidden="true" />
@@ -882,7 +925,11 @@ function isOverdue(item: CardWithState): boolean {
             class="chapter-body"
           >
             <div v-if="group.cards.length === 0" class="chapter-empty">
-              {{ chapters.length ? '本章节还没有卡片。' : '还没有卡片。' }}
+              {{
+                chapters.length
+                  ? t('skill.study.chapterEmpty')
+                  : t('skill.study.noCards')
+              }}
             </div>
             <div
               v-for="entry in group.cards"
@@ -895,9 +942,7 @@ function isOverdue(item: CardWithState): boolean {
               }"
               :style="rowStyle(entry.item.card.id)"
               :data-card-id="entry.item.card.id"
-              :title="
-                canReorder ? '拖动可调整卡片顺序或移入其他章节' : undefined
-              "
+              :title="canReorder ? t('skill.study.dragCardHint') : undefined"
               @pointerdown="onPointerDown(entry.item.card.id, $event)"
             >
               <button
@@ -908,9 +953,14 @@ function isOverdue(item: CardWithState): boolean {
                   'is-checked': selectedPoolSet.has(entry.item.card.id),
                 }"
                 :aria-pressed="selectedPoolSet.has(entry.item.card.id)"
-                :aria-label="`${
-                  selectedPoolSet.has(entry.item.card.id) ? '取消选择' : '选择'
-                }：${entry.front}`"
+                :aria-label="
+                  t(
+                    selectedPoolSet.has(entry.item.card.id)
+                      ? 'skill.study.deselectCardLabel'
+                      : 'skill.study.selectCardLabel',
+                    { name: entry.front },
+                  )
+                "
                 @click.stop="togglePoolCard(entry.item.card.id)"
               >
                 <PixelIcon
@@ -958,7 +1008,7 @@ function isOverdue(item: CardWithState): boolean {
               >
                 <span class="card-title-row">
                   <span class="card-item-front">{{
-                    entry.front || '（图片卡）'
+                    entry.front || t('skill.study.imageCard')
                   }}</span>
                 </span>
                 <span
@@ -989,7 +1039,9 @@ function isOverdue(item: CardWithState): boolean {
     </template>
 
     <div v-else class="empty">
-      <div class="empty-title">选择左侧技能系</div>
+      <div class="empty-title">
+        {{ t('skill.study.pickDeckLeft', { deck: labels.deck }) }}
+      </div>
     </div>
 
     <LdToast v-if="toast" :text="toast.text" />

@@ -5,6 +5,8 @@ import WidgetTaskPanel from './WidgetTaskPanel.vue';
 import WidgetFocusPanel from './WidgetFocusPanel.vue';
 import WidgetSettingsDialog from './WidgetSettingsDialog.vue';
 import { useWidgetFocus } from './useWidgetFocus';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import type { TaskListItem } from '@/data/services/taskService';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { messageOf } from '@/utils/error';
@@ -38,6 +40,9 @@ import {
 } from '@/platform/focusSync';
 
 type ThemeId = 'paper' | 'adaptly';
+
+const { t, locale } = useI18n();
+const { labels } = useUiMode();
 
 const THEME_KEY = 'listdungeon.theme';
 const OPACITY_KEY = 'listdungeon.widgetOpacity';
@@ -90,11 +95,11 @@ const focusPanel = ref<{
 
 const todayLabel = computed(() => {
   const now = new Date();
-  const day = new Intl.DateTimeFormat('zh-CN', {
+  const day = new Intl.DateTimeFormat(locale.value, {
     month: 'long',
     day: 'numeric',
   }).format(now);
-  const weekday = new Intl.DateTimeFormat('zh-CN', {
+  const weekday = new Intl.DateTimeFormat(locale.value, {
     weekday: 'short',
   }).format(now);
   return `${day} · ${weekday}`;
@@ -105,7 +110,7 @@ const headerIcon = computed(() =>
 );
 
 const headerTitle = computed(() =>
-  widgetMode.value === 'focus' ? '专注' : '冒险任务',
+  widgetMode.value === 'focus' ? t('focus.page.focus') : labels.value.questsNav,
 );
 
 const {
@@ -435,9 +440,15 @@ onUnmounted(() => {
             class="widget-action"
             :class="{ 'is-running': focusTimer }"
             :title="
-              focusTimer ? `查看进行中的专注 · ${focusClock}` : '打开专注组件'
+              focusTimer
+                ? `${t('widget.menu.viewFocus')} · ${focusClock}`
+                : t('widget.header.openFocus')
             "
-            :aria-label="focusTimer ? '查看进行中的专注' : '打开专注组件'"
+            :aria-label="
+              focusTimer
+                ? t('widget.menu.viewFocus')
+                : t('widget.header.openFocus')
+            "
             @click="setWidgetMode('focus')"
           >
             <PixelIcon name="alarm" :size="13" aria-hidden="true" />
@@ -446,8 +457,8 @@ onUnmounted(() => {
             v-if="widgetMode === 'focus'"
             type="button"
             class="widget-action"
-            title="返回任务列表"
-            aria-label="返回任务列表"
+            :title="labels.backToTasks"
+            :aria-label="labels.backToTasks"
             @click="setWidgetMode('tasks')"
           >
             <PixelIcon name="list" :size="13" aria-hidden="true" />
@@ -455,8 +466,8 @@ onUnmounted(() => {
           <button
             type="button"
             class="widget-action"
-            title="显示设置"
-            aria-label="显示设置"
+            :title="t('widget.settings.title')"
+            :aria-label="t('widget.settings.title')"
             @click="openSettings"
           >
             <PixelIcon name="settings" :size="13" aria-hidden="true" />
@@ -465,7 +476,10 @@ onUnmounted(() => {
             type="button"
             class="widget-action"
             :class="{ 'is-active': pinned }"
-            :title="pinned ? '取消置顶' : '置顶窗口'"
+            :title="pinned ? t('widget.header.unpin') : t('widget.header.pin')"
+            :aria-label="
+              pinned ? t('widget.header.unpin') : t('widget.header.pin')
+            "
             :aria-pressed="pinned"
             @click="togglePinned"
           >
@@ -474,7 +488,8 @@ onUnmounted(() => {
           <button
             type="button"
             class="widget-action"
-            title="收起悬浮窗"
+            :title="t('widget.header.close')"
+            :aria-label="t('widget.header.close')"
             @click="closeWidget"
           >
             <PixelIcon name="close" :size="13" aria-hidden="true" />

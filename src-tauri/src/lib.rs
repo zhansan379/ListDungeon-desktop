@@ -27,9 +27,24 @@ impl Default for DbState {
     }
 }
 
-#[derive(Default)]
 struct SystemState {
     shortcuts: Mutex<Vec<String>>,
+    tray_show: Mutex<Option<MenuItem<tauri::Wry>>>,
+    tray_hide: Mutex<Option<MenuItem<tauri::Wry>>>,
+    tray_quit: Mutex<Option<MenuItem<tauri::Wry>>>,
+    reminder_title: Mutex<String>,
+}
+
+impl Default for SystemState {
+    fn default() -> Self {
+        Self {
+            shortcuts: Mutex::new(Vec::new()),
+            tray_show: Mutex::new(None),
+            tray_hide: Mutex::new(None),
+            tray_quit: Mutex::new(None),
+            reminder_title: Mutex::new("任务提醒".to_string()),
+        }
+    }
 }
 
 const MAIN_WINDOW: &str = "main";
@@ -370,6 +385,17 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "退出 ListDungeon", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
 
+    let state = app.state::<SystemState>();
+    if let Ok(mut slot) = state.tray_show.lock() {
+        *slot = Some(show);
+    }
+    if let Ok(mut slot) = state.tray_hide.lock() {
+        *slot = Some(hide);
+    }
+    if let Ok(mut slot) = state.tray_quit.lock() {
+        *slot = Some(quit);
+    }
+
     let icon = match app.default_window_icon() {
         Some(icon) => icon.clone(),
         None => return Ok(()),
@@ -574,7 +600,11 @@ fn reminder_tick(app: &tauri::AppHandle, conn: &Connection) -> Result<(), String
         }
         marks.insert(key, Value::from(now));
         changed = true;
-        let _ = notify_desktop(app.clone(), "冒险任务提醒".to_string(), title.clone());
+        let _ = notify_desktop(
+            app.clone(),
+            current_reminder_title(app),
+            title.clone(),
+        );
         let _ = app.emit(
             REMINDER_EVENT,
             serde_json::json!({
@@ -650,6 +680,55 @@ fn system_info(app: tauri::AppHandle, state: tauri::State<'_, SystemState>) -> S
             .map(|list| list.clone())
             .unwrap_or_default(),
     }
+}
+
+fn set_menu_text(
+    slot: &Mutex<Option<MenuItem<tauri::Wry>>>,
+    text: &str,
+) -> Result<(), String> {
+    let guard = slot
+        .lock()
+        .map_err(|_| "UI_TEXT_LOCK_FAILED".to_string())?;
+    if let Some(item) = guard.as_ref() {
+        item.set_text(text.to_string())
+            .map_err(|error| format!("UI_TEXT_SET_FAILED: {error}"))?;
+    }
+    Ok(())
+}
+
+/// 前端切换语言/普通模式时同步原生菜单、窗口标题和提醒标题。
+#[tauri::command]
+fn set_ui_texts(
+    app: tauri::AppHandle,
+    tray_show: String,
+    tray_hide: String,
+    tray_quit: String,
+    reminder_title: String,
+    widget_title: String,
+    switcher_title: String,
+) -> Result<(), String> {
+    let state = app.state::<SystemState>();
+    set_menu_text(&state.tray_show, &tray_show)?;
+    set_menu_text(&state.tray_hide, &tray_hide)?;
+    set_menu_text(&state.tray_quit, &tray_quit)?;
+    if let Ok(mut title) = state.reminder_title.lock() {
+        *title = reminder_title;
+    }
+    if let Some(window) = app.get_webview_window(QUEST_WIDGET_LABEL) {
+        let _ = window.set_title(&widget_title);
+    }
+    if let Some(window) = app.get_webview_window(TASK_SWITCHER_LABEL) {
+        let _ = window.set_title(&switcher_title);
+    }
+    Ok(())
+}
+
+fn current_reminder_title(app: &tauri::AppHandle) -> String {
+    app.state::<SystemState>()
+        .reminder_title
+        .lock()
+        .map(|title| title.clone())
+        .unwrap_or_else(|_| "任务提醒".to_string())
 }
 
 #[tauri::command]
@@ -918,6 +997,7 @@ pub fn run() {
             file_write_text,
             file_read_base64,
             notify_desktop,
+            set_ui_texts,
             toggle_quest_widget,
             system_info,
             check_update,

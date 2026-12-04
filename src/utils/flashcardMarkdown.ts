@@ -185,11 +185,22 @@ function extractChoices(question: string): {
 
 export type ChoiceKind = 'single' | 'multiple' | 'judge';
 
-/** 两个选项且都是“正确/错误”时按判断题展示，多个正确选项按多选题展示。 */
+/**
+ * 两个选项且都是判断题用词时按判断题展示，多个正确选项按多选题展示。
+ * 同时兼容中文「正确/错误」与英文 True/False 模板。
+ */
 export function choiceKind(choices: readonly ChoiceOption[]): ChoiceKind {
+  const judgeWords = new Set([
+    '正确',
+    '错误',
+    'True',
+    'False',
+    'true',
+    'false',
+  ]);
   if (
     choices.length === 2 &&
-    choices.every((option) => option.text === '正确' || option.text === '错误')
+    choices.every((option) => judgeWords.has(option.text.trim()))
   ) {
     return 'judge';
   }

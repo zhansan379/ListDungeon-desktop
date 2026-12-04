@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import {
-  MONTH_WEEKDAYS,
   buildMonthGrid,
   monthLabel,
   monthOf,
+  monthWeekdays,
   shiftMonth,
   type MonthCell,
 } from '@/domain/monthGrid';
@@ -12,6 +12,7 @@ import { localDate } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
 import { useRovingFocus } from '@/composables/useRovingFocus';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import { useI18n } from '@/i18n';
 
 const props = withDefaults(
   defineProps<{
@@ -32,7 +33,9 @@ const emit = defineEmits<{
   'pick-range': [start: string, end: string];
 }>();
 
+const { t } = useI18n();
 const uid = useId();
+const weekdays = computed(() => monthWeekdays());
 const today = computed(
   () => props.today || localDate(Date.now(), getTimeZone()),
 );
@@ -134,7 +137,7 @@ watch(
       <button
         type="button"
         class="mini-cal-nav"
-        aria-label="上个月"
+        :aria-label="t('quest.history.prevMonth')"
         @click="moveMonth(-1)"
       >
         <PixelIcon
@@ -149,7 +152,7 @@ watch(
       <button
         type="button"
         class="mini-cal-nav"
-        aria-label="下个月"
+        :aria-label="t('quest.history.nextMonth')"
         @click="moveMonth(1)"
       >
         <PixelIcon
@@ -162,7 +165,7 @@ watch(
     </div>
 
     <div class="mini-cal-weekdays" aria-hidden="true">
-      <span v-for="label in MONTH_WEEKDAYS" :key="label">{{ label }}</span>
+      <span v-for="label in weekdays" :key="label">{{ label }}</span>
     </div>
 
     <div class="mini-cal-grid" role="grid" :aria-label="grid.label">

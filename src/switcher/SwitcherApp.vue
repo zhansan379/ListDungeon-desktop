@@ -33,6 +33,8 @@ import { listenFocusChanged, sendFocusCommand } from '@/platform/focusSync';
 import { listenQuestsChanged, notifyQuestsChanged } from '@/platform/questSync';
 import type { ActiveFocusTimer } from '@/domain/focus';
 import { messageOf } from '@/utils/error';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
 type ThemeId = 'paper' | 'adaptly';
 
@@ -61,6 +63,23 @@ const QUADRANT_DOTS: Record<Quadrant, string> = {
   q3: 'blue',
   q4: 'green',
 };
+
+const QUADRANT_LABEL_KEYS: Record<Quadrant, string> = {
+  q1: 'domain.quadrantQ1',
+  q2: 'domain.quadrantQ2',
+  q3: 'domain.quadrantQ3',
+  q4: 'domain.quadrantQ4',
+};
+
+const QUADRANT_ACTION_KEYS: Record<Quadrant, string> = {
+  q1: 'domain.quadrantQ1Action',
+  q2: 'domain.quadrantQ2Action',
+  q3: 'domain.quadrantQ3Action',
+  q4: 'domain.quadrantQ4Action',
+};
+
+const { t } = useI18n();
+const { labels, showXp } = useUiMode();
 
 const tasks = ref<TaskListItem[]>([]);
 const { tags, colorOf } = useTaskTags();
@@ -104,7 +123,7 @@ const themeClass = computed(() => `theme-${theme.value}`);
 
 const allCategory = computed<CategoryTab>(() => ({
   key: ALL_KEY,
-  label: '全部',
+  label: t('common.all'),
   count: tasks.value.length,
   shortcut: '1',
 }));
@@ -115,16 +134,16 @@ const quadrantCategories = computed<CategoryTab[]>(() => {
   const summary = summarizeQuadrants(tasks.value);
   const tabs: CategoryTab[] = QUADRANTS.map((meta, index) => ({
     key: `${QUADRANT_PREFIX}${meta.key}`,
-    label: meta.label,
+    label: t(QUADRANT_LABEL_KEYS[meta.key]),
     count: summary.counts[meta.key],
     color: QUADRANT_DOTS[meta.key],
-    hint: meta.action,
+    hint: t(QUADRANT_ACTION_KEYS[meta.key]),
     shortcut: String(index + 2),
   }));
   if (summary.unclassified > 0) {
     tabs.push({
       key: UNCLASSIFIED_QUADRANT_KEY,
-      label: '未分类',
+      label: t('quest.editor.unclassified'),
       count: summary.unclassified,
       shortcut: String(tabs.length + 2),
     });
@@ -155,7 +174,7 @@ const tagCategories = computed<CategoryTab[]>(() => {
     const position = start + tabs.length;
     tabs.push({
       key: UNTAGGED_KEY,
-      label: '无标签',
+      label: t('widget.task.untagged'),
       count: summary.untagged,
       shortcut: position < 9 ? String(position + 1) : undefined,
     });
@@ -236,6 +255,14 @@ const inlineEditing = computed(
     newStepOpen.value ||
     editingStepId.value !== null,
 );
+
+/** 底部快捷键提示；四象限开启时补上象限直达键。 */
+const hintLine = computed(() => {
+  const parts = [t('widget.switcher.hintNav')];
+  if (quadrantVisible.value) parts.push(t('widget.switcher.hintQuadrants'));
+  parts.push(t('widget.switcher.hintKeys'));
+  return parts.join(' · ');
+});
 
 function tagsOf(task: TaskListItem): string[] {
   return parseTaskTags(task.tags);
@@ -397,7 +424,7 @@ async function choose(task: TaskListItem): Promise<void> {
   if (inlineEditing.value) return;
   notice.value = '';
   if (isBreak.value) {
-    notice.value = '休息中，结束后再切换任务';
+    notice.value = t('widget.switcher.breakBlocked');
     return;
   }
   const tags = tagsOf(task);
@@ -449,7 +476,7 @@ async function createTaskFromForm(): Promise<void> {
   if (busy.value) return;
   const title = newTaskTitle.value.trim();
   if (!title) {
-    notice.value = '请输入任务标题';
+    notice.value = t('widget.switcher.titleRequired');
     return;
   }
   const tag = currentCategoryTag.value;
@@ -467,8 +494,8 @@ async function createTaskFromForm(): Promise<void> {
     closeEditors();
     query.value = '';
     notice.value = tag
-      ? `已新建「${title}」，标签 ${tag}`
-      : `已新建「${title}」`;
+      ? t('widget.switcher.createdWithTag', { title, tag })
+      : t('widget.switcher.created', { title });
     await afterMutation(row.id);
     focusSearch();
   } catch (errorValue) {
@@ -498,7 +525,7 @@ async function saveTaskTitle(): Promise<void> {
   const title = taskTitleDraft.value.trim();
   if (!task || busy.value) return;
   if (!title) {
-    notice.value = '任务标题不能为空';
+    notice.value = t('widget.switcher.titleEmpty');
     return;
   }
   if (title === task.title) {
@@ -510,7 +537,7 @@ async function saveTaskTitle(): Promise<void> {
     const db = await getDatabase();
     await updateTask(db, makeCommandContext(), { taskId: task.id, title });
     closeEditors();
-    notice.value = '任务已重命名';
+    notice.value = t('widget.switcher.renamed');
     await afterMutation(task.id);
     focusSearch();
   } catch (errorValue) {
@@ -540,7 +567,7 @@ async function saveNewStep(): Promise<void> {
   const title = newStepTitle.value.trim();
   if (!task || busy.value) return;
   if (!title) {
-    notice.value = '请输入子步骤标题';
+    notice.value = t('widget.switcher.stepTitleRequired');
     return;
   }
   busy.value = true;
@@ -556,7 +583,7 @@ async function saveNewStep(): Promise<void> {
       steps,
     });
     closeEditors();
-    notice.value = '已添加子步骤';
+    notice.value = t('widget.switcher.stepAdded');
     await afterMutation(task.id);
     focusSearch();
   } catch (errorValue) {
@@ -575,8 +602,8 @@ async function toggleStep(step: TaskStepRow): Promise<void> {
     const db = await getDatabase();
     await toggleTaskStep(db, makeCommandContext(), step.id);
     notice.value = becomingDone
-      ? `已完成「${step.title}」`
-      : `已取消完成「${step.title}」`;
+      ? t('widget.switcher.stepDoneNotice', { title: step.title })
+      : t('widget.switcher.stepUndoneNotice', { title: step.title });
     await afterMutation(task.id);
   } catch (errorValue) {
     notice.value = messageOf(errorValue);
@@ -607,7 +634,7 @@ async function saveStepTitle(step: TaskStepRow): Promise<void> {
   const title = stepTitleDraft.value.trim();
   if (!task || !current || busy.value) return;
   if (!title) {
-    notice.value = '子步骤标题不能为空';
+    notice.value = t('widget.switcher.stepTitleEmpty');
     return;
   }
   if (title === current.title) {
@@ -626,7 +653,7 @@ async function saveStepTitle(step: TaskStepRow): Promise<void> {
       steps,
     });
     closeEditors();
-    notice.value = '子步骤已重命名';
+    notice.value = t('widget.switcher.stepRenamed');
     await afterMutation(task.id);
     focusSearch();
   } catch (errorValue) {
@@ -642,14 +669,16 @@ async function completeNextStep(): Promise<void> {
   const next = task.steps.find((step) => step.done !== 1);
   if (!next) {
     notice.value =
-      task.steps.length > 0 ? '子步骤都完成了' : '这个任务没有子步骤';
+      task.steps.length > 0
+        ? t('widget.switcher.allStepsDone')
+        : t('widget.switcher.noStepsOnTask');
     return;
   }
   busy.value = true;
   try {
     const db = await getDatabase();
     await toggleTaskStep(db, makeCommandContext(), next.id);
-    notice.value = `已完成「${next.title}」`;
+    notice.value = t('widget.switcher.stepDoneNotice', { title: next.title });
     await afterMutation(task.id);
   } catch (errorValue) {
     notice.value = messageOf(errorValue);
@@ -664,7 +693,10 @@ async function completeSelectedTask(): Promise<void> {
   const pending = task.stepCount - task.stepDone;
   if (pending > 0 && armedTaskId.value !== task.id) {
     armedTaskId.value = task.id;
-    notice.value = `「${task.title}」还有 ${pending} 个子步骤未完成，再按一次 Ctrl+Enter 确认`;
+    notice.value = t('widget.switcher.armed', {
+      title: task.title,
+      count: pending,
+    });
     return;
   }
   armedTaskId.value = null;
@@ -677,7 +709,7 @@ async function completeSelectedTask(): Promise<void> {
       taskId: task.id,
     });
     if (result.status === 'not_due') {
-      notice.value = '任务还没开始';
+      notice.value = t('focus.page.taskNotStarted');
       return;
     }
     // 完成任务走本地数据命令；如果它正是计时中的任务，再让主窗口结束本轮，
@@ -686,10 +718,10 @@ async function completeSelectedTask(): Promise<void> {
     closeEditors();
     notice.value =
       result.status === 'already'
-        ? '任务已经完成'
-        : result.xp > 0
-          ? `任务已完成 · +${result.xp} XP`
-          : '任务已完成';
+        ? t('widget.switcher.alreadyDone')
+        : showXp.value && result.xp > 0
+          ? t('widget.switcher.taskDoneXp', { xp: result.xp })
+          : t('focus.page.taskDone');
     await afterMutation();
     focusSearch();
   } catch (errorValue) {
@@ -865,27 +897,29 @@ onUnmounted(() => {
       class="switcher-panel"
       role="dialog"
       aria-modal="true"
-      aria-label="切换任务"
+      :aria-label="t('widget.switcher.title')"
     >
       <header class="switcher-head">
         <div class="switcher-heading">
           <span class="switcher-mark" aria-hidden="true">
             <PixelIcon name="quest" :size="18" tone="on-accent" />
           </span>
-          <span class="switcher-title">切换任务</span>
+          <span class="switcher-title">{{ t('widget.switcher.title') }}</span>
           <span class="switcher-sub">
             <template v-if="activeTimer">
-              {{ isBreak ? '休息中' : '当前' }} ·
-              {{ activeTimer.taskTitle || '自由专注' }}
+              {{
+                isBreak ? t('focus.page.onBreak') : t('widget.switcher.current')
+              }}
+              · {{ activeTimer.taskTitle || t('shell.freeFocus') }}
             </template>
-            <template v-else>没有进行中的专注</template>
+            <template v-else>{{ t('focus.page.noActive') }}</template>
           </span>
         </div>
         <button
           type="button"
           class="switcher-close"
-          title="关闭（Esc）"
-          aria-label="关闭切换器"
+          :title="t('widget.switcher.closeTitle')"
+          :aria-label="t('widget.switcher.close')"
           @click="closeOverlay"
         >
           <PixelIcon name="close" :size="16" />
@@ -898,12 +932,14 @@ onUnmounted(() => {
           ref="searchInput"
           v-model="query"
           type="text"
-          placeholder="搜索任务或标签"
+          :placeholder="t('widget.switcher.search')"
           spellcheck="false"
           autocomplete="off"
-          aria-label="搜索任务或标签"
+          :aria-label="t('widget.switcher.search')"
         />
-        <span class="switcher-count">{{ filteredTasks.length }} 个任务</span>
+        <span class="switcher-count">{{
+          t('widget.switcher.count', { count: filteredTasks.length })
+        }}</span>
       </div>
 
       <div v-if="newTaskOpen" class="switcher-inline switcher-new-task">
@@ -912,10 +948,10 @@ onUnmounted(() => {
           v-model="newTaskTitle"
           class="switcher-inline-input"
           type="text"
-          placeholder="新任务标题"
+          :placeholder="t('widget.switcher.newTask')"
           spellcheck="false"
           autocomplete="off"
-          aria-label="新任务标题"
+          :aria-label="t('widget.switcher.newTask')"
           @keydown.enter.prevent.stop="createTaskFromForm"
           @keydown.esc.prevent.stop="cancelNewTask"
         />
@@ -928,19 +964,22 @@ onUnmounted(() => {
           :disabled="busy"
           @click="createTaskFromForm"
         >
-          创建
+          {{ t('widget.switcher.create') }}
         </button>
         <button
           type="button"
           class="switcher-inline-btn is-ghost"
           @click="cancelNewTask"
         >
-          取消
+          {{ t('common.cancel') }}
         </button>
       </div>
 
       <div class="switcher-body">
-        <nav class="switcher-categories" aria-label="分类">
+        <nav
+          class="switcher-categories"
+          :aria-label="t('widget.switcher.categories')"
+        >
           <button
             type="button"
             class="switcher-category"
@@ -1008,7 +1047,11 @@ onUnmounted(() => {
           </button>
         </nav>
 
-        <div class="switcher-list" role="listbox" aria-label="任务">
+        <div
+          class="switcher-list"
+          role="listbox"
+          :aria-label="labels.taskSection"
+        >
           <button
             v-for="(task, index) in filteredTasks"
             :key="task.id"
@@ -1035,30 +1078,37 @@ onUnmounted(() => {
                   {{ tagText(task) }}
                 </span>
                 <span v-if="task.stepCount > 0" class="switcher-task-steps">
-                  步骤 {{ task.stepDone }}/{{ task.stepCount }}
+                  {{
+                    t('widget.switcher.stepCount', {
+                      done: task.stepDone,
+                      count: task.stepCount,
+                    })
+                  }}
                 </span>
               </span>
             </span>
             <span v-if="task.id === currentTaskId" class="switcher-current">
-              当前
+              {{ t('widget.switcher.current') }}
             </span>
           </button>
           <p
             v-if="loading && filteredTasks.length === 0"
             class="switcher-empty"
           >
-            正在读取待办…
+            {{ t('widget.task.loading') }}
           </p>
           <p
             v-else-if="!loading && filteredTasks.length === 0"
             class="switcher-empty"
           >
-            没有匹配的任务
+            {{ t('widget.switcher.noMatch') }}
           </p>
         </div>
 
         <aside v-if="selectedTask" class="switcher-detail">
-          <div class="switcher-detail-label">选中任务</div>
+          <div class="switcher-detail-label">
+            {{ t('widget.switcher.selected') }}
+          </div>
           <div
             v-if="editingTaskTitle"
             class="switcher-inline switcher-detail-edit"
@@ -1068,7 +1118,7 @@ onUnmounted(() => {
               v-model="taskTitleDraft"
               class="switcher-inline-input"
               type="text"
-              aria-label="任务标题"
+              :aria-label="t('widget.switcher.taskTitle')"
               spellcheck="false"
               autocomplete="off"
               @keydown.enter.prevent.stop="saveTaskTitle"
@@ -1080,40 +1130,44 @@ onUnmounted(() => {
               :disabled="busy"
               @click="saveTaskTitle"
             >
-              保存
+              {{ t('common.save') }}
             </button>
             <button
               type="button"
               class="switcher-inline-btn is-ghost"
               @click="cancelTaskTitle"
             >
-              取消
+              {{ t('common.cancel') }}
             </button>
           </div>
           <div
             v-else
             class="switcher-detail-title"
-            title="双击或 F2 重命名"
+            :title="t('widget.switcher.renameHint')"
             @dblclick="startEditTaskTitle"
           >
             {{ selectedTask.title }}
           </div>
           <div v-if="tagsOf(selectedTask).length" class="switcher-detail-row">
-            <span class="switcher-detail-key">标签</span>
+            <span class="switcher-detail-key">{{
+              t('quest.editor.fieldTags')
+            }}</span>
             <span class="switcher-detail-tags">
               {{ tagText(selectedTask) }}
             </span>
           </div>
           <div class="switcher-detail-row switcher-steps-head">
-            <span class="switcher-detail-key">子步骤</span>
+            <span class="switcher-detail-key">{{
+              t('widget.switcher.steps')
+            }}</span>
             <span
               >{{ selectedTask.stepDone }}/{{ selectedTask.stepCount }}</span
             >
             <button
               type="button"
               class="switcher-step-add"
-              title="新增子步骤（Ctrl+Shift+N）"
-              aria-label="新增子步骤"
+              :title="t('widget.switcher.addStepTitle')"
+              :aria-label="t('widget.switcher.addStep')"
               @click="openNewStep"
             >
               <PixelIcon name="plus" :size="12" tone="muted" />
@@ -1131,7 +1185,11 @@ onUnmounted(() => {
                 class="switcher-step-check"
                 :class="{ 'is-done': step.done === 1 }"
                 :aria-pressed="step.done === 1"
-                :title="step.done === 1 ? '取消完成' : '完成子步骤'"
+                :title="
+                  step.done === 1
+                    ? t('widget.switcher.stepUndo')
+                    : t('widget.switcher.stepDone')
+                "
                 @click="toggleStep(step)"
               >
                 <PixelIcon
@@ -1146,7 +1204,7 @@ onUnmounted(() => {
                 v-model="stepTitleDraft"
                 class="switcher-inline-input switcher-step-input"
                 type="text"
-                aria-label="子步骤标题"
+                :aria-label="t('widget.switcher.stepTitle')"
                 spellcheck="false"
                 autocomplete="off"
                 @keydown.enter.prevent.stop="saveStepTitle(step)"
@@ -1155,7 +1213,7 @@ onUnmounted(() => {
               <span
                 v-else
                 class="switcher-step-title"
-                title="双击编辑"
+                :title="t('widget.switcher.editHint')"
                 @dblclick="startEditStep(step)"
               >
                 {{ step.title }}
@@ -1164,25 +1222,27 @@ onUnmounted(() => {
                 v-if="editingStepId !== step.id"
                 type="button"
                 class="switcher-step-edit"
-                title="编辑子步骤"
-                aria-label="编辑子步骤"
+                :title="t('widget.switcher.editStep')"
+                :aria-label="t('widget.switcher.editStep')"
                 @click="startEditStep(step)"
               >
                 <PixelIcon name="edit" :size="12" tone="muted" />
               </button>
             </div>
           </div>
-          <p v-else class="switcher-steps-empty">没有子步骤</p>
+          <p v-else class="switcher-steps-empty">
+            {{ t('widget.switcher.noSteps') }}
+          </p>
           <div v-if="newStepOpen" class="switcher-inline switcher-new-step">
             <input
               ref="newStepInput"
               v-model="newStepTitle"
               class="switcher-inline-input"
               type="text"
-              placeholder="新子步骤"
+              :placeholder="t('widget.switcher.newStep')"
               spellcheck="false"
               autocomplete="off"
-              aria-label="新子步骤"
+              :aria-label="t('widget.switcher.newStep')"
               @keydown.enter.prevent.stop="saveNewStep"
               @keydown.esc.prevent.stop="cancelNewStep"
             />
@@ -1192,22 +1252,24 @@ onUnmounted(() => {
               :disabled="busy"
               @click="saveNewStep"
             >
-              添加
+              {{ t('common.add') }}
             </button>
             <button
               type="button"
               class="switcher-inline-btn is-ghost"
               @click="cancelNewStep"
             >
-              取消
+              {{ t('common.cancel') }}
             </button>
           </div>
           <div
             v-if="selectedTask.id === currentTaskId"
             class="switcher-detail-row"
           >
-            <span class="switcher-detail-key">状态</span>
-            <span>正在进行</span>
+            <span class="switcher-detail-key">{{
+              t('widget.switcher.status')
+            }}</span>
+            <span>{{ t('focus.page.running') }}</span>
           </div>
           <button
             type="button"
@@ -1217,29 +1279,28 @@ onUnmounted(() => {
             "
             @click="choose(selectedTask)"
           >
-            <template v-if="selectedTask.id === currentTaskId"
-              >当前任务</template
-            >
-            <template v-else-if="activeTimer">切换到这个任务</template>
-            <template v-else>开始专注 {{ focusMinutes }} 分</template>
+            <template v-if="selectedTask.id === currentTaskId">{{
+              t('widget.switcher.currentTask')
+            }}</template>
+            <template v-else-if="activeTimer">{{
+              t('widget.menu.switchTask')
+            }}</template>
+            <template v-else>{{
+              t('widget.focus.startButton', { minutes: focusMinutes })
+            }}</template>
           </button>
         </aside>
       </div>
 
       <footer class="switcher-foot">
         <span class="switcher-hint">
-          ↑/↓ 选择 · ←/→ 或 1–9 分类
-          <template v-if="quadrantVisible">
-            · Alt+1–4 象限 · Alt+0 全部</template
-          >
-          · Enter 切换 · Esc 关闭<br />
-          Ctrl+Enter 完成 · Ctrl+Shift+Enter 完成下一子步骤 · Ctrl+N 新建任务 ·
-          Ctrl+Shift+N 新建子步骤 · F2 重命名
+          {{ hintLine }}<br />
+          {{ t('widget.switcher.hintEdit') }}
         </span>
         <span v-if="error" class="switcher-error">{{ error }}</span>
         <span v-else-if="notice" class="switcher-notice">{{ notice }}</span>
         <span v-else-if="!activeTimer" class="switcher-note">
-          选中后按 {{ focusMinutes }} 分钟开始专注
+          {{ t('widget.switcher.startNote', { minutes: focusMinutes }) }}
         </span>
       </footer>
     </section>

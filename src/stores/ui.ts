@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
+import { t } from '@/i18n';
 
 export interface ConfirmRequest {
   title: string;
@@ -29,8 +30,8 @@ export const useUiStore = defineStore('ui', () => {
       confirmRequest.value = {
         title: options.title,
         content: options.content,
-        confirmText: options.confirmText ?? '确定',
-        cancelText: options.cancelText ?? '取消',
+        confirmText: options.confirmText ?? t('common.confirm'),
+        cancelText: options.cancelText ?? t('common.cancel'),
         danger: options.danger ?? false,
         resolve,
       };

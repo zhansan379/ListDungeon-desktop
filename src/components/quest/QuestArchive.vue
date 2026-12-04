@@ -13,13 +13,15 @@ import { isRepeatingRule, occursOn } from '@/domain/repeat';
 import { festivalOf } from '@/domain/festivals';
 import { parseQuadrant } from '@/domain/quadrant';
 import {
-  MONTH_WEEKDAYS,
   buildMonthGrid,
   monthOf,
+  monthWeekdays,
   shiftMonth,
   type MonthCell,
 } from '@/domain/monthGrid';
 import { getTimeZone } from '@/platform/device';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
 const props = withDefaults(
   defineProps<{
@@ -48,8 +50,11 @@ const emit = defineEmits<{
   'update:selectedDate': [date: string];
 }>();
 
+const { t } = useI18n();
+const { isAdventure } = useUiMode();
 const zone = getTimeZone();
 const today = localDate(Date.now(), zone);
+const weekdays = computed(() => monthWeekdays());
 
 function completedAt(task: TaskListItem): number {
   return task.completed_at ?? task.updated_at;
@@ -65,11 +70,16 @@ function dateOf(timestamp: number): string {
 }
 
 function dateLabel(date: string): string {
-  if (date === today) return '今天';
-  if (date === shiftLocalDate(today, -1)) return '昨天';
+  if (date === today) return t('quest.history.today');
+  if (date === shiftLocalDate(today, -1)) return t('quest.history.yesterday');
   const [year, month, day] = date.split('-');
-  const label = `${Number(month)}月${Number(day)}日`;
-  return year === today.slice(0, 4) ? label : `${year}年${label}`;
+  const label = t('quest.history.monthDay', {
+    month: Number(month),
+    day: Number(day),
+  });
+  return year === today.slice(0, 4)
+    ? label
+    : t('quest.history.yearMonth', { year, label });
 }
 
 const sortedTasks = computed(() =>
@@ -307,16 +317,21 @@ const selectedTasks = computed(() => tasksOnDate(selectedDate.value));
 
 const emptyTitle = computed(() => {
   if (props.dateMode === 'due') {
-    return props.filtered ? '没有符合条件的带日期任务' : '没有带日期的任务';
+    return props.filtered
+      ? t('quest.history.emptyDueFiltered')
+      : t('quest.history.emptyDue');
   }
-  return props.filtered ? '没有符合条件的完成记录' : '还没有完成记录';
+  return props.filtered
+    ? t('quest.history.emptyDoneFiltered')
+    : t('quest.history.noRecords');
 });
 
-const emptyHint = computed(() =>
-  props.dateMode === 'due'
-    ? '给任务添加截止日期后，会出现在这里。'
-    : '完成一条冒险任务后，会在这里按日期归档。',
-);
+const emptyHint = computed(() => {
+  if (props.dateMode === 'due') return t('quest.history.emptyHintDue');
+  return isAdventure.value
+    ? t('quest.history.emptyHintDoneAdventure')
+    : t('quest.history.emptyHintDone');
+});
 
 function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   emit('menu', task, event);
@@ -336,7 +351,7 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
           <button
             type="button"
             class="cal-nav"
-            aria-label="上个月"
+            :aria-label="t('quest.history.prevMonth')"
             @click="moveMonth(-1)"
           >
             <PixelIcon name="arrow-left" :size="16" aria-hidden="true" />
@@ -345,7 +360,7 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
           <button
             type="button"
             class="cal-nav"
-            aria-label="下个月"
+            :aria-label="t('quest.history.nextMonth')"
             @click="moveMonth(1)"
           >
             <PixelIcon name="arrow-right" :size="16" aria-hidden="true" />
@@ -353,9 +368,7 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
         </div>
 
         <div class="cal-weekdays">
-          <span v-for="weekday in MONTH_WEEKDAYS" :key="weekday">{{
-            weekday
-          }}</span>
+          <span v-for="weekday in weekdays" :key="weekday">{{ weekday }}</span>
         </div>
 
         <div
@@ -381,8 +394,14 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
                 :aria-label="
                   cell.tasks.length > 0
                     ? props.dateMode === 'due'
-                      ? `${cell.date} 有 ${cell.tasks.length} 个任务`
-                      : `${cell.date} 完成 ${cell.tasks.length} 项`
+                      ? t('quest.history.cellDueAria', {
+                          date: cell.date,
+                          count: cell.tasks.length,
+                        })
+                      : t('quest.history.cellDoneAria', {
+                          date: cell.date,
+                          count: cell.tasks.length,
+                        })
                     : cell.date
                 "
                 @click.stop="selectDay(cell)"
@@ -392,8 +411,8 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
               <span
                 v-if="cell.date === today"
                 class="cal-today-tag"
-                aria-label="今天"
-                >今</span
+                :aria-label="t('common.today')"
+                >{{ t('quest.history.todayMark') }}</span
               >
               <span v-if="cell.festival" class="cal-festival">
                 {{ cell.festival }}

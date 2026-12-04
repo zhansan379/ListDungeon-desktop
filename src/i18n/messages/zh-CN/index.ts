@@ -1,0 +1,34 @@
+import common from './common';
+import components from './components';
+import domain from './domain';
+import focus from './focus';
+import festivals from './festivals';
+import growth from './growth';
+import mottos from './mottos';
+import platform from './platform';
+import quest from './quest';
+import review from './review';
+import settings from './settings';
+import shell from './shell';
+import skill from './skill';
+import widget from './widget';
+
+const zhCN = {
+  common,
+  settings,
+  quest,
+  focus,
+  festivals,
+  skill,
+  review,
+  growth,
+  mottos,
+  components,
+  domain,
+  platform,
+  shell,
+  widget,
+};
+
+export type Messages = typeof zhCN;
+export default zhCN;

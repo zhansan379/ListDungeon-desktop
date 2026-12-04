@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import { useI18n } from '@/i18n';
 import WidgetDialog from './WidgetDialog.vue';
 
 const props = defineProps<{
@@ -28,6 +29,8 @@ const emit = defineEmits<{
 }>();
 
 const FOCUS_MINUTES = [25, 35, 45] as const;
+
+const { t } = useI18n();
 
 const sliderRef = ref<HTMLInputElement | null>(null);
 
@@ -72,14 +75,14 @@ watch(
 <template>
   <WidgetDialog
     :visible="visible"
-    title="显示设置"
-    close-label="关闭设置"
+    :title="t('widget.settings.title')"
+    :close-label="t('widget.settings.close')"
     @close="emit('close')"
   >
     <div class="widget-setting-row">
       <span class="widget-setting-label">
         <PixelIcon name="drop" :size="12" aria-hidden="true" />
-        <span>透明度</span>
+        <span>{{ t('widget.settings.opacity') }}</span>
       </span>
       <span class="widget-setting-value">{{ opacity }}%</span>
     </div>
@@ -91,11 +94,13 @@ watch(
       min="30"
       max="100"
       step="1"
-      aria-label="调整透明度"
+      :aria-label="t('widget.settings.opacityAria')"
     />
     <div class="widget-setting-divider" />
     <label class="widget-setting-toggle">
-      <span class="widget-setting-label">自动隐藏分类栏</span>
+      <span class="widget-setting-label">{{
+        t('widget.settings.autoHideRail')
+      }}</span>
       <input
         v-model="autoHideRailValue"
         class="widget-checkbox"
@@ -103,11 +108,15 @@ watch(
       />
     </label>
     <label class="widget-setting-toggle">
-      <span class="widget-setting-label">显示子任务</span>
+      <span class="widget-setting-label">{{
+        t('widget.settings.showSteps')
+      }}</span>
       <input v-model="showStepsValue" class="widget-checkbox" type="checkbox" />
     </label>
     <label v-if="quadrantAvailable" class="widget-setting-toggle">
-      <span class="widget-setting-label">四象限筛选</span>
+      <span class="widget-setting-label">{{
+        t('widget.settings.showQuadrants')
+      }}</span>
       <input
         v-model="showQuadrantsValue"
         class="widget-checkbox"
@@ -115,7 +124,9 @@ watch(
       />
     </label>
     <label class="widget-setting-toggle">
-      <span class="widget-setting-label">环形倒计时</span>
+      <span class="widget-setting-label">{{
+        t('widget.settings.focusRing')
+      }}</span>
       <input
         v-model="showFocusRingValue"
         class="widget-checkbox"
@@ -123,7 +134,9 @@ watch(
       />
     </label>
     <label class="widget-setting-toggle">
-      <span class="widget-setting-label">专注页自动隐藏按钮</span>
+      <span class="widget-setting-label">{{
+        t('widget.settings.focusAutoHide')
+      }}</span>
       <input
         v-model="focusAutoHideValue"
         class="widget-checkbox"
@@ -132,8 +145,12 @@ watch(
     </label>
     <div class="widget-setting-divider" />
     <div class="widget-setting-row">
-      <span class="widget-setting-label">默认专注</span>
-      <span class="widget-setting-value">{{ focusMinutes }} 分钟</span>
+      <span class="widget-setting-label">{{
+        t('widget.settings.focusMinutes')
+      }}</span>
+      <span class="widget-setting-value">{{
+        t('common.minutes', { count: focusMinutes })
+      }}</span>
     </div>
     <div class="widget-duration-row">
       <button
@@ -143,7 +160,7 @@ watch(
         class="widget-duration"
         :class="{ 'is-active': focusMinutes === minutes }"
         :aria-pressed="focusMinutes === minutes"
-        :title="`${minutes} 分钟`"
+        :title="t('common.minutes', { count: minutes })"
         @click="emit('update:focusMinutes', minutes)"
       >
         {{ minutes }}

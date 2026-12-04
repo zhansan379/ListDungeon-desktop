@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import type { CardWithState } from '@/data/services/skillService';
 import type { DeckRow } from '@/data/rows';
 import { storage } from '@/platform/storage';
@@ -20,6 +22,9 @@ const emit = defineEmits<{
   select: [item: CardWithState];
 }>();
 
+const { t } = useI18n();
+const { labels } = useUiMode();
+
 /* ---------------- 数据：技能系 → 章节 → 卡片 ---------------- */
 
 const UNGROUPED_KEY = '__ungrouped';
@@ -34,7 +39,7 @@ interface MindmapGroup {
 function cardTitle(item: CardWithState): string {
   const split = splitAnswerLineText(item.card.front);
   const text = plainFlashcardText(split ? split.question : item.card.front);
-  return text.replace(/\s+/g, ' ').trim() || '（图片卡）';
+  return text.replace(/\s+/g, ' ').trim() || t('skill.study.imageCard');
 }
 
 const groups = computed<MindmapGroup[]>(() => {
@@ -57,7 +62,11 @@ const groups = computed<MindmapGroup[]>(() => {
   }));
   const ungrouped = buckets.get(UNGROUPED_KEY) ?? [];
   if (ungrouped.length > 0 || list.length === 0) {
-    list.push({ key: UNGROUPED_KEY, name: '未分章', cards: ungrouped });
+    list.push({
+      key: UNGROUPED_KEY,
+      name: t('skill.ungroupedChapter'),
+      cards: ungrouped,
+    });
   }
   return list;
 });
@@ -151,9 +160,9 @@ function readDirection(): MindmapDirection {
 
 const direction = ref<MindmapDirection>(readDirection());
 const directionLabel = computed(() => {
-  if (direction.value === 'right') return '全右';
-  if (direction.value === 'left') return '全左';
-  return '左右';
+  if (direction.value === 'right') return t('skill.mindmap.right');
+  if (direction.value === 'left') return t('skill.mindmap.left');
+  return t('skill.mindmap.both');
 });
 
 function cycleDirection(): void {
@@ -197,7 +206,7 @@ function buildLayout(): MindmapLayout {
   nodes.push({
     key: 'root',
     kind: 'deck',
-    name: props.deck?.name || '未命名技能系',
+    name: props.deck?.name || labels.value.unnamedDeck,
     side: 'root',
     x: 0,
     y: 0,
@@ -559,8 +568,8 @@ onUnmounted(() => {
       <button
         type="button"
         class="mindmap-tool"
-        aria-label="缩小"
-        title="缩小"
+        :aria-label="t('skill.mindmap.zoomOut')"
+        :title="t('skill.mindmap.zoomOut')"
         @click="zoomBy(-1)"
       >
         <PixelIcon name="minus" :size="14" aria-hidden="true" />
@@ -569,8 +578,8 @@ onUnmounted(() => {
       <button
         type="button"
         class="mindmap-tool"
-        aria-label="放大"
-        title="放大"
+        :aria-label="t('skill.mindmap.zoomIn')"
+        :title="t('skill.mindmap.zoomIn')"
         @click="zoomBy(1)"
       >
         <PixelIcon name="plus" :size="14" aria-hidden="true" />
@@ -578,8 +587,8 @@ onUnmounted(() => {
       <button
         type="button"
         class="mindmap-tool mindmap-direction"
-        aria-label="切换思维导图展开方向"
-        :title="`切换展开方向（当前${directionLabel}）`"
+        :aria-label="t('skill.mindmap.directionToggle')"
+        :title="t('skill.mindmap.directionTitle', { label: directionLabel })"
         @click="cycleDirection"
       >
         {{ directionLabel }}
@@ -589,7 +598,11 @@ onUnmounted(() => {
         type="button"
         class="mindmap-tool mindmap-expand"
         :aria-expanded="allExpanded"
-        :title="allExpanded ? '收起全部章节' : '展开全部章节'"
+        :title="
+          allExpanded
+            ? t('skill.mindmap.collapseAll')
+            : t('skill.mindmap.expandAll')
+        "
         @click="setAllExpanded(!allExpanded)"
       >
         <PixelIcon
@@ -597,12 +610,14 @@ onUnmounted(() => {
           :size="14"
           aria-hidden="true"
         />
-        {{ allExpanded ? '收起' : '展开' }}
+        {{
+          allExpanded ? t('skill.mindmap.collapse') : t('skill.mindmap.expand')
+        }}
       </button>
     </div>
 
     <div v-if="items.length === 0" class="mindmap-empty">
-      这个技能系还没有卡片。
+      {{ labels.emptyDeck }}
     </div>
 
     <div

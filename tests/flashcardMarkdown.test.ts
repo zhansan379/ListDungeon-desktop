@@ -56,6 +56,12 @@ describe('flashcard markdown', () => {
 
     const judge = parseFlashcard('地球是圆的\n- [x] 正确\n- [ ] 错误', '');
     expect(choiceKind(judge.choices)).toBe('judge');
+
+    const judgeEn = parseFlashcard(
+      'The earth is round\n- [x] True\n- [ ] False',
+      '',
+    );
+    expect(choiceKind(judgeEn.choices)).toBe('judge');
   });
 
   it('shuffles choices without dropping or duplicating options', () => {

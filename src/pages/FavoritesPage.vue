@@ -2,9 +2,13 @@
 import { useRouter } from 'vue-router';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import FavoritesPane from '@/components/skill/FavoritesPane.vue';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import type { FavoriteCard } from '@/data/services/favoriteService';
 
 const router = useRouter();
+const { t } = useI18n();
+const { labels } = useUiMode();
 
 function openCard(item: FavoriteCard): void {
   void router.push({
@@ -22,11 +26,13 @@ function backToSkills(): void {
   <div class="favorites-page">
     <header class="page-header">
       <div class="page-header-main">
-        <div class="page-sub">跨技能系集中查看，拖动可调整收藏顺序。</div>
+        <div class="page-sub">
+          {{ t('skill.favorites.pageSubtitle', { deck: labels.deck }) }}
+        </div>
       </div>
       <div class="page-header-actions">
         <PixelButton variant="ghost" @click="backToSkills">
-          返回技能书
+          {{ t('skill.backToLibrary', { library: labels.deckLibrary }) }}
         </PixelButton>
       </div>
     </header>

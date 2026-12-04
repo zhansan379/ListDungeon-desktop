@@ -14,6 +14,8 @@ import SkillContextMenu from '@/components/skill/SkillContextMenu.vue';
 import FavoritesPane from '@/components/skill/FavoritesPane.vue';
 import BuiltinDecksPane from '@/components/skill/BuiltinDecksPane.vue';
 import DetailResizer from '@/components/DetailResizer.vue';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import { useSkillStore } from '@/stores/skill';
 import { useFavoriteStore } from '@/stores/favorite';
 import type { CardWithState, DeckSummary } from '@/data/services/skillService';
@@ -48,19 +50,12 @@ type MenuState =
   | { kind: 'group'; groupId: string; x: number; y: number }
   | { kind: 'chapter'; chapterId: string; x: number; y: number };
 
-const DIALOG_TITLES: Record<Exclude<DialogState, null>['kind'], string> = {
-  newDeck: '新建技能系',
-  renameDeck: '重命名技能系',
-  newGroup: '新建分组',
-  renameGroup: '重命名分组',
-  newChapter: '新建章节',
-  renameChapter: '重命名章节',
-};
-
 const skill = useSkillStore();
 const favorite = useFavoriteStore();
 const route = useRoute();
 const { toast, showToast } = useToast();
+const { t } = useI18n();
+const { labels } = useUiMode();
 
 const { decks, groups, deck, chapters, cards, error } = storeToRefs(skill);
 
@@ -132,7 +127,7 @@ const favoriteCard = computed<FavoriteCard | null>(
     null,
 );
 const favoriteChapterName = computed(
-  () => favoriteCard.value?.chapterName || '未分章',
+  () => favoriteCard.value?.chapterName || t('skill.ungroupedChapter'),
 );
 
 /** 取消收藏或删除后卡片已不在列表里，详情跟着收起。 */
@@ -148,9 +143,10 @@ watch(
 
 const selectedChapterName = computed(() => {
   const chapterId = selectedCard.value?.card.chapter_id;
-  if (!chapterId) return '未分章';
+  if (!chapterId) return t('skill.ungroupedChapter');
   return (
-    chapters.value.find((chapter) => chapter.id === chapterId)?.name ?? '未分章'
+    chapters.value.find((chapter) => chapter.id === chapterId)?.name ??
+    t('skill.ungroupedChapter')
   );
 });
 
@@ -175,9 +171,20 @@ const editorKey = computed(() =>
     : 'closed',
 );
 
-const dialogTitle = computed(() =>
-  dialog.value ? DIALOG_TITLES[dialog.value.kind] : '',
-);
+const dialogTitle = computed(() => {
+  const current = dialog.value;
+  if (!current) return '';
+  if (current.kind === 'newDeck') return labels.value.newDeck;
+  if (current.kind === 'renameDeck') return labels.value.renameDeck;
+  if (current.kind === 'newGroup') return t('skill.index.newGroupTitle');
+  if (current.kind === 'newChapter') {
+    return t('skill.manage.create', { entity: t('skill.chapters.entity') });
+  }
+  if (current.kind === 'renameGroup') {
+    return t('skill.manage.renameTitle', { entity: t('skill.groups.entity') });
+  }
+  return t('skill.chapters.renameTitle');
+});
 const dialogValue = computed(() =>
   dialog.value && 'value' in dialog.value ? dialog.value.value : '',
 );
@@ -272,7 +279,9 @@ async function toggleFavoriteDetail(): Promise<void> {
   const wasFavorite = item.card.is_favorite === 1;
   await skill.toggleFavorite(item.card.id);
   await favorite.load();
-  showToast(wasFavorite ? '已取消收藏' : '已收藏');
+  showToast(
+    wasFavorite ? t('skill.card.unfavorite') : t('skill.card.favorite'),
+  );
 }
 
 async function togglePoolDetail(): Promise<void> {
@@ -282,7 +291,11 @@ async function togglePoolDetail(): Promise<void> {
   const wasInPool = item.state.in_study_pool === 1;
   await setCardStudyPool(db, makeCommandContext(), item.card.id, !wasInPool);
   await favorite.load();
-  showToast(wasInPool ? '已移出学习' : '已加入学习');
+  showToast(
+    wasInPool
+      ? t('skill.preview.removedStudy')
+      : t('skill.preview.addedToStudy'),
+  );
 }
 
 /** 编辑要在所属技能系里完成（章节、顺序都跟着技能系），保存后停在技能系视图。 */
@@ -297,9 +310,9 @@ async function removeFavoriteCard(): Promise<void> {
   const item = favoriteCard.value;
   if (!item) return;
   const ok = await confirmModal({
-    title: '删除卡片',
-    content: '卡片会从技能系中删除，历史复习记录保留。',
-    confirmText: '删除',
+    title: t('skill.card.deleteTitle'),
+    content: t('skill.card.deleteContent', { deck: labels.value.deck }),
+    confirmText: t('common.delete'),
     danger: true,
   });
   if (!ok) return;
@@ -353,9 +366,9 @@ async function removeCard(): Promise<void> {
   const item = selectedCard.value;
   if (!item) return;
   const ok = await confirmModal({
-    title: '删除卡片',
-    content: '卡片会从技能系中删除，历史复习记录保留。',
-    confirmText: '删除',
+    title: t('skill.card.deleteTitle'),
+    content: t('skill.card.deleteContent', { deck: labels.value.deck }),
+    confirmText: t('common.delete'),
     danger: true,
   });
   if (!ok) return;
@@ -373,7 +386,11 @@ async function togglePool(): Promise<void> {
   const wasInPool = item.state.in_study_pool === 1;
   await setCardStudyPool(db, makeCommandContext(), item.card.id, !wasInPool);
   await skill.loadDeck(selectedDeckId.value);
-  showToast(wasInPool ? '已移出学习' : '已加入学习');
+  showToast(
+    wasInPool
+      ? t('skill.preview.removedStudy')
+      : t('skill.preview.addedToStudy'),
+  );
 }
 
 async function toggleFavorite(): Promise<void> {
@@ -408,9 +425,9 @@ async function deleteDeck(): Promise<void> {
   if (!item) return;
   menu.value = null;
   const ok = await confirmModal({
-    title: '删除技能系',
-    content: `「${item.deck.name}」及其中 ${item.cardCount} 张卡片会一起删除。`,
-    confirmText: '删除',
+    title: labels.value.deleteDeck,
+    content: labels.value.deleteDeckMessage(item.deck.name, item.cardCount),
+    confirmText: t('common.delete'),
     danger: true,
   });
   if (!ok) return;
@@ -441,9 +458,9 @@ async function deleteGroup(): Promise<void> {
   if (!group) return;
   menu.value = null;
   const ok = await confirmModal({
-    title: '删除分组',
-    content: `「${group.name}」里的技能系会回到未分组，不会被删除。`,
-    confirmText: '删除',
+    title: t('skill.groups.deleteTitle'),
+    content: labels.value.groupDeleteMessage(group.name),
+    confirmText: t('common.delete'),
     danger: true,
   });
   if (!ok) return;
@@ -497,9 +514,12 @@ async function deleteChapter(): Promise<void> {
   if (!item) return;
   menu.value = null;
   const ok = await confirmModal({
-    title: '删除章节',
-    content: `「${item.name}」下的卡片会回到未分章。`,
-    confirmText: '删除',
+    title: t('skill.chapters.deleteTitle'),
+    content: t('skill.chapters.deleteContent', {
+      name: item.name,
+      record: t('common.records'),
+    }),
+    confirmText: t('common.delete'),
     danger: true,
   });
   if (!ok) return;
@@ -604,7 +624,7 @@ onUnmounted(() => {
             :min-width="320"
             :max-width="1600"
             :reserved-width="301"
-            label="调整卡片详情宽度"
+            :label="t('skill.detail.resizeLabel')"
             controls="skill-detail-pane"
             @update:width="detailWidth = $event"
           />
@@ -639,8 +659,8 @@ onUnmounted(() => {
                 <button
                   type="button"
                   class="detail-close detail-empty-close"
-                  aria-label="关闭详情"
-                  title="关闭详情"
+                  :aria-label="t('skill.detail.close')"
+                  :title="t('skill.detail.close')"
                   @click="closeDetail"
                 >
                   <PixelIcon name="close" :size="16" aria-hidden="true" />
@@ -654,25 +674,31 @@ onUnmounted(() => {
                   />
                 </div>
                 <div class="detail-empty-title">
-                  {{ deck ? '选择一张卡片' : '先选择一个技能系' }}
+                  {{
+                    deck
+                      ? t('skill.detail.pickCard')
+                      : t('skill.detail.pickDeck', { deck: labels.deck })
+                  }}
                 </div>
                 <p class="detail-empty-text">
                   {{
                     deck
-                      ? '选择中间列表里的卡片，查看正反面和记忆状态。'
-                      : '从左侧挑一个技能系，或者新建一个开始整理卡片。'
+                      ? t('skill.detail.pickCardHint')
+                      : t('skill.detail.pickDeckHint', { deck: labels.deck })
                   }}
                 </p>
                 <div class="detail-empty-actions">
                   <template v-if="deck">
-                    <PixelButton @click="startCreateCard">新建卡片</PixelButton>
+                    <PixelButton @click="startCreateCard">{{
+                      t('skill.editor.newCard')
+                    }}</PixelButton>
                   </template>
                   <template v-else>
                     <PixelButton @click="dialog = { kind: 'newDeck' }">
-                      新建技能系
+                      {{ labels.newDeck }}
                     </PixelButton>
                     <PixelButton variant="ghost" @click="setPane('builtin')">
-                      内置题库
+                      {{ t('skill.index.builtinLibrary') }}
                     </PixelButton>
                   </template>
                 </div>
@@ -702,7 +728,7 @@ onUnmounted(() => {
             :min-width="320"
             :max-width="1600"
             :reserved-width="320"
-            label="调整卡片详情宽度"
+            :label="t('skill.detail.resizeLabel')"
             controls="skill-favorite-detail-pane"
             @update:width="detailWidth = $event"
           />
@@ -731,8 +757,8 @@ onUnmounted(() => {
       :visible="dialog !== null"
       :title="dialogTitle"
       :text-value="dialogValue"
-      placeholder="名称"
-      confirm-text="保存"
+      :placeholder="t('skill.dialogNamePlaceholder')"
+      :confirm-text="t('common.save')"
       @close="dialog = null"
       @confirm-text="onDialogConfirm"
     />

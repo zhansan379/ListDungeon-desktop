@@ -12,6 +12,9 @@ import {
   type QuadrantMeta,
 } from '@/domain/quadrant';
 import { formatDayLabel } from '@/ui/display';
+import { useI18n } from '@/i18n';
+
+const { t } = useI18n();
 
 const props = withDefaults(
   defineProps<{
@@ -59,6 +62,10 @@ const groups = computed<BoardGroup[]>(() => {
 const unclassifiedCount = computed(
   () => props.tasks.filter((task) => !parseQuadrant(task.quadrant)).length,
 );
+
+function quadrantLabel(key: Quadrant): string {
+  return t(`domain.quadrant${key.toUpperCase()}`);
+}
 
 /** 点击象限标题展开单个象限面板（与移动端一致），再次点击收起。 */
 const focusedKey = ref<Quadrant | null>(null);
@@ -165,10 +172,10 @@ onBeforeUnmount(stopTracking);
 <template>
   <div class="quadrant-board">
     <div class="board-head">
-      <span class="board-title">四象限</span>
-      <span v-if="unclassifiedCount > 0" class="board-unclassified"
-        >未分类 {{ unclassifiedCount }}</span
-      >
+      <span class="board-title">{{ t('quest.board.title') }}</span>
+      <span v-if="unclassifiedCount > 0" class="board-unclassified">{{
+        t('quest.board.unclassifiedCount', { count: unclassifiedCount })
+      }}</span>
     </div>
 
     <div v-if="!focusedGroup" class="quadrant-grid">
@@ -187,18 +194,26 @@ onBeforeUnmount(stopTracking);
             type="button"
             class="cell-title-btn"
             :aria-expanded="false"
-            :aria-label="`展开${group.meta.label}`"
-            :title="`展开${group.meta.label}`"
+            :aria-label="
+              t('quest.board.expand', { label: quadrantLabel(group.key) })
+            "
+            :title="
+              t('quest.board.expand', { label: quadrantLabel(group.key) })
+            "
             @click="toggleFocus(group.key)"
           >
-            <span class="cell-title">{{ group.meta.label }}</span>
+            <span class="cell-title">{{ quadrantLabel(group.key) }}</span>
           </button>
           <span class="cell-count">{{ group.tasks.length }}</span>
           <button
             type="button"
             class="cell-add"
-            :aria-label="`移入${group.meta.label}`"
-            :title="`移入${group.meta.label}`"
+            :aria-label="
+              t('quest.board.assignInto', { label: quadrantLabel(group.key) })
+            "
+            :title="
+              t('quest.board.assignInto', { label: quadrantLabel(group.key) })
+            "
             @click="emit('assign', group.key)"
           >
             <PixelIcon name="plus" :size="14" aria-hidden="true" />
@@ -222,15 +237,15 @@ onBeforeUnmount(stopTracking);
             <button
               type="button"
               class="task-check"
-              :aria-label="`完成任务：${task.title}`"
-              :title="`完成任务：${task.title}`"
+              :aria-label="t('quest.board.completeAria', { title: task.title })"
+              :title="t('quest.board.completeAria', { title: task.title })"
               @click.stop="emit('toggle', task)"
             />
             <div
               class="task-body"
               role="button"
               tabindex="0"
-              :aria-label="`选择任务：${task.title}`"
+              :aria-label="t('quest.board.selectAria', { title: task.title })"
               @click="onCardClick(task)"
               @keydown.enter.prevent="onCardClick(task)"
               @keydown.space.prevent="onCardClick(task)"
@@ -251,7 +266,9 @@ onBeforeUnmount(stopTracking);
             </div>
           </div>
 
-          <div v-if="group.tasks.length === 0" class="cell-empty">暂无任务</div>
+          <div v-if="group.tasks.length === 0" class="cell-empty">
+            {{ t('quest.board.empty') }}
+          </div>
         </div>
       </section>
     </div>
@@ -267,18 +284,30 @@ onBeforeUnmount(stopTracking);
           type="button"
           class="cell-title-btn"
           aria-expanded="true"
-          :aria-label="`收起${focusedGroup.meta.label}`"
-          title="收起"
+          :aria-label="
+            t('quest.board.collapse', {
+              label: quadrantLabel(focusedGroup.key),
+            })
+          "
+          :title="t('common.close')"
           @click="toggleFocus(focusedGroup.key)"
         >
-          <span class="cell-title">{{ focusedGroup.meta.label }}</span>
+          <span class="cell-title">{{ quadrantLabel(focusedGroup.key) }}</span>
         </button>
         <span class="cell-count">{{ focusedGroup.tasks.length }}</span>
         <button
           type="button"
           class="cell-add"
-          :aria-label="`移入${focusedGroup.meta.label}`"
-          :title="`移入${focusedGroup.meta.label}`"
+          :aria-label="
+            t('quest.board.assignInto', {
+              label: quadrantLabel(focusedGroup.key),
+            })
+          "
+          :title="
+            t('quest.board.assignInto', {
+              label: quadrantLabel(focusedGroup.key),
+            })
+          "
           @click="emit('assign', focusedGroup.key)"
         >
           <PixelIcon name="plus" :size="14" aria-hidden="true" />
@@ -299,7 +328,7 @@ onBeforeUnmount(stopTracking);
         />
 
         <div v-if="focusedGroup.tasks.length === 0" class="cell-empty">
-          暂无任务
+          {{ t('quest.board.empty') }}
         </div>
       </div>
     </section>
