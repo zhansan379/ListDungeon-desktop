@@ -35,6 +35,7 @@ import {
   setAutostartEnabled,
   SHORTCUT_MAIN,
   SHORTCUT_WIDGET,
+  SHORTCUT_TASK_SWITCHER,
   SHORTCUT_FOCUS_TOGGLE,
   SHORTCUT_FOCUS_FINISH,
 } from '@/platform/system';
@@ -72,6 +73,7 @@ const shortcuts = ref<string[]>([]);
 const shortcutRows = [
   { label: '显示/隐藏主窗口', keys: SHORTCUT_MAIN },
   { label: '显示/隐藏待办悬浮窗', keys: SHORTCUT_WIDGET },
+  { label: '全屏切换任务', keys: SHORTCUT_TASK_SWITCHER },
   { label: '暂停 / 继续专注', keys: SHORTCUT_FOCUS_TOGGLE },
   { label: '结束当前专注', keys: SHORTCUT_FOCUS_FINISH },
 ];

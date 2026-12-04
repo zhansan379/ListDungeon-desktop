@@ -17,12 +17,11 @@ import {
   type FocusTaskOption,
 } from '@/domain/focus';
 import { parseTaskTags } from '@/domain/taskMeta';
-import { completeTask } from '@/data/commands/taskCommands';
+import { getTaskDetail } from '@/data/services/taskService';
 import { getDatabase } from '@/platform/db';
-import { makeCommandContext } from '@/platform/appContext';
+import { completeFocusTask } from '@/platform/focusTask';
 import { confirmModal } from '@/platform/confirm';
 import { openFloatingWidget } from '@/platform/floatingWidget';
-import { notifyQuestsChanged } from '@/platform/questSync';
 import { messageOf } from '@/utils/error';
 
 const focus = useFocusStore();
@@ -309,20 +308,35 @@ async function finishBreakNow(): Promise<void> {
   await focus.skipBreak();
 }
 
-/** 标记任务完成；返回 false 表示任务还没开始，本轮应继续 */
-async function markTaskDone(taskId: string): Promise<boolean> {
+/**
+ * 完成任务；有未勾选子步骤时先确认，未勾选的步骤保持原状。
+ * 返回 false 表示任务还没开始或用户取消，本轮应继续。
+ */
+async function completeTaskWithCheck(taskId: string): Promise<boolean> {
   try {
     const database = await getDatabase();
-    const result = await completeTask(database, makeCommandContext(), {
-      taskId,
-    });
+    const detail = await getTaskDetail(database, taskId);
+    if (!detail) {
+      showToast('任务不存在或已删除');
+      return false;
+    }
+    const pending = detail.stepCount - detail.stepDone;
+    if (pending > 0) {
+      const ok = await confirmModal({
+        title: '还有子步骤未完成',
+        content: `「${detail.title}」还有 ${pending} 个子步骤未勾选，仍要完成任务吗？`,
+        confirmText: '仍要完成',
+      });
+      if (!ok) return false;
+    }
+
+    const result = await completeFocusTask(taskId);
     if (result.status === 'not_due') {
       showToast('任务还没开始');
       return false;
     }
     if (result.status === 'completed') showToast(`+${result.xp} XP`);
     taskDone.value = true;
-    void notifyQuestsChanged('main').catch(() => {});
     void quest.refresh().catch(() => {});
     return true;
   } catch (errorValue) {
@@ -334,14 +348,14 @@ async function markTaskDone(taskId: string): Promise<boolean> {
 async function completeNow(): Promise<void> {
   const info = lastResult.value;
   if (!info?.taskId || taskDone.value) return;
-  await markTaskDone(info.taskId);
+  await completeTaskWithCheck(info.taskId);
 }
 
 /** 工作态直接完成任务：按实际用时结算，然后进入结果页 */
 async function completeActiveTask(): Promise<void> {
   const timer = active.value;
   if (!timer?.taskId || timer.phase !== 'work') return;
-  const ok = await markTaskDone(timer.taskId);
+  const ok = await completeTaskWithCheck(timer.taskId);
   if (!ok) return;
   await focus.finishWork('manual');
 }
@@ -480,7 +494,7 @@ onUnmounted(() => {
       <div class="focus-controls">
         <PixelButton
           variant="ghost"
-          :title="`${running ? '暂停' : '继续'}（空格 / Ctrl+Alt+P）`"
+          :title="`${running ? '暂停' : '继续'}（空格；Ctrl+Alt+P 全局）`"
           @click="togglePause"
         >
           {{ running ? '暂停' : '继续' }}

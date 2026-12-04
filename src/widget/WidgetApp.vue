@@ -25,7 +25,11 @@ import {
   openTaskInMainWindow,
   startFocusInMainWindow,
 } from '@/platform/questSync';
-import { sendFocusCommand, type FocusCommand } from '@/platform/focusSync';
+import {
+  sendFocusCommand,
+  type FocusCommand,
+  type FocusCommandOptions,
+} from '@/platform/focusSync';
 
 type ThemeId = 'paper' | 'adaptly';
 
@@ -56,6 +60,11 @@ const railVisible = computed(() => !autoHideRail.value || hovering.value);
 const settingsOpen = ref(false);
 const pinned = ref(true);
 const actionError = ref('');
+const focusDialogOpen = ref(false);
+const focusPanel = ref<{
+  openSwitch: () => void;
+  requestComplete: (event?: MouseEvent) => Promise<void>;
+} | null>(null);
 
 const todayLabel = computed(() => {
   const now = new Date();
@@ -97,6 +106,7 @@ const headerSub = computed(() =>
 function applyWidgetMode(mode: FloatingWidgetMode): void {
   widgetMode.value = mode;
   actionError.value = '';
+  focusDialogOpen.value = false;
   if (mode === 'focus') void refreshFocus();
 }
 
@@ -141,9 +151,12 @@ async function openFocusPage(): Promise<void> {
 }
 
 /** 专注组件上的按钮与键盘命令都交给主窗口执行，悬浮窗只负责显示。 */
-function runFocusCommand(command: FocusCommand, minutes?: number): void {
+function runFocusCommand(
+  command: FocusCommand,
+  options: FocusCommandOptions = {},
+): void {
   actionError.value = '';
-  void sendFocusCommand(command, minutes).catch((errorValue) => {
+  void sendFocusCommand(command, options).catch((errorValue) => {
     actionError.value = messageOf(errorValue);
   });
 }
@@ -151,7 +164,7 @@ function runFocusCommand(command: FocusCommand, minutes?: number): void {
 /** 没有进行中的专注时，直接按悬浮窗设置的默认时长开一轮自由专注。 */
 function startFreeFocus(): void {
   markStarting();
-  runFocusCommand('start', focusMinutes.value);
+  runFocusCommand('start', { minutes: focusMinutes.value });
 }
 
 async function togglePinned(): Promise<void> {
@@ -198,7 +211,12 @@ function onKeydown(event: KeyboardEvent): void {
     if (widgetMode.value === 'focus') setWidgetMode('tasks');
     return;
   }
-  if (widgetMode.value !== 'focus' || settingsOpen.value) return;
+  if (
+    widgetMode.value !== 'focus' ||
+    settingsOpen.value ||
+    focusDialogOpen.value
+  )
+    return;
   if (
     event.defaultPrevented ||
     event.ctrlKey ||
@@ -219,6 +237,16 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === ' ' || event.code === 'Space') {
     event.preventDefault();
     runFocusCommand('toggle');
+    return;
+  }
+  if (key === 't') {
+    event.preventDefault();
+    focusPanel.value?.openSwitch();
+    return;
+  }
+  if (key === 'c') {
+    event.preventDefault();
+    void focusPanel.value?.requestComplete();
     return;
   }
   if (key === 'b' || key === 'f') {
@@ -349,6 +377,7 @@ onUnmounted(() => {
 
       <WidgetFocusPanel
         v-else
+        ref="focusPanel"
         :timer="focusTimer"
         :starting="focusStarting"
         :running="focusRunning"
@@ -364,6 +393,9 @@ onUnmounted(() => {
         @toggle="runFocusCommand('toggle')"
         @break="runFocusCommand('break')"
         @finish="runFocusCommand('finish')"
+        @switch-task="runFocusCommand('switch', $event)"
+        @complete="runFocusCommand('complete')"
+        @dialog="focusDialogOpen = $event"
         @open-focus="openFocusPage"
       />
 

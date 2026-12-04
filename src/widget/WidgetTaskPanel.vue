@@ -253,6 +253,14 @@ function onGlobalClick(): void {
   closeMenu();
 }
 
+function onStorage(event: StorageEvent): void {
+  if (event.key !== CATEGORY_KEY) return;
+  const next = event.newValue || ALL_KEY;
+  if (categoryTabs.value.some((tab) => tab.key === next)) {
+    activeTab.value = next;
+  }
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return;
   if (menu.value) {
@@ -288,12 +296,14 @@ watch(
 
 onMounted(() => {
   window.addEventListener('click', onGlobalClick);
+  window.addEventListener('storage', onStorage);
   document.addEventListener('keydown', onKeydown);
   inputRef.value?.focus();
 });
 
 onUnmounted(() => {
   window.removeEventListener('click', onGlobalClick);
+  window.removeEventListener('storage', onStorage);
   document.removeEventListener('keydown', onKeydown);
 });
 </script>

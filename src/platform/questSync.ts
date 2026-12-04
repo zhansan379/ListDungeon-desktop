@@ -4,7 +4,7 @@ import { isTauriRuntime } from './env';
  * 主窗口与桌面待办悬浮窗之间的任务变更广播。
  * 两个窗口各自只响应对方发来的事件，避免自己刷新自己形成循环。
  */
-type QuestEventSource = 'main' | 'widget';
+type QuestEventSource = 'main' | 'widget' | 'switcher';
 
 const QUEST_CHANGED_EVENT = 'listdungeon-quests-changed';
 

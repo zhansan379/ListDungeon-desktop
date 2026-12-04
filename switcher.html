@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>切换任务</title>
+  </head>
+  <body>
+    <div id="switcher">
+      <div style="color: #fff; padding: 16px; font: 14px sans-serif">
+        切换器加载中…
+      </div>
+    </div>
+    <script>
+      window.addEventListener('error', function (event) {
+        document.body.innerHTML =
+          '<pre style="color:#fff;font:12px monospace;padding:12px;white-space:pre-wrap">SWITCHER ERROR: ' +
+          (event.message || event.error) +
+          '\n' +
+          (event.filename || '') +
+          ':' +
+          (event.lineno || '') +
+          '</pre>';
+      });
+      window.addEventListener('unhandledrejection', function (event) {
+        document.body.innerHTML =
+          '<pre style="color:#fff;font:12px monospace;padding:12px;white-space:pre-wrap">SWITCHER REJECTION: ' +
+          (event.reason && (event.reason.stack || event.reason.message)) +
+          '</pre>';
+      });
+    </script>
+    <script
+      type="module"
+      src="/src/switcher/main.ts"
+      onerror="
+        document.body.innerHTML =
+          '<pre style=&quot;color:#fff;font:12px monospace;padding:12px&quot;>SWITCHER SCRIPT LOAD FAILED</pre>'
+      "
+    ></script>
+  </body>
+</html>

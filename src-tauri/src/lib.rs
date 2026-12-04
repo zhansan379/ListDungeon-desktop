@@ -358,6 +358,12 @@ fn toggle_widget_async(app: tauri::AppHandle) {
     });
 }
 
+fn toggle_task_switcher_async(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let _ = toggle_task_switcher(app).await;
+    });
+}
+
 fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "打开主窗口", true, None::<&str>)?;
     let hide = MenuItem::with_id(app, "hide", "隐藏到托盘", true, None::<&str>)?;
@@ -407,6 +413,10 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
         Some(Modifiers::CONTROL | Modifiers::ALT),
         Code::KeyW,
     );
+    let task_switcher_handler = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT),
+        Code::KeyT,
+    );
     let focus_toggle_handler = Shortcut::new(
         Some(Modifiers::CONTROL | Modifiers::ALT),
         Code::KeyP,
@@ -422,6 +432,10 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
     let widget_register = Shortcut::new(
         Some(Modifiers::CONTROL | Modifiers::ALT),
         Code::KeyW,
+    );
+    let task_switcher_register = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT),
+        Code::KeyT,
     );
     let focus_toggle_register = Shortcut::new(
         Some(Modifiers::CONTROL | Modifiers::ALT),
@@ -444,6 +458,8 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
                     toggle_main_window_async(app.clone());
                 } else if shortcut == &widget_handler {
                     toggle_widget_async(app.clone());
+                } else if shortcut == &task_switcher_handler {
+                    toggle_task_switcher_async(app.clone());
                 } else if shortcut == &focus_toggle_handler {
                     let _ = app.emit_to(
                         MAIN_WINDOW,
@@ -473,6 +489,10 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
     match app.global_shortcut().register(widget_register) {
         Ok(()) => registered.push("Ctrl+Alt+W".to_string()),
         Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+W 失败: {error}"),
+    }
+    match app.global_shortcut().register(task_switcher_register) {
+        Ok(()) => registered.push("Ctrl+Alt+T".to_string()),
+        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+T 失败: {error}"),
     }
     match app.global_shortcut().register(focus_toggle_register) {
         Ok(()) => registered.push("Ctrl+Alt+P".to_string()),
@@ -699,6 +719,7 @@ async fn install_update(
 }
 
 const QUEST_WIDGET_LABEL: &str = "quest-widget";
+const TASK_SWITCHER_LABEL: &str = "task-switcher";
 
 /// 桌面待办悬浮窗：首次点击创建在右上角，之后只切换显示/隐藏。
 /// 独立窗口始终置顶、不进任务栏、无系统边框，透明度由页面 CSS 控制。
@@ -767,6 +788,58 @@ async fn toggle_quest_widget(app: tauri::AppHandle) -> Result<bool, String> {
     Ok(true)
 }
 
+/// 全屏任务切换器：首次按下全局快捷键时创建，之后只切换显示/隐藏。
+/// 覆盖整个屏幕、无系统边框、不进任务栏；页面自己负责分类和搜索。
+#[tauri::command]
+async fn toggle_task_switcher(app: tauri::AppHandle) -> Result<bool, String> {
+    if let Some(window) = app.get_webview_window(TASK_SWITCHER_LABEL) {
+        let visible = window
+            .is_visible()
+            .map_err(|error| format!("SWITCHER_VISIBILITY_FAILED: {error}"))?;
+        if visible {
+            window
+                .hide()
+                .map_err(|error| format!("SWITCHER_HIDE_FAILED: {error}"))?;
+            return Ok(false);
+        }
+        window
+            .show()
+            .map_err(|error| format!("SWITCHER_SHOW_FAILED: {error}"))?;
+        let _ = window.set_fullscreen(true);
+        window
+            .set_focus()
+            .map_err(|error| format!("SWITCHER_FOCUS_FAILED: {error}"))?;
+        return Ok(true);
+    }
+
+    let window = tauri::WebviewWindowBuilder::new(
+        &app,
+        TASK_SWITCHER_LABEL,
+        tauri::WebviewUrl::App("switcher.html".into()),
+    )
+    .title("切换任务")
+    .fullscreen(true)
+    .resizable(false)
+    .maximizable(false)
+    .minimizable(false)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .shadow(false)
+    .visible(false)
+    .build()
+    .map_err(|error| format!("SWITCHER_CREATE_FAILED: {error}"))?;
+
+    window
+        .show()
+        .map_err(|error| format!("SWITCHER_SHOW_FAILED: {error}"))?;
+    window
+        .set_focus()
+        .map_err(|error| format!("SWITCHER_FOCUS_FAILED: {error}"))?;
+    Ok(true)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -820,7 +893,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 // 悬浮窗的位置由前端 localStorage 记忆，避免“上次是隐藏状态”时又被恢复成隐藏
-                .with_denylist(&[QUEST_WIDGET_LABEL])
+                .with_denylist(&[QUEST_WIDGET_LABEL, TASK_SWITCHER_LABEL])
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())

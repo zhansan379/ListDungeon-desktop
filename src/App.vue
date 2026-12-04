@@ -30,7 +30,11 @@ import {
   listenStartFocus,
   notifyQuestsChanged,
 } from '@/platform/questSync';
-import { listenFocusCommand, type FocusCommand } from '@/platform/focusSync';
+import {
+  listenFocusCommand,
+  type FocusCommandPayload,
+} from '@/platform/focusSync';
+import { completeFocusTask } from '@/platform/focusTask';
 
 const theme = useThemeStore();
 const focus = useFocusStore();
@@ -97,17 +101,15 @@ let unsubscribeOpenFocus: (() => void) | null = null;
 let unsubscribeFocusCommand: (() => void) | null = null;
 
 /** 桌面专注组件和全局快捷键发来的命令；主窗口持有唯一的计时 store。 */
-async function runFocusCommand(
-  command: FocusCommand,
-  minutes?: number,
-): Promise<void> {
+async function runFocusCommand(payload: FocusCommandPayload): Promise<void> {
+  const { command, minutes, taskId, taskTitle, tags } = payload;
   if (command === 'start') {
     if (focus.active) return;
     const duration = Math.max(1, Math.min(180, Math.round(minutes ?? 25)));
     await focus.start({
-      taskId: null,
-      taskTitle: '自由专注',
-      tags: [],
+      taskId: taskId ?? null,
+      taskTitle: taskTitle || '自由专注',
+      tags: tags ?? [],
       mode: 'countdown',
       plannedMs: duration * 60_000,
     });
@@ -117,6 +119,23 @@ async function runFocusCommand(
   if (command === 'toggle') {
     if (focus.running) focus.pause();
     else focus.resume();
+    return;
+  }
+  if (command === 'switch') {
+    if (focus.phase !== 'work' || taskId === undefined) return;
+    await focus.switchTask({
+      taskId,
+      taskTitle: taskTitle || '自由专注',
+      tags: tags ?? [],
+    });
+    return;
+  }
+  if (command === 'complete') {
+    if (focus.phase !== 'work' || !focus.active.taskId) return;
+    const result = await completeFocusTask(focus.active.taskId);
+    if (result.status === 'not_due') return;
+    await focus.finishWork('manual');
+    void quest.refresh().catch(() => {});
     return;
   }
   if (focus.phase === 'break') {
@@ -189,8 +208,8 @@ onMounted(() => {
     unsubscribeOpenFocus = unlisten;
   });
 
-  void listenFocusCommand((command, minutes) => {
-    void runFocusCommand(command, minutes).catch(() => {});
+  void listenFocusCommand((payload) => {
+    void runFocusCommand(payload).catch(() => {});
   }).then((unlisten) => {
     unsubscribeFocusCommand = unlisten;
   });

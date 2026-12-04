@@ -1,0 +1,45 @@
+html,
+body,
+#switcher {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: transparent;
+}
+
+/* 切换器自己的细滚动条：隐藏系统箭头，轨道透明，滑块贴主题色 */
+.switcher-root *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.switcher-root *::-webkit-scrollbar-track,
+.switcher-root *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.switcher-root *::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.switcher-root *::-webkit-scrollbar-thumb {
+  background: var(--ld-faint);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+
+.switcher-root *::-webkit-scrollbar-thumb:hover {
+  background: var(--ld-text-soft);
+  background-clip: content-box;
+}
+
+.theme-paper.switcher-root *::-webkit-scrollbar-thumb {
+  border-radius: 0;
+}

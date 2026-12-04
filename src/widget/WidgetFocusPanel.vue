@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import WidgetDialog from './WidgetDialog.vue';
-import type { ActiveFocusTimer } from '@/domain/focus';
+import type { ActiveFocusTimer, FocusTaskOption } from '@/domain/focus';
+import { getTaskDetail, listTaskItems } from '@/data/services/taskService';
+import { isTaskStarted } from '@/domain/taskSchedule';
+import { parseTaskTags } from '@/domain/taskMeta';
+import { getDatabase } from '@/platform/db';
+import { getTimeZone } from '@/platform/device';
+import { messageOf } from '@/utils/error';
 
 const props = defineProps<{
   timer: ActiveFocusTimer | null;
@@ -23,6 +29,11 @@ const emit = defineEmits<{
   toggle: [];
   break: [];
   finish: [];
+  switchTask: [
+    target: { taskId: string | null; taskTitle: string; tags: string[] },
+  ];
+  complete: [];
+  dialog: [open: boolean];
 }>();
 
 const RING_RADIUS = 52;
@@ -36,6 +47,20 @@ const breakLabel = computed(
   () => `休息 ${Math.max(1, Math.round(props.breakMs / 60_000))} 分`,
 );
 const confirmFinish = ref(false);
+const switchOpen = ref(false);
+const switchLoading = ref(false);
+const switchError = ref('');
+const switchTasks = ref<FocusTaskOption[]>([]);
+const confirmComplete = ref(false);
+const pendingSteps = ref(0);
+const completing = ref(false);
+const localError = ref('');
+
+/** 任何内部弹窗打开时，主窗口要暂停 T/C/B/F 快捷键 */
+const dialogOpen = computed(
+  () => confirmFinish.value || switchOpen.value || confirmComplete.value,
+);
+watch(dialogOpen, (open) => emit('dialog', open));
 
 /** 点完按钮主动失焦，避免下一次空格被按钮原生激活吃掉。 */
 function releaseFocus(event: MouseEvent): void {
@@ -61,6 +86,90 @@ function confirmFinishNow(): void {
   confirmFinish.value = false;
   emit('finish');
 }
+
+function requestSwitch(event: MouseEvent): void {
+  releaseFocus(event);
+  openSwitch();
+}
+
+function openSwitch(): void {
+  const timer = props.timer;
+  if (!timer || timer.phase !== 'work') return;
+  localError.value = '';
+  switchOpen.value = true;
+  switchLoading.value = true;
+  switchError.value = '';
+  switchTasks.value = [];
+  void loadSwitchTasks();
+}
+
+async function loadSwitchTasks(): Promise<void> {
+  try {
+    const db = await getDatabase();
+    const rows = await listTaskItems(db, 'open');
+    const tz = getTimeZone();
+    const now = Date.now();
+    const currentId = props.timer?.taskId ?? null;
+    switchTasks.value = rows
+      .filter(
+        (task) =>
+          task.id !== currentId && isTaskStarted(task.start_at, now, tz),
+      )
+      .map((task) => ({
+        id: task.id,
+        title: task.title,
+        tags: parseTaskTags(task.tags),
+      }));
+  } catch (errorValue) {
+    switchError.value = messageOf(errorValue);
+  } finally {
+    switchLoading.value = false;
+  }
+}
+
+function chooseSwitch(
+  taskId: string | null,
+  taskTitle: string,
+  tags: string[],
+): void {
+  switchOpen.value = false;
+  emit('switchTask', { taskId, taskTitle, tags });
+}
+
+/** 完成任务前先看子步骤；未勾选时交给用户确认，不偷偷替他勾上。 */
+async function requestComplete(event?: MouseEvent): Promise<void> {
+  if (event) releaseFocus(event);
+  const timer = props.timer;
+  if (!timer?.taskId || timer.phase !== 'work' || completing.value) return;
+  completing.value = true;
+  localError.value = '';
+  try {
+    const db = await getDatabase();
+    const detail = await getTaskDetail(db, timer.taskId);
+    if (!detail) {
+      localError.value = '任务不存在或已删除';
+      return;
+    }
+    const pending = detail.stepCount - detail.stepDone;
+    if (pending > 0) {
+      pendingSteps.value = pending;
+      confirmComplete.value = true;
+      return;
+    }
+    emit('complete');
+  } catch (errorValue) {
+    localError.value = messageOf(errorValue);
+  } finally {
+    completing.value = false;
+  }
+}
+
+function confirmCompleteNow(): void {
+  confirmComplete.value = false;
+  emit('complete');
+}
+
+defineExpose({ openSwitch, requestComplete });
 </script>
 
 <template>
@@ -113,6 +222,24 @@ function confirmFinishNow(): void {
           @click="requestToggle"
         >
           {{ running ? '暂停' : '继续' }}
+        </button>
+        <button
+          v-if="timer.phase === 'work'"
+          type="button"
+          class="widget-choice widget-focus-btn"
+          title="换任务（T）"
+          @click="requestSwitch"
+        >
+          换任务
+        </button>
+        <button
+          v-if="timer.phase === 'work' && timer.taskId"
+          type="button"
+          class="widget-choice widget-focus-btn"
+          title="完成任务（C）"
+          @click="requestComplete"
+        >
+          完成任务
         </button>
         <button
           v-if="timer.phase === 'break'"
@@ -172,9 +299,71 @@ function confirmFinishNow(): void {
         打开专注页
       </button>
     </div>
-    <div v-if="error" class="widget-error" role="alert">
-      {{ error }}
+    <div v-if="error || localError" class="widget-error" role="alert">
+      {{ localError || error }}
     </div>
+
+    <WidgetDialog
+      v-if="switchOpen"
+      :visible="true"
+      title="换任务"
+      close-label="关闭换任务"
+      @close="switchOpen = false"
+    >
+      <div class="widget-switch-list">
+        <button
+          type="button"
+          class="widget-choice widget-switch-item"
+          data-autofocus
+          @click="chooseSwitch(null, '自由专注', [])"
+        >
+          自由专注
+        </button>
+        <button
+          v-for="task in switchTasks"
+          :key="task.id"
+          type="button"
+          class="widget-choice widget-switch-item"
+          :title="task.title"
+          @click="chooseSwitch(task.id, task.title, task.tags)"
+        >
+          {{ task.title }}
+        </button>
+      </div>
+      <p v-if="switchLoading" class="widget-dialog-text">正在读取待办…</p>
+      <p v-else-if="switchError" class="widget-dialog-text">
+        {{ switchError }}
+      </p>
+      <p v-else-if="switchTasks.length === 0" class="widget-dialog-text">
+        没有其他待办任务。
+      </p>
+    </WidgetDialog>
+
+    <WidgetDialog
+      v-if="confirmComplete"
+      :visible="true"
+      title="还有子步骤未完成"
+      close-label="关闭完成确认"
+      @close="confirmComplete = false"
+    >
+      <p class="widget-dialog-text">
+        当前任务还有
+        {{ pendingSteps }} 个子步骤未勾选，完成后这些步骤会保持原状。
+      </p>
+      <template #actions>
+        <button
+          type="button"
+          class="widget-choice"
+          data-autofocus
+          @click="confirmComplete = false"
+        >
+          取消
+        </button>
+        <button type="button" class="widget-choice" @click="confirmCompleteNow">
+          仍要完成
+        </button>
+      </template>
+    </WidgetDialog>
 
     <WidgetDialog
       v-if="confirmFinish"
@@ -318,6 +507,27 @@ function confirmFinishNow(): void {
   flex: none;
   min-width: 168px;
   padding: 0 14px;
+}
+
+.widget-switch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.widget-switch-item {
+  flex: none;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.4;
 }
 
 .widget-focus-link {
