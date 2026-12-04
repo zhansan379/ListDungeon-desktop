@@ -1231,8 +1231,10 @@ function onDetailKeydown(event: KeyboardEvent): void {
 
 .detail-attr {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  row-gap: 6px;
   padding: 9px 12px;
   border-top: 1px solid var(--ld-line);
   font-size: var(--ld-fs-body-sm);
