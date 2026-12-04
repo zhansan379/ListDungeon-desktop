@@ -12,6 +12,7 @@ import {
 } from '@/data/commands/taskCommands';
 import { listTaskItems, type TaskListItem } from '@/data/services/taskService';
 import { isTaskStarted } from '@/domain/taskSchedule';
+import { reloadTaskTags } from '@/composables/useTaskTags';
 import { notifyQuestsChanged, listenQuestsChanged } from '@/platform/questSync';
 
 const POLL_MS = 8_000;
@@ -142,6 +143,7 @@ export function useWidgetTasks() {
 
   function onFocus(): void {
     void load();
+    void reloadTaskTags();
   }
 
   onMounted(async () => {
@@ -151,6 +153,7 @@ export function useWidgetTasks() {
     if (isTauriRuntime()) {
       const unlisten = await listenQuestsChanged('widget', () => {
         void load();
+        void reloadTaskTags();
       });
       if (disposed) {
         unlisten();

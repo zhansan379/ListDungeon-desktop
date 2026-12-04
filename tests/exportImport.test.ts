@@ -12,6 +12,7 @@ import {
   recordFocusSession,
 } from '../src/data/commands/focusCommands';
 import { readTodaySummary } from '../src/data/services/statsService';
+import { listTaskTags, createTaskTag } from '../src/data/services/tagService';
 import {
   exportBundle,
   importBundle,
@@ -206,7 +207,7 @@ describe('export / import', () => {
     });
 
     const bundle = await exportBundle(source, ctxAt(T0 + DAY));
-    expect(bundle.schemaVersion).toBe(21);
+    expect(bundle.schemaVersion).toBe(22);
     expect(bundle.data.focusBreak).toHaveLength(1);
 
     const { db: target } = await openTestDb('dev-b');
@@ -232,6 +233,24 @@ describe('export / import', () => {
       ),
     );
     expect(rest).toMatchObject({ actual_ms: 6 * 60_000, completed: 1 });
+  });
+
+  it('carries standalone tag definitions and colors', async () => {
+    const { db: source } = await openTestDb('dev-a');
+    await createTaskTag(source, '想法', 'purple');
+
+    const bundle = await exportBundle(source, ctxAt(T0));
+    expect(bundle.data.taskTag).toEqual([
+      expect.objectContaining({ name: '想法', color: 'purple' }),
+    ]);
+
+    const { db: target } = await openTestDb('dev-b');
+    await importBundle(target, parseBundle(serializeBundle(bundle)));
+
+    const tags = await listTaskTags(target);
+    expect(tags).toEqual([
+      expect.objectContaining({ name: '想法', color: 'purple', count: 0 }),
+    ]);
   });
 
   it('rejects unsupported formats and schema versions', () => {

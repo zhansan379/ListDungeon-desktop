@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
@@ -19,6 +19,23 @@ import {
 } from '@/data/transfer/exportImport';
 import { makeCommandContext } from '@/platform/appContext';
 import { getDatabase, getDatabaseBytes } from '@/platform/db';
+import {
+  createTaskTag,
+  deleteTaskTag,
+  listTaskTags,
+  renameTaskTag,
+  setTaskTagColor,
+  type TaskTagView,
+} from '@/data/services/tagService';
+import {
+  MAX_TASK_TAG_LENGTH,
+  TASK_TAG_COLORS,
+  TASK_TAG_COLOR_LABELS,
+  type TaskTagColor,
+  normalizeTaskTagName,
+} from '@/domain/taskMeta';
+import { reloadTaskTags } from '@/composables/useTaskTags';
+import { notifyQuestsChanged } from '@/platform/questSync';
 import {
   exportBackupFile,
   makeBackupFilename,
@@ -95,6 +112,125 @@ const plan = reactive({
   ready: false,
 });
 const limitDialog = ref<'' | 'new' | 'review'>('');
+
+const taskTags = ref<TaskTagView[]>([]);
+const tagBusy = ref(false);
+const tagError = ref('');
+const newTagName = ref('');
+const tagEditName = ref('');
+const tagEditDraft = ref('');
+
+async function refreshTags(): Promise<void> {
+  try {
+    const database = await getDatabase();
+    taskTags.value = await listTaskTags(database);
+    tagError.value = '';
+  } catch (errorValue) {
+    tagError.value = messageOf(errorValue);
+  }
+}
+
+async function createTag(): Promise<void> {
+  const name = normalizeTaskTagName(newTagName.value);
+  if (!name || tagBusy.value) return;
+  if (taskTags.value.some((tag) => tag.name === name)) {
+    tagError.value = '这个标签已经存在';
+    return;
+  }
+  tagBusy.value = true;
+  tagError.value = '';
+  try {
+    const database = await getDatabase();
+    await createTaskTag(database, name);
+    newTagName.value = '';
+    await refreshTags();
+    void reloadTaskTags();
+  } catch (errorValue) {
+    tagError.value = messageOf(errorValue);
+  } finally {
+    tagBusy.value = false;
+  }
+}
+
+function startTagEdit(name: string): void {
+  tagEditName.value = name;
+  tagEditDraft.value = name;
+  void nextTick(() => {
+    const input = document.querySelector<HTMLInputElement>('.tag-edit-input');
+    input?.focus();
+    input?.select();
+  });
+}
+
+function cancelTagEdit(): void {
+  tagEditName.value = '';
+  tagEditDraft.value = '';
+}
+
+async function commitTagRename(): Promise<void> {
+  const from = tagEditName.value;
+  if (!from || tagBusy.value) return;
+  const to = normalizeTaskTagName(tagEditDraft.value);
+  tagEditName.value = '';
+  if (!to || to === from) return;
+
+  tagBusy.value = true;
+  tagError.value = '';
+  try {
+    const database = await getDatabase();
+    await renameTaskTag(database, from, to);
+    await refreshTags();
+    void reloadTaskTags();
+    void notifyQuestsChanged('settings').catch(() => {});
+  } catch (errorValue) {
+    tagError.value = messageOf(errorValue);
+  } finally {
+    tagBusy.value = false;
+  }
+}
+
+async function pickTagColor(name: string, color: TaskTagColor): Promise<void> {
+  if (tagBusy.value) return;
+  tagBusy.value = true;
+  tagError.value = '';
+  try {
+    const database = await getDatabase();
+    await setTaskTagColor(database, name, color);
+    await refreshTags();
+    void reloadTaskTags();
+  } catch (errorValue) {
+    tagError.value = messageOf(errorValue);
+  } finally {
+    tagBusy.value = false;
+  }
+}
+
+async function removeTag(name: string): Promise<void> {
+  if (tagBusy.value) return;
+  const target = taskTags.value.find((tag) => tag.name === name);
+  const ok = await confirmModal({
+    title: '删除标签',
+    content: target?.count
+      ? `删除「${name}」会同时从 ${target.count} 个任务上移除，标签本身也不再保留。`
+      : `「${name}」还没有任务使用，删除后不可恢复。`,
+    confirmText: '删除',
+  });
+  if (!ok) return;
+
+  tagBusy.value = true;
+  tagError.value = '';
+  try {
+    const database = await getDatabase();
+    await deleteTaskTag(database, name);
+    await refreshTags();
+    void reloadTaskTags();
+    void notifyQuestsChanged('settings').catch(() => {});
+  } catch (errorValue) {
+    tagError.value = messageOf(errorValue);
+  } finally {
+    tagBusy.value = false;
+  }
+}
 
 const retentionOptions = [
   { value: 0.85, label: '0.85 轻松' },
@@ -329,6 +465,7 @@ onMounted(() => {
   refreshBackupTime();
   void refreshData();
   void refreshPlan();
+  void refreshTags();
   void settingsStore.load();
   void refreshSystem();
 });
@@ -455,6 +592,93 @@ onMounted(() => {
             <div class="hint">
               开启后，任务编辑器可选重要 / 紧急象限；右键菜单可直接移动任务。
             </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">标签</div>
+            <form class="tag-create" @submit.prevent="createTag">
+              <input
+                v-model="newTagName"
+                class="tag-input"
+                :maxlength="MAX_TASK_TAG_LENGTH"
+                placeholder="新标签，最多 8 字"
+                aria-label="新标签名称"
+              />
+              <button
+                type="submit"
+                class="tag-add"
+                :disabled="tagBusy || !newTagName.trim()"
+              >
+                添加
+              </button>
+            </form>
+
+            <div v-if="taskTags.length" class="tag-list">
+              <div v-for="tag in taskTags" :key="tag.name" class="tag-row">
+                <span
+                  class="tag-dot"
+                  :class="`is-${tag.color}`"
+                  aria-hidden="true"
+                />
+                <input
+                  v-if="tagEditName === tag.name"
+                  v-model="tagEditDraft"
+                  class="tag-input tag-edit-input"
+                  :maxlength="MAX_TASK_TAG_LENGTH"
+                  :aria-label="`重命名标签 ${tag.name}`"
+                  @blur="commitTagRename"
+                  @keydown.enter.prevent="commitTagRename"
+                  @keydown.esc.prevent="cancelTagEdit"
+                />
+                <button
+                  v-else
+                  type="button"
+                  class="tag-name"
+                  :title="`重命名 ${tag.name}`"
+                  @click="startTagEdit(tag.name)"
+                >
+                  {{ tag.name }}
+                </button>
+                <span class="tag-usage" :title="`${tag.count} 个任务在用`">
+                  {{ tag.count }}
+                </span>
+                <div
+                  class="tag-colors"
+                  role="group"
+                  :aria-label="`${tag.name} 的颜色`"
+                >
+                  <button
+                    v-for="color in TASK_TAG_COLORS"
+                    :key="color"
+                    type="button"
+                    class="tag-color"
+                    :class="[
+                      `is-${color}`,
+                      { 'is-active': tag.color === color },
+                    ]"
+                    :aria-label="`${TASK_TAG_COLOR_LABELS[color]}色`"
+                    :aria-pressed="tag.color === color"
+                    @click="pickTagColor(tag.name, color)"
+                  />
+                </div>
+                <button
+                  type="button"
+                  class="tag-delete"
+                  :aria-label="`删除标签 ${tag.name}`"
+                  title="删除标签"
+                  @click="removeTag(tag.name)"
+                >
+                  <PixelIcon name="trash" :size="14" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <div v-else class="hint">
+              还没有标签。可以先建一个空标签，之后再挂到任务上。
+            </div>
+            <div class="hint">
+              删除标签会同时从所有任务上移除；改名成已有标签会自动合并。
+            </div>
+            <div v-if="tagError" class="setting-error">{{ tagError }}</div>
           </section>
         </div>
 
@@ -981,5 +1205,155 @@ onMounted(() => {
   font-size: var(--ld-fs-note);
   line-height: 1.5;
   color: var(--ld-success);
+}
+
+/* ---------- 标签管理 ---------- */
+
+.tag-create {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.tag-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  background-color: var(--ld-panel);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  border-radius: var(--ld-radius);
+  font: inherit;
+  font-size: var(--ld-fs-body-sm);
+  color: var(--ld-ink);
+}
+
+.tag-input::placeholder {
+  color: var(--ld-faint);
+}
+
+.tag-add {
+  flex: none;
+  padding: 0 12px;
+  background-color: var(--ld-panel);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  border-radius: var(--ld-radius);
+  font: inherit;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-ink);
+  cursor: pointer;
+}
+
+.tag-add:disabled {
+  color: var(--ld-faint);
+  cursor: default;
+}
+
+.tag-list {
+  margin-top: 4px;
+}
+
+.tag-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px dashed var(--ld-line);
+}
+
+.tag-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: var(--ld-fs-body-sm);
+  color: var(--ld-ink);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.tag-edit-input {
+  flex: 1;
+}
+
+.tag-usage {
+  flex: none;
+  min-width: 14px;
+  font-size: var(--ld-fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-muted);
+  text-align: right;
+}
+
+.tag-colors {
+  display: flex;
+  flex: none;
+  gap: 3px;
+}
+
+.tag-color {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  background-color: var(--ld-tag-auto);
+  border: 1px solid transparent;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.tag-color.is-red {
+  background-color: var(--ld-tag-red);
+}
+
+.tag-color.is-orange {
+  background-color: var(--ld-tag-orange);
+}
+
+.tag-color.is-yellow {
+  background-color: var(--ld-tag-yellow);
+}
+
+.tag-color.is-green {
+  background-color: var(--ld-tag-green);
+}
+
+.tag-color.is-blue {
+  background-color: var(--ld-tag-blue);
+}
+
+.tag-color.is-purple {
+  background-color: var(--ld-tag-purple);
+}
+
+.tag-color.is-active {
+  outline: 1px solid var(--ld-ink);
+  outline-offset: 1px;
+}
+
+.tag-delete {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  color: var(--ld-muted);
+  cursor: pointer;
+}
+
+.tag-delete:hover {
+  color: var(--ld-danger);
+}
+
+.tag-delete :deep(.pxi) {
+  background-color: currentColor;
 }
 </style>

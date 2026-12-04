@@ -16,6 +16,8 @@ import { listenFocusChanged } from '@/platform/focusSync';
 
 const TICK_MS = 500;
 const REFRESH_MS = 1_000;
+/** 任务列表只需要知道「有没有在专注」，放慢轮询，状态变更仍由事件即时推送。 */
+const REFRESH_MS_IDLE = 5_000;
 const STARTING_TIMEOUT_MS = 5_000;
 
 /** 悬浮窗的专注计时显示；数据仍来自主窗口写入的 focus_session。 */
@@ -111,18 +113,19 @@ export function useWidgetFocus(options: { isActive: () => boolean }) {
 
   function tick(): void {
     now.value = Date.now();
-    if (options.isActive() && Date.now() - lastReadAt >= REFRESH_MS) {
+    const interval = options.isActive() ? REFRESH_MS : REFRESH_MS_IDLE;
+    if (Date.now() - lastReadAt >= interval) {
       void refresh();
     }
   }
 
   function onVisibility(): void {
     if (document.visibilityState !== 'visible') return;
-    if (options.isActive()) void refresh();
+    void refresh();
   }
 
   function onFocus(): void {
-    if (options.isActive()) void refresh();
+    void refresh();
   }
 
   onMounted(async () => {
@@ -130,7 +133,8 @@ export function useWidgetFocus(options: { isActive: () => boolean }) {
     document.addEventListener('visibilitychange', onVisibility);
     tickTimer = setInterval(tick, TICK_MS);
     const unlisten = await listenFocusChanged(() => {
-      if (options.isActive()) void refresh();
+      // 任务列表也要跟随变化：运行中的专注决定顶部跳转按钮是否出现。
+      void refresh();
     });
     if (disposed) {
       unlisten();

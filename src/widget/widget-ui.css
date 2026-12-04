@@ -29,6 +29,11 @@
   background-color: var(--wg-accent);
 }
 
+/* 任务列表里指向运行中专注的入口：图标用强调色，提示这里还有一轮在跑。 */
+.widget-action.is-running .pxi {
+  background-color: var(--wg-accent);
+}
+
 .widget-error {
   flex-shrink: 0;
   margin: 0 10px 8px;

@@ -1,7 +1,7 @@
 import type { RawSql } from '../driver';
 import { SCHEMA_V1 } from './schema';
 
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 async function readVersion(raw: RawSql): Promise<number> {
   try {
@@ -455,6 +455,20 @@ export async function migrate(raw: RawSql): Promise<void> {
       `CREATE INDEX IF NOT EXISTS ix_task_start ON task(status, start_at)`,
     );
     await writeVersion(raw, 21);
+  }
+
+  if (current < 22) {
+    // v22：标签成为独立定义，可以没有任务也能存在。
+    // 任务仍只存标签名，旧数据由 listTaskTags 首次读取时自动补登记。
+    await raw.exec(
+      `CREATE TABLE IF NOT EXISTS task_tag (
+         name       TEXT PRIMARY KEY,
+         color      TEXT NOT NULL DEFAULT '',
+         created_at INTEGER NOT NULL,
+         updated_at INTEGER NOT NULL
+       )`,
+    );
+    await writeVersion(raw, 22);
   }
 }
 

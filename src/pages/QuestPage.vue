@@ -18,6 +18,7 @@ import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
 import { openFloatingWidget } from '@/platform/floatingWidget';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { countTaskTags } from '@/domain/tagStats';
+import { useTaskTags } from '@/composables/useTaskTags';
 import { localDateToEpoch } from '@/domain/time';
 import { QUADRANTS, parseQuadrant, type Quadrant } from '@/domain/quadrant';
 import type { FocusMode } from '@/domain/focus';
@@ -34,6 +35,7 @@ const quest = useQuestStore();
 const focus = useFocusStore();
 const motto = useMottoStore();
 const questView = useQuestViewPrefsStore();
+const { colorOf: tagColorOf } = useTaskTags();
 const route = useRoute();
 const router = useRouter();
 
@@ -588,6 +590,11 @@ watch(
             :class="{ 'is-active': activeTags.includes(item.tag) }"
             @click="toggleTag(item.tag)"
           >
+            <span
+              class="tag-dot"
+              :class="`is-${tagColorOf(item.tag)}`"
+              aria-hidden="true"
+            />
             {{ item.tag }}
             <span class="filter-count">{{ item.count }}</span>
           </button>

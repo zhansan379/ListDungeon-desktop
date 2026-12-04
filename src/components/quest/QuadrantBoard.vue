@@ -4,6 +4,7 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import QuestTaskRow from '@/components/QuestTaskRow.vue';
 import type { TaskListItem } from '@/data/services/taskService';
 import { parseTaskTags } from '@/domain/taskMeta';
+import { useTaskTags } from '@/composables/useTaskTags';
 import {
   QUADRANTS,
   parseQuadrant,
@@ -77,6 +78,8 @@ function onFocusMenu(task: TaskListItem, event: MouseEvent): void {
 function tagsOf(task: TaskListItem): string[] {
   return parseTaskTags(task.tags).slice(0, 2);
 }
+
+const { colorOf } = useTaskTags();
 
 interface DragState {
   task: TaskListItem;
@@ -237,9 +240,13 @@ onBeforeUnmount(stopTracking);
                 formatDayLabel(task.due_at)
               }}</span>
               <span v-if="tagsOf(task).length" class="task-tags">
-                <span v-for="tag in tagsOf(task)" :key="tag" class="task-tag">{{
-                  tag
-                }}</span>
+                <span v-for="tag in tagsOf(task)" :key="tag" class="task-tag">
+                  <span
+                    class="tag-dot"
+                    :class="`is-${colorOf(tag)}`"
+                    aria-hidden="true"
+                  />{{ tag }}</span
+                >
               </span>
             </div>
           </div>
@@ -581,6 +588,10 @@ onBeforeUnmount(stopTracking);
   color: var(--ld-text-soft);
   background-color: var(--ld-bg-alt);
   border-radius: 3px;
+}
+
+.task-tag .tag-dot {
+  margin-right: 4px;
 }
 
 .cell-empty {

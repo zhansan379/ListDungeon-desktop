@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { TaskListItem } from '@/data/services/taskService';
-import {
-  listTaskTagUsage,
-  type TaskTagUsage,
-} from '@/data/services/taskService';
+import { listTaskTags, type TaskTagView } from '@/data/services/tagService';
 import { MAX_TASK_TAGS, parseTaskTags } from '@/domain/taskMeta';
+import { reloadTaskTags, useTaskTags } from '@/composables/useTaskTags';
 import type { Difficulty } from '@/domain/types';
 import { firstOccurrence } from '@/domain/repeat';
 import {
@@ -77,7 +75,8 @@ const picker = ref<
   'start' | 'due' | 'reminder' | 'reminderCustom' | 'repeat' | 'quadrant' | null
 >(null);
 const remindDraft = ref(0);
-const tagUsage = ref<TaskTagUsage[]>([]);
+const tagUsage = ref<TaskTagView[]>([]);
+const { colorOf } = useTaskTags();
 const tagDraft = ref('');
 const difficultySegRef = ref<HTMLElement | null>(null);
 useSegmentedThumb(difficultySegRef);
@@ -111,7 +110,7 @@ const difficultyLabel = computed(
 );
 
 const suggestedTags = computed(() =>
-  tagUsage.value.filter((item) => !tags.value.includes(item.tag)).slice(0, 5),
+  tagUsage.value.filter((item) => !tags.value.includes(item.name)).slice(0, 5),
 );
 
 const startDateValue = computed(() =>
@@ -249,7 +248,7 @@ async function saveNote(): Promise<void> {
 async function loadTagUsage(): Promise<void> {
   try {
     const database = await getDatabase();
-    tagUsage.value = await listTaskTagUsage(database);
+    tagUsage.value = await listTaskTags(database);
   } catch {
     tagUsage.value = [];
   }
@@ -280,7 +279,10 @@ async function addTag(value?: string): Promise<void> {
     return;
   }
   const ok = await patchTask({ tags: [...tags.value, tag] });
-  if (ok) tagDraft.value = '';
+  if (ok) {
+    tagDraft.value = '';
+    void reloadTaskTags();
+  }
 }
 
 async function removeTag(tag: string): Promise<void> {
@@ -743,6 +745,11 @@ function onDetailKeydown(event: KeyboardEvent): void {
                 :key="tag"
                 class="chip is-accent detail-tag"
               >
+                <span
+                  class="tag-dot"
+                  :class="`is-${colorOf(tag)}`"
+                  aria-hidden="true"
+                />
                 {{ tag }}
                 <button
                   type="button"
@@ -766,12 +773,17 @@ function onDetailKeydown(event: KeyboardEvent): void {
             <div v-if="suggestedTags.length" class="detail-tag-suggest">
               <button
                 v-for="item in suggestedTags"
-                :key="item.tag"
+                :key="item.name"
                 type="button"
                 class="quick-chip"
-                @click="addTag(item.tag)"
+                @click="addTag(item.name)"
               >
-                {{ item.tag }}
+                <span
+                  class="tag-dot"
+                  :class="`is-${item.color}`"
+                  aria-hidden="true"
+                />
+                {{ item.name }}
               </button>
             </div>
           </div>

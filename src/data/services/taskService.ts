@@ -1,8 +1,8 @@
 import type { RawSql } from '../driver';
 import type { TaskRow, TaskStepRow } from '../rows';
 import type { AppDatabase } from '../sqlite/appDatabase';
-import { parseTaskTags } from '../../domain/taskMeta';
 import { countTaskTags } from '../../domain/tagStats';
+import { listTaskTags } from './tagService';
 
 export interface TaskListItem extends TaskRow {
   steps: TaskStepRow[];
@@ -24,37 +24,12 @@ export async function listTaskTagUsage(
   db: AppDatabase,
   limit = 8,
 ): Promise<TaskTagUsage[]> {
-  const rows = await db.read((tx) =>
-    tx.all<Pick<TaskRow, 'tags' | 'created_at' | 'updated_at'>>(
-      'SELECT tags, created_at, updated_at FROM task WHERE deleted_at IS NULL',
-    ),
-  );
-
-  const usage = new Map<string, TaskTagUsage>();
-  for (const row of rows) {
-    const usedAt = Math.max(
-      Number(row.updated_at) || 0,
-      Number(row.created_at) || 0,
-    );
-    for (const tag of parseTaskTags(row.tags)) {
-      const item = usage.get(tag);
-      if (item) {
-        item.count += 1;
-        item.lastUsedAt = Math.max(item.lastUsedAt, usedAt);
-      } else {
-        usage.set(tag, { tag, count: 1, lastUsedAt: usedAt });
-      }
-    }
-  }
-
-  return [...usage.values()]
-    .sort(
-      (a, b) =>
-        b.count - a.count ||
-        b.lastUsedAt - a.lastUsedAt ||
-        (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0),
-    )
-    .slice(0, Math.max(0, limit));
+  const tags = await listTaskTags(db);
+  return tags.slice(0, Math.max(0, limit)).map((item) => ({
+    tag: item.name,
+    count: item.count,
+    lastUsedAt: item.lastUsedAt,
+  }));
 }
 
 async function attachTaskRelations(

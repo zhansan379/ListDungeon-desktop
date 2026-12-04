@@ -1,6 +1,6 @@
 import { levelFromTotalXP } from '../../domain/level';
 import { nextOccurrence } from '../../domain/repeat';
-import { serializeTaskTags } from '../../domain/taskMeta';
+import { parseTaskTags, serializeTaskTags } from '../../domain/taskMeta';
 import { isQuadrant, type Quadrant } from '../../domain/quadrant';
 import { isTaskStarted } from '../../domain/taskSchedule';
 import { localDate } from '../../domain/time';
@@ -22,6 +22,7 @@ import {
   type CommandContext,
 } from './common';
 import { applyEventToDailyStats } from '../services/statsService';
+import { ensureTagRows } from '../services/tagService';
 
 const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 
@@ -203,6 +204,7 @@ async function spawnNextTask(
   };
   const id = row.id;
   await insertTaskRow(tx, row);
+  await ensureTagRows(tx, parseTaskTags(row.tags), ctx.now);
 
   const steps = await tx.all<TaskStepRow>(
     `SELECT * FROM task_step
@@ -248,6 +250,7 @@ export async function createTask(
 
   await db.write(async (tx) => {
     await insertTaskRow(tx, row);
+    await ensureTagRows(tx, input.tags ?? [], ctx.now);
     const steps = input.steps ?? [];
     for (let index = 0; index < steps.length; index += 1) {
       const step = steps[index];
@@ -332,6 +335,10 @@ export async function updateTask(
         task.id,
       ],
     );
+
+    if (input.tags !== undefined) {
+      await ensureTagRows(tx, input.tags, ctx.now);
+    }
 
     if (input.steps !== undefined) {
       await syncTaskSteps(tx, ctx, task.id, input.steps);

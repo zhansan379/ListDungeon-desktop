@@ -71,6 +71,14 @@ body,
   --ld-q2-soft: #f6ead8;
   --ld-q3-soft: #e6eef5;
   --ld-q4-soft: #e6f0e9;
+  /* 标签色点：红 / 橙 / 黄 / 绿 / 蓝 / 紫 */
+  --ld-tag-auto: #8a857a;
+  --ld-tag-red: #b96a5b;
+  --ld-tag-orange: #c98f4e;
+  --ld-tag-yellow: #b59a35;
+  --ld-tag-green: #4f8a6f;
+  --ld-tag-blue: #5b7fa6;
+  --ld-tag-purple: #7d6aa8;
   /* 阴影 */
   --ld-mask: rgba(59, 58, 54, 0.55);
   --ld-shadow: rgba(59, 58, 54, 0.12);
@@ -200,6 +208,14 @@ body,
   --ld-q2-soft: #fdf6e8;
   --ld-q3-soft: #eef4ff;
   --ld-q4-soft: #eefaf3;
+  /* 标签色点：红 / 橙 / 黄 / 绿 / 蓝 / 紫 */
+  --ld-tag-auto: #8f93b3;
+  --ld-tag-red: #e05a4e;
+  --ld-tag-orange: #e0a232;
+  --ld-tag-yellow: #d9b83a;
+  --ld-tag-green: #1f8a5b;
+  --ld-tag-blue: #4357f8;
+  --ld-tag-purple: #8b7cff;
   --ld-mask: rgba(16, 18, 43, 0.45);
   --ld-shadow: rgba(16, 18, 43, 0.1);
   --ld-btn-shade: transparent;

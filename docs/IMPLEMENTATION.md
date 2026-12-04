@@ -76,7 +76,11 @@ src/stores  src/components  src/pages       ← 重写的 UI 层
 - 全屏任务切换器：`Ctrl+Alt+T` 打开独立的 `task-switcher` 全屏窗口，覆盖整个桌面；分类与桌面悬浮窗共用 `listdungeon.widgetCategory`，支持搜索、`↑/↓` 选择、`←/→` 或 `1–9` 切换分类、`Enter` 切换；有进行中的专注时换任务，没有时按 `listdungeon.widgetFocusMinutes` 直接开始。面板内可完成选中任务（有未勾选子步骤时再按一次确认）、完成下一个子步骤、新建任务（自动带当前分类标签）、新建子步骤和重命名任务，编辑都在浮层内联完成。选中后仍走 `listdungeon-focus-command` 命令通道，由主窗口统一执行。
 - 悬浮窗与主窗口新增专注命令通道：`listdungeon-focus-command` 由主窗口 focus store 执行（开始 / 暂停 / 换任务 / 完成任务 / 结束 / 休息），状态落库后广播 `listdungeon-focus-changed`，悬浮窗即时刷新；全局快捷键 `Ctrl+Alt+P` / `Ctrl+Alt+Shift+P` 走同一条命令通道，主窗口隐藏时也能控制计时。
 
-## 8. 下一步建议
+## 8. 2026-12-05 补齐
+
+- 专注运行中返回任务列表不再丢失入口：悬浮窗任务列表头部始终保留专注入口（alarm 图标，运行中为强调色并带倒计时）回到专注视图，任务列表下也会按 5 秒轮询刷新专注状态；此时右键任务的「开始专注」改为「切换到这个任务」（本轮计时不重置），若点的是当前任务或正在休息则直接跳回专注视图。
+
+## 9. 下一步建议
 
 1. 先完成 Rust 首次编译与首次建库（v1 → v20），确认 `%APPDATA%\com.listdungeon.desktop\listdungeon-mock.db` 能正常写入。
 2. 用手机导出的 JSON 跑一次真实导入，核对任务/卡片/XP/等级/连续天数。

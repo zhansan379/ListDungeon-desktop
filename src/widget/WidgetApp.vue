@@ -11,10 +11,12 @@ import { messageOf } from '@/utils/error';
 import { storage } from '@/platform/storage';
 import { isTauriRuntime } from '@/platform/env';
 import {
+  FLOATING_WIDGET_HEIGHT,
   FLOATING_WIDGET_MODE_KEY,
   hideFloatingWidget,
   listenFloatingWidgetMode,
   readFloatingWidgetPinned,
+  resizeFloatingWidget,
   restoreFloatingWidgetPosition,
   setFloatingWidgetPinned,
   trackFloatingWidgetPosition,
@@ -38,6 +40,7 @@ const RAIL_AUTO_HIDE_KEY = 'listdungeon.widgetAutoHideRail';
 const SHOW_STEPS_KEY = 'listdungeon.widgetShowSteps';
 const FOCUS_MINUTES_KEY = 'listdungeon.widgetFocusMinutes';
 const FOCUS_RING_KEY = 'listdungeon.widgetFocusRing';
+const FOCUS_AUTO_HIDE_KEY = 'listdungeon.widgetFocusAutoHide';
 
 const opacity = ref(
   Math.min(100, Math.max(30, storage.getNumber(OPACITY_KEY, 92))),
@@ -48,6 +51,7 @@ const theme = ref<ThemeId>(
 const autoHideRail = ref(storage.get(RAIL_AUTO_HIDE_KEY) !== '0');
 const showSteps = ref(storage.get(SHOW_STEPS_KEY) !== '0');
 const showFocusRing = ref(storage.get(FOCUS_RING_KEY) !== '0');
+const focusAutoHide = ref(storage.get(FOCUS_AUTO_HIDE_KEY) !== '0');
 const widgetMode = ref<FloatingWidgetMode>(
   storage.get(FLOATING_WIDGET_MODE_KEY) === 'focus' ? 'focus' : 'tasks',
 );
@@ -55,11 +59,23 @@ const focusMinutes = ref(
   Math.max(1, Math.min(180, storage.getNumber(FOCUS_MINUTES_KEY, 25))),
 );
 const hovering = ref(false);
+const focusInside = ref(false);
+const frameRef = ref<HTMLElement | null>(null);
 const railVisible = computed(() => !autoHideRail.value || hovering.value);
 const settingsOpen = ref(false);
 const pinned = ref(true);
 const actionError = ref('');
 const focusDialogOpen = ref(false);
+/** 专注页默认只留任务名和倒计时，鼠标移入或键盘聚焦后再露出按钮。 */
+const focusControlsHidden = computed(
+  () =>
+    widgetMode.value === 'focus' &&
+    focusAutoHide.value &&
+    !hovering.value &&
+    !focusInside.value &&
+    !focusDialogOpen.value &&
+    !settingsOpen.value,
+);
 const focusPanel = ref<{
   openSwitch: () => void;
   requestComplete: (event?: MouseEvent) => Promise<void>;
@@ -102,11 +118,32 @@ const headerSub = computed(() =>
   widgetMode.value === 'focus' ? focusStatus.value : todayLabel.value,
 );
 
+let resizeFrame = 0;
+let appliedHeight = 0;
+
+/** 专注页按内容高度收缩窗口；任务列表仍保留固定高度。 */
+function scheduleWidgetResize(): void {
+  if (resizeFrame) cancelAnimationFrame(resizeFrame);
+  resizeFrame = requestAnimationFrame(() => {
+    resizeFrame = 0;
+    const height =
+      widgetMode.value === 'focus'
+        ? Math.ceil(frameRef.value?.offsetHeight ?? 0)
+        : FLOATING_WIDGET_HEIGHT;
+    if (height <= 0 || height === appliedHeight) return;
+    appliedHeight = height;
+    void resizeFloatingWidget(height).catch((errorValue) => {
+      console.warn('[ListDungeon] 悬浮窗尺寸调整失败', errorValue);
+    });
+  });
+}
+
 function applyWidgetMode(mode: FloatingWidgetMode): void {
   widgetMode.value = mode;
   actionError.value = '';
   focusDialogOpen.value = false;
   if (mode === 'focus') void refreshFocus();
+  scheduleWidgetResize();
 }
 
 function setWidgetMode(mode: FloatingWidgetMode): void {
@@ -130,6 +167,31 @@ async function startFocus(task: TaskListItem): Promise<void> {
     focusStarting.value = false;
     actionError.value = messageOf(errorValue);
   }
+}
+
+/**
+ * 已经有专注在跑时，任务菜单不再是「开始」：
+ * 换成本轮的下一个任务（计时不重置），或直接回到正在运行的专注视图。
+ */
+async function focusFromMenu(task: TaskListItem): Promise<void> {
+  const timer = focusTimer.value;
+  if (!timer) {
+    await startFocus(task);
+    return;
+  }
+  if (timer.phase === 'work' && timer.taskId !== task.id) {
+    actionError.value = '';
+    try {
+      await sendFocusCommand('switch', {
+        taskId: task.id,
+        taskTitle: task.title,
+        tags: parseTaskTags(task.tags),
+      });
+    } catch (errorValue) {
+      actionError.value = messageOf(errorValue);
+    }
+  }
+  setWidgetMode('focus');
 }
 
 async function openTaskPage(task: TaskListItem): Promise<void> {
@@ -191,6 +253,17 @@ function openSettings(): void {
 
 function closeSettings(): void {
   settingsOpen.value = false;
+}
+
+function onFrameFocusIn(): void {
+  focusInside.value = true;
+}
+
+function onFrameFocusOut(event: FocusEvent): void {
+  const next = event.relatedTarget as Node | null;
+  if (!next || !(event.currentTarget as HTMLElement).contains(next)) {
+    focusInside.value = false;
+  }
 }
 
 function onStorage(event: StorageEvent): void {
@@ -275,12 +348,23 @@ watch(showFocusRing, (value) => {
   storage.set(FOCUS_RING_KEY, value ? '1' : '0');
 });
 
+watch(focusAutoHide, (value) => {
+  storage.set(FOCUS_AUTO_HIDE_KEY, value ? '1' : '0');
+});
+
 let unlistenMove: (() => void) | null = null;
 let unlistenMode: (() => void) | null = null;
+let frameObserver: ResizeObserver | null = null;
 
 onMounted(async () => {
   window.addEventListener('storage', onStorage);
   window.addEventListener('keydown', onKeydown);
+
+  if (typeof ResizeObserver !== 'undefined' && frameRef.value) {
+    frameObserver = new ResizeObserver(() => scheduleWidgetResize());
+    frameObserver.observe(frameRef.value);
+  }
+  scheduleWidgetResize();
 
   if (isTauriRuntime()) {
     try {
@@ -299,18 +383,28 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('storage', onStorage);
   window.removeEventListener('keydown', onKeydown);
+  if (resizeFrame) cancelAnimationFrame(resizeFrame);
+  frameObserver?.disconnect();
+  frameObserver = null;
   unlistenMove?.();
   unlistenMode?.();
 });
 </script>
 
 <template>
-  <div class="widget-root" :class="`theme-${theme}`">
+  <div
+    class="widget-root"
+    :class="[`theme-${theme}`, { 'is-autosize': widgetMode === 'focus' }]"
+  >
     <div
+      ref="frameRef"
       class="widget-frame"
+      :class="{ 'is-focus-minimal': focusControlsHidden }"
       :style="{ '--wg-alpha': opacity / 100 }"
       @mouseenter="hovering = true"
       @mouseleave="hovering = false"
+      @focusin="onFrameFocusIn"
+      @focusout="onFrameFocusOut"
     >
       <header class="widget-header">
         <div class="widget-drag" data-tauri-drag-region>
@@ -323,6 +417,20 @@ onUnmounted(() => {
           </span>
         </div>
         <div class="widget-actions">
+          <!-- 任务列表始终保留专注入口；运行中额外用强调色和倒计时提示。 -->
+          <button
+            v-if="widgetMode === 'tasks'"
+            type="button"
+            class="widget-action"
+            :class="{ 'is-running': focusTimer }"
+            :title="
+              focusTimer ? `查看进行中的专注 · ${focusClock}` : '打开专注组件'
+            "
+            :aria-label="focusTimer ? '查看进行中的专注' : '打开专注组件'"
+            @click="setWidgetMode('focus')"
+          >
+            <PixelIcon name="alarm" :size="13" aria-hidden="true" />
+          </button>
           <button
             v-if="widgetMode === 'focus'"
             type="button"
@@ -370,7 +478,9 @@ onUnmounted(() => {
         :focus-minutes="focusMinutes"
         :settings-open="settingsOpen"
         :external-error="actionError"
-        @start-focus="startFocus"
+        :focus-task-id="focusTimer?.taskId ?? null"
+        :focus-phase="focusTimer?.phase ?? null"
+        @focus-task="focusFromMenu"
         @open-task="openTaskPage"
         @clear-error="actionError = ''"
       />
@@ -389,6 +499,8 @@ onUnmounted(() => {
         :progress="focusProgress"
         :show-ring="showFocusRing"
         :error="actionError"
+        :auto-hide-controls="focusAutoHide"
+        :controls-hidden="focusControlsHidden"
         @start="startFreeFocus"
         @toggle="runFocusCommand('toggle')"
         @break="runFocusCommand('break')"
@@ -405,6 +517,7 @@ onUnmounted(() => {
         v-model:show-steps="showSteps"
         v-model:show-focus-ring="showFocusRing"
         v-model:focus-minutes="focusMinutes"
+        v-model:focus-auto-hide="focusAutoHide"
         :visible="settingsOpen"
         @close="closeSettings"
       />
@@ -441,6 +554,12 @@ onUnmounted(() => {
     sans-serif;
   -webkit-font-smoothing: auto;
   text-rendering: auto;
+}
+
+/* 专注页由内容撑高，窗口再按这个高度收缩，避免上下留白。 */
+.widget-root.is-autosize,
+.widget-root.is-autosize .widget-frame {
+  height: auto;
 }
 
 .widget-frame {
@@ -486,6 +605,17 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   padding: 11px 10px 9px 13px;
+}
+
+.widget-mark,
+.widget-heading,
+.widget-actions {
+  transition: opacity var(--ld-dur-feedback) var(--ld-ease-feedback);
+}
+
+/* 紧凑专注视图：顶部整条收起，窗口只剩任务名和倒计时。 */
+.widget-frame.is-focus-minimal .widget-header {
+  display: none;
 }
 
 .widget-drag {

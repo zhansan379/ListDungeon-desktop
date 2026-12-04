@@ -4,12 +4,15 @@ import type { TaskListItem } from '@/data/services/taskService';
 defineProps<{
   menu: { task: TaskListItem; x: number; y: number } | null;
   focusMinutes: number;
+  /** 已有专注在跑时，「开始专注」改成切换任务或回到专注视图。 */
+  focusTaskId: string | null;
+  focusPhase: 'work' | 'break' | null;
 }>();
 
 const emit = defineEmits<{
   close: [];
   complete: [task: TaskListItem];
-  startFocus: [task: TaskListItem];
+  focusTask: [task: TaskListItem];
   openTask: [task: TaskListItem];
   openColor: [task: TaskListItem];
   delete: [task: TaskListItem];
@@ -38,9 +41,15 @@ const emit = defineEmits<{
       type="button"
       class="widget-menu-item"
       role="menuitem"
-      @click="emit('startFocus', menu.task)"
+      @click="emit('focusTask', menu.task)"
     >
-      开始专注 {{ focusMinutes }} 分钟
+      <template v-if="!focusPhase"> 开始专注 {{ focusMinutes }} 分钟 </template>
+      <template
+        v-else-if="focusPhase === 'work' && focusTaskId !== menu.task.id"
+      >
+        切换到这个任务
+      </template>
+      <template v-else> 查看进行中的专注 </template>
     </button>
     <button
       type="button"

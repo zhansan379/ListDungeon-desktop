@@ -6,5 +6,6 @@ import '@/styles/pixel-icons.css';
 import '@/styles/line-icons.css';
 import './widget.css';
 import './widget-ui.css';
+import '@/styles/tags.css';
 
 createApp(WidgetApp).mount('#widget');

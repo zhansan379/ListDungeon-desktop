@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import type { TaskListItem } from '@/data/services/taskService';
 import { parseTaskTags } from '@/domain/taskMeta';
+import { useTaskTags } from '@/composables/useTaskTags';
 import { parseQuadrant } from '@/domain/quadrant';
 import { formatDayLabel } from '@/ui/display';
 
@@ -33,6 +34,7 @@ const emit = defineEmits<{
 
 const done = computed(() => props.task.status === 'done');
 const tags = computed(() => parseTaskTags(props.task.tags));
+const { colorOf } = useTaskTags();
 const quadrant = computed(() =>
   props.showQuadrant ? parseQuadrant(props.task.quadrant) : null,
 );
@@ -103,7 +105,14 @@ function onMenu(event: MouseEvent): void {
           <span v-if="dueLabel" class="task-due">{{ dueLabel }}</span>
         </div>
         <div v-if="tags.length" class="task-meta">
-          <span v-for="tag in tags" :key="tag" class="chip">{{ tag }}</span>
+          <span v-for="tag in tags" :key="tag" class="chip">
+            <span
+              class="tag-dot"
+              :class="`is-${colorOf(tag)}`"
+              aria-hidden="true"
+            />
+            {{ tag }}
+          </span>
         </div>
         <p v-if="note" class="task-note">{{ note }}</p>
       </div>

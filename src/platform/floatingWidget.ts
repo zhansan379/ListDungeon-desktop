@@ -9,7 +9,40 @@ export type FloatingWidgetMode = 'tasks' | 'focus';
 export type FloatingWidgetOpenResult = 'shown' | 'hidden' | 'unsupported';
 
 export const FLOATING_WIDGET_MODE_KEY = 'listdungeon.widgetMode';
+export const FLOATING_WIDGET_WIDTH = 360;
+export const FLOATING_WIDGET_HEIGHT = 560;
 const WIDGET_MODE_EVENT = 'listdungeon-widget-mode';
+
+/** 专注页按内容高度收缩窗口；任务列表保持固定高度。 */
+export async function resizeFloatingWidget(height: number): Promise<void> {
+  const target = Math.max(140, Math.round(height));
+  if (!isTauriRuntime()) {
+    // 只有从主页面 window.open 出来的预览弹窗才允许改尺寸，普通标签页不动。
+    if (window.opener) {
+      try {
+        window.resizeTo(FLOATING_WIDGET_WIDTH, target);
+      } catch {
+        // 浏览器拒绝改尺寸时保持原样。
+      }
+    }
+    return;
+  }
+  const { currentMonitor, getCurrentWindow } =
+    await import('@tauri-apps/api/window');
+  const { LogicalSize, PhysicalPosition } = await import('@tauri-apps/api/dpi');
+  const win = getCurrentWindow();
+  const [position, monitor] = await Promise.all([
+    win.outerPosition(),
+    currentMonitor(),
+  ]);
+  await win.setSize(new LogicalSize(FLOATING_WIDGET_WIDTH, target));
+  if (!monitor) return;
+  const bottom = monitor.workArea.position.y + monitor.workArea.size.height;
+  const physicalHeight = Math.round(target * monitor.scaleFactor);
+  if (position.y + physicalHeight <= bottom) return;
+  const y = Math.max(monitor.workArea.position.y, bottom - physicalHeight);
+  await win.setPosition(new PhysicalPosition(position.x, y));
+}
 
 /**
  * 按模式打开/切换悬浮窗：

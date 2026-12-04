@@ -8,6 +8,7 @@ import { isTauriRuntime } from '@/platform/env';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { isTaskStarted } from '@/domain/taskSchedule';
 import { sortTagCounts, summarizeTaskTags } from '@/domain/tagStats';
+import { reloadTaskTags, useTaskTags } from '@/composables/useTaskTags';
 import { listTaskItems, type TaskListItem } from '@/data/services/taskService';
 import { readActiveFocus } from '@/data/services/focusService';
 import {
@@ -30,6 +31,7 @@ interface CategoryTab {
   key: string;
   label: string;
   count: number;
+  color?: string;
 }
 
 const ALL_KEY = '@all';
@@ -40,6 +42,7 @@ const FOCUS_MINUTES_KEY = 'listdungeon.widgetFocusMinutes';
 const THEME_KEY = 'listdungeon.theme';
 
 const tasks = ref<TaskListItem[]>([]);
+const { tags, colorOf } = useTaskTags();
 const activeTimer = ref<ActiveFocusTimer | null>(null);
 const query = ref('');
 const activeCategory = ref<string>(ALL_KEY);
@@ -79,12 +82,17 @@ const themeClass = computed(() => `theme-${theme.value}`);
 
 const categoryList = computed<CategoryTab[]>(() => {
   const summary = summarizeTaskTags(tasks.value);
+  const counts = new Map(summary.counts);
+  for (const definition of tags.value) {
+    if (!counts.has(definition.name)) counts.set(definition.name, 0);
+  }
   const tabs: CategoryTab[] = [
     { key: ALL_KEY, label: '全部', count: tasks.value.length },
-    ...sortTagCounts(summary.counts).map(({ tag, count }) => ({
+    ...sortTagCounts(counts).map(({ tag, count }) => ({
       key: `${TAG_PREFIX}${tag}`,
       label: tag,
       count,
+      color: colorOf(tag),
     })),
   ];
   if (summary.untagged > 0) {
@@ -701,6 +709,7 @@ onMounted(async () => {
     });
     unlistenQuests = await listenQuestsChanged('switcher', () => {
       void refresh();
+      void reloadTaskTags();
     });
   }
 
@@ -811,6 +820,12 @@ onUnmounted(() => {
             @click="selectCategory(tab.key)"
           >
             <span v-if="index < 9" class="switcher-key">{{ index + 1 }}</span>
+            <span
+              v-if="tab.color"
+              class="tag-dot"
+              :class="`is-${tab.color}`"
+              aria-hidden="true"
+            />
             <span class="switcher-category-label">{{ tab.label }}</span>
             <span class="switcher-category-count">{{ tab.count }}</span>
           </button>
@@ -1312,6 +1327,10 @@ onUnmounted(() => {
 .switcher-category.is-active {
   background-color: var(--ld-accent);
   color: var(--ld-on-accent);
+}
+
+.switcher-category .tag-dot {
+  margin-right: 2px;
 }
 
 .switcher-key {

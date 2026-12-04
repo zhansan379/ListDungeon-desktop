@@ -35,6 +35,7 @@ import {
 } from '@/platform/focusSync';
 import { completeFocusTask } from '@/platform/focusTask';
 import { parseTaskTags } from '@/domain/taskMeta';
+import { reloadTaskTags } from '@/composables/useTaskTags';
 
 const theme = useThemeStore();
 const focus = useFocusStore();
@@ -197,6 +198,7 @@ onMounted(() => {
 
   void listenQuestsChanged('main', () => {
     void quest.refresh().catch(() => {});
+    void reloadTaskTags();
   }).then((unlisten) => {
     unsubscribeQuests = unlisten;
   });

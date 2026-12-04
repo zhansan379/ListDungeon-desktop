@@ -13,10 +13,7 @@ import { parseTaskTags } from '@/domain/taskMeta';
 import { getDatabase } from '@/platform/db';
 import { getTimeZone } from '@/platform/device';
 import { makeCommandContext } from '@/platform/appContext';
-import {
-  listenQuestsChanged,
-  notifyQuestsChanged,
-} from '@/platform/questSync';
+import { listenQuestsChanged, notifyQuestsChanged } from '@/platform/questSync';
 import { messageOf } from '@/utils/error';
 
 const props = defineProps<{
@@ -31,6 +28,8 @@ const props = defineProps<{
   progress: number;
   showRing: boolean;
   error: string;
+  autoHideControls: boolean;
+  controlsHidden: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -56,6 +55,8 @@ const ringOffset = computed(() => RING_CIRCUMFERENCE * (1 - props.progress));
 const breakLabel = computed(
   () => `休息 ${Math.max(1, Math.round(props.breakMs / 60_000))} 分`,
 );
+/** 自动隐藏开启时，计时中只保留任务名与倒计时，其余控件等鼠标移入再出现。 */
+const compact = computed(() => props.autoHideControls && props.timer !== null);
 const confirmFinish = ref(false);
 const switchOpen = ref(false);
 const switchLoading = ref(false);
@@ -240,9 +241,13 @@ defineExpose({ openSwitch, requestComplete });
 </script>
 
 <template>
-  <div class="widget-focus">
+  <div
+    class="widget-focus"
+    :class="{ 'is-compact': compact, 'is-revealed': !controlsHidden }"
+    data-tauri-drag-region
+  >
     <template v-if="timer">
-      <div class="widget-focus-task">
+      <div class="widget-focus-task" data-tauri-drag-region>
         {{ timer.taskTitle || '自由专注' }}
       </div>
       <div v-if="currentStep" class="widget-focus-step">
@@ -260,6 +265,7 @@ defineExpose({ openSwitch, requestComplete });
       </div>
       <div
         class="widget-focus-ring"
+        data-tauri-drag-region
         :class="{
           'is-plain': !showRing || timer.mode !== 'countdown',
         }"
@@ -284,6 +290,7 @@ defineExpose({ openSwitch, requestComplete });
         </svg>
         <span
           class="widget-focus-clock"
+          data-tauri-drag-region
           :class="{
             'is-flow': isFlow,
             'is-long': clock.length > 5,
@@ -292,74 +299,76 @@ defineExpose({ openSwitch, requestComplete });
           {{ clock }}
         </span>
       </div>
-      <div class="widget-focus-status">{{ status }}</div>
+      <div class="widget-focus-controls">
+        <div class="widget-focus-status">{{ status }}</div>
 
-      <div class="widget-focus-actions">
+        <div class="widget-focus-actions">
+          <button
+            type="button"
+            class="widget-choice widget-focus-btn is-primary"
+            title="暂停 / 继续（空格）"
+            @click="requestToggle"
+          >
+            {{ running ? '暂停' : '继续' }}
+          </button>
+          <button
+            v-if="timer.phase === 'work'"
+            type="button"
+            class="widget-choice widget-focus-btn"
+            title="换任务（T）"
+            @click="requestSwitch"
+          >
+            换任务
+          </button>
+          <button
+            v-if="timer.phase === 'work' && timer.taskId"
+            type="button"
+            class="widget-choice widget-focus-btn"
+            title="完成任务（C）"
+            @click="requestComplete"
+          >
+            完成任务
+          </button>
+          <button
+            v-if="timer.phase === 'break'"
+            type="button"
+            class="widget-choice widget-focus-btn"
+            title="结束休息（B）"
+            @click="requestBreak"
+          >
+            结束休息
+          </button>
+          <button
+            v-else-if="breakMs > 0"
+            type="button"
+            class="widget-choice widget-focus-btn"
+            title="开始休息（B）"
+            @click="requestBreak"
+          >
+            {{ breakLabel }}
+          </button>
+          <button
+            v-if="timer.phase === 'work'"
+            type="button"
+            class="widget-choice widget-focus-btn"
+            title="结束本轮（F）"
+            @click="requestFinish"
+          >
+            结束本轮
+          </button>
+        </div>
+
         <button
           type="button"
-          class="widget-choice widget-focus-btn is-primary"
-          title="暂停 / 继续（空格）"
-          @click="requestToggle"
+          class="widget-focus-link"
+          @click="emit('openFocus')"
         >
-          {{ running ? '暂停' : '继续' }}
-        </button>
-        <button
-          v-if="timer.phase === 'work'"
-          type="button"
-          class="widget-choice widget-focus-btn"
-          title="换任务（T）"
-          @click="requestSwitch"
-        >
-          换任务
-        </button>
-        <button
-          v-if="timer.phase === 'work' && timer.taskId"
-          type="button"
-          class="widget-choice widget-focus-btn"
-          title="完成任务（C）"
-          @click="requestComplete"
-        >
-          完成任务
-        </button>
-        <button
-          v-if="timer.phase === 'break'"
-          type="button"
-          class="widget-choice widget-focus-btn"
-          title="结束休息（B）"
-          @click="requestBreak"
-        >
-          结束休息
-        </button>
-        <button
-          v-else-if="breakMs > 0"
-          type="button"
-          class="widget-choice widget-focus-btn"
-          title="开始休息（B）"
-          @click="requestBreak"
-        >
-          {{ breakLabel }}
-        </button>
-        <button
-          v-if="timer.phase === 'work'"
-          type="button"
-          class="widget-choice widget-focus-btn"
-          title="结束本轮（F）"
-          @click="requestFinish"
-        >
-          结束本轮
+          打开专注页
         </button>
       </div>
-
-      <button
-        type="button"
-        class="widget-focus-link"
-        @click="emit('openFocus')"
-      >
-        打开专注页
-      </button>
     </template>
     <div v-else class="widget-focus-empty">
-      <div class="widget-focus-task">
+      <div class="widget-focus-task" data-tauri-drag-region>
         {{ starting ? '正在开始专注…' : '当前没有进行中的专注' }}
       </div>
       <button
@@ -474,6 +483,7 @@ defineExpose({ openSwitch, requestComplete });
 
 <style scoped>
 .widget-focus {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -482,6 +492,22 @@ defineExpose({ openSwitch, requestComplete });
   gap: 10px;
   min-height: 0;
   padding: 4px 18px 22px;
+}
+
+.widget-focus.is-compact {
+  padding: 10px 16px 18px;
+}
+
+.widget-focus-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.widget-focus.is-compact:not(.is-revealed) .widget-focus-controls {
+  display: none;
 }
 
 .widget-focus-task {
@@ -564,6 +590,7 @@ defineExpose({ openSwitch, requestComplete });
   inset: 0;
   width: 100%;
   height: 100%;
+  pointer-events: none;
   transform: rotate(-90deg);
 }
 

@@ -1,3 +1,12 @@
+/** 独立的标签定义：任务只存标签名，标签可以没有任务。 */
+export interface TaskTagRow {
+  name: string;
+  /** 空字符串表示自动配色 */
+  color: string;
+  created_at: number;
+  updated_at: number;
+}
+
 export interface TaskRow {
   id: string;
   title: string;

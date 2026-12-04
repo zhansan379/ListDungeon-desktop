@@ -13,10 +13,13 @@ import type {
   TaskCompletionRow,
   TaskRow,
   TaskStepRow,
+  TaskTagRow,
 } from '../rows';
 import { rebuildDailyStats } from '../services/statsService';
 import { insertEvent, type CommandContext } from '../commands/common';
 import { REVIEW_INSERT_SQL, reviewInsertParams } from '../commands/reviewSql';
+import { ensureTagRows } from '../services/tagService';
+import { parseTaskTags } from '../../domain/taskMeta';
 
 export interface ExportBundle {
   format: 'listdungeon.export';
@@ -28,6 +31,7 @@ export interface ExportBundle {
     task: TaskRow[];
     taskCompletion: TaskCompletionRow[];
     taskStep: TaskStepRow[];
+    taskTag: TaskTagRow[];
     deckGroup: DeckGroupRow[];
     deck: DeckRow[];
     card: CardRow[];
@@ -64,6 +68,9 @@ export async function exportBundle(
       ),
       taskStep: await tx.all<TaskStepRow>(
         'SELECT * FROM task_step ORDER BY task_id ASC, sort_order ASC',
+      ),
+      taskTag: await tx.all<TaskTagRow>(
+        'SELECT * FROM task_tag ORDER BY name ASC',
       ),
       deckGroup: await tx.all<DeckGroupRow>(
         'SELECT * FROM deck_group ORDER BY created_at ASC',
@@ -114,6 +121,7 @@ export function parseBundle(json: string): ExportBundle {
     'task',
     'taskCompletion',
     'taskStep',
+    'taskTag',
     'deckGroup',
     'deck',
     'card',
@@ -370,7 +378,25 @@ async function importEntities(
 ): Promise<number> {
   let updated = 0;
 
+  for (const tag of data.taskTag ?? []) {
+    const name = String(tag.name ?? '').trim();
+    if (!name) continue;
+    await tx.exec(
+      `INSERT OR REPLACE INTO task_tag (name, color, created_at, updated_at)
+       VALUES (?,?,?,?)`,
+      [
+        name,
+        tag.color ?? '',
+        tag.created_at ?? Date.now(),
+        tag.updated_at ?? Date.now(),
+      ],
+    );
+  }
+
+  const importedTags = new Set<string>();
+
   for (const task of data.task ?? []) {
+    for (const tag of parseTaskTags(task.tags)) importedTags.add(tag);
     if (await localWins(tx, 'task', task)) continue;
     await tx.exec(
       `INSERT OR REPLACE INTO task (
@@ -400,6 +426,8 @@ async function importEntities(
     );
     updated += 1;
   }
+
+  await ensureTagRows(tx, [...importedTags], Date.now());
 
   for (const step of data.taskStep ?? []) {
     if (await localWins(tx, 'task_step', step)) continue;
@@ -570,6 +598,7 @@ export async function importBundle(
       await tx.exec('DELETE FROM deck');
       await tx.exec('DELETE FROM deck_group');
       await tx.exec('DELETE FROM task');
+      await tx.exec('DELETE FROM task_tag');
       await tx.exec('DELETE FROM focus_session');
       await tx.exec('DELETE FROM focus_break');
       await tx.exec('DELETE FROM outbox');

@@ -10,6 +10,7 @@ const props = defineProps<{
   showSteps: boolean;
   showFocusRing: boolean;
   focusMinutes: number;
+  focusAutoHide: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -19,6 +20,7 @@ const emit = defineEmits<{
   'update:showSteps': [value: boolean];
   'update:showFocusRing': [value: boolean];
   'update:focusMinutes': [value: number];
+  'update:focusAutoHide': [value: boolean];
 }>();
 
 const FOCUS_MINUTES = [25, 35, 45] as const;
@@ -43,6 +45,11 @@ const showStepsValue = computed({
 const showFocusRingValue = computed({
   get: () => props.showFocusRing,
   set: (value: boolean) => emit('update:showFocusRing', value),
+});
+
+const focusAutoHideValue = computed({
+  get: () => props.focusAutoHide,
+  set: (value: boolean) => emit('update:focusAutoHide', value),
 });
 
 watch(
@@ -94,6 +101,14 @@ watch(
       <span class="widget-setting-label">环形倒计时</span>
       <input
         v-model="showFocusRingValue"
+        class="widget-checkbox"
+        type="checkbox"
+      />
+    </label>
+    <label class="widget-setting-toggle">
+      <span class="widget-setting-label">专注页自动隐藏按钮</span>
+      <input
+        v-model="focusAutoHideValue"
         class="widget-checkbox"
         type="checkbox"
       />

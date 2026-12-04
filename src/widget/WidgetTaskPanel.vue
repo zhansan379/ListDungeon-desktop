@@ -6,6 +6,7 @@ import WidgetTaskMenu from './WidgetTaskMenu.vue';
 import { useWidgetTasks } from './useWidgetTasks';
 import { storage } from '@/platform/storage';
 import { parseTaskTags } from '@/domain/taskMeta';
+import { useTaskTags } from '@/composables/useTaskTags';
 import { sortTagCounts, summarizeTaskTags } from '@/domain/tagStats';
 import type { TaskListItem } from '@/data/services/taskService';
 
@@ -15,10 +16,13 @@ const props = defineProps<{
   focusMinutes: number;
   settingsOpen: boolean;
   externalError: string;
+  /** 进行中的专注：决定任务菜单是「开始」还是「切过去 / 回专注视图」。 */
+  focusTaskId: string | null;
+  focusPhase: 'work' | 'break' | null;
 }>();
 
 const emit = defineEmits<{
-  startFocus: [task: TaskListItem];
+  focusTask: [task: TaskListItem];
   openTask: [task: TaskListItem];
   clearError: [];
 }>();
@@ -46,6 +50,7 @@ interface CategoryTab {
   key: string;
   label: string;
   count: number;
+  color?: string;
 }
 
 function readTaskColors(): Record<string, string> {
@@ -78,19 +83,26 @@ const deleteTarget = ref<TaskListItem | null>(null);
 const taskColors = ref<Record<string, string>>(readTaskColors());
 
 const displayError = computed(() => error.value || props.externalError);
+const { tags: tagDefinitions, colorOf: tagColorOf } = useTaskTags();
 
 /**
  * 标签是筛选维度而不是归属：一个任务带几个标签，就同时出现在几个分类里。
  * 「全部」只按任务本身列出一次，「无标签」收没有标签的任务。
+ * 已定义但还没有任务的空标签也保留在分类栏里。
  */
 const categoryTabs = computed<CategoryTab[]>(() => {
   const summary = summarizeTaskTags(tasks.value);
+  const counts = new Map(summary.counts);
+  for (const definition of tagDefinitions.value) {
+    if (!counts.has(definition.name)) counts.set(definition.name, 0);
+  }
   const tabs: CategoryTab[] = [
     { key: ALL_KEY, label: '全部', count: tasks.value.length },
-    ...sortTagCounts(summary.counts).map(({ tag, count }) => ({
+    ...sortTagCounts(counts).map(({ tag, count }) => ({
       key: `${TAG_PREFIX}${tag}`,
       label: tag,
       count,
+      color: tagColorOf(tag),
     })),
   ];
   if (summary.untagged > 0) {
@@ -210,10 +222,10 @@ function openTaskPage(task: TaskListItem): void {
   emit('openTask', task);
 }
 
-function startFocus(task: TaskListItem): void {
+function focusTask(task: TaskListItem): void {
   closeMenu();
   emit('clearError');
-  emit('startFocus', task);
+  emit('focusTask', task);
 }
 
 function completeFromMenu(task: TaskListItem): void {
@@ -329,6 +341,12 @@ onUnmounted(() => {
           :aria-pressed="activeTab === tab.key"
           @click="selectTab(tab.key)"
         >
+          <span
+            v-if="tab.color"
+            class="tag-dot"
+            :class="`is-${tab.color}`"
+            aria-hidden="true"
+          />
           <span class="widget-tab-label">{{ tab.label }}</span>
         </button>
       </div>
@@ -456,9 +474,11 @@ onUnmounted(() => {
     <WidgetTaskMenu
       :menu="menu"
       :focus-minutes="focusMinutes"
+      :focus-task-id="focusTaskId"
+      :focus-phase="focusPhase"
       @close="closeMenu"
       @complete="completeFromMenu"
-      @start-focus="startFocus"
+      @focus-task="focusTask"
       @open-task="openTaskPage"
       @open-color="openColor"
       @delete="askDelete"
@@ -615,6 +635,10 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.widget-tab .tag-dot {
+  margin-right: 6px;
 }
 
 .widget-content {
