@@ -10,7 +10,6 @@ import DeckTreePane from '@/components/skill/DeckTreePane.vue';
 import CardListPane from '@/components/skill/CardListPane.vue';
 import CardDetailPanel from '@/components/skill/CardDetailPanel.vue';
 import CardEditorPanel from '@/components/skill/CardEditorPanel.vue';
-import StudyPoolPanel from '@/components/skill/StudyPoolPanel.vue';
 import SkillContextMenu from '@/components/skill/SkillContextMenu.vue';
 import DetailResizer from '@/components/DetailResizer.vue';
 import { useSkillStore } from '@/stores/skill';
@@ -70,7 +69,6 @@ const viewMode = ref<CardViewMode>(
     : 'list',
 );
 
-const poolOpen = ref(false);
 const editor = ref<CardEditorTarget | null>(null);
 const dialog = ref<DialogState>(null);
 const menu = ref<MenuState>(null);
@@ -83,7 +81,7 @@ function setViewMode(value: CardViewMode): void {
   storage.set(CARD_VIEW_KEY, value);
 }
 
-// 详情默认收起，点卡片 / 新建 / 学习卡池时才展开。
+// 详情默认收起，点卡片 / 新建 / 编辑时才展开。
 const detailOpen = ref(false);
 const layoutRef = ref<HTMLElement | null>(null);
 
@@ -203,7 +201,6 @@ async function selectDeck(deckId: string): Promise<void> {
   activeChapterId.value = '';
   chapterJump.value = null;
   editor.value = null;
-  poolOpen.value = false;
   query.value = '';
   await skill.loadDeck(deckId);
 }
@@ -225,27 +222,15 @@ function selectCard(item: CardWithState): void {
   selectedCardId.value = item.card.id;
   detailOpen.value = true;
   editor.value = null;
-  poolOpen.value = false;
 }
 
 function closeDetail(): void {
   detailOpen.value = false;
 }
 
-function openPool(): void {
-  detailOpen.value = true;
-  poolOpen.value = true;
-  editor.value = null;
-}
-
-function closePool(): void {
-  poolOpen.value = false;
-}
-
 function startCreateCard(): void {
   if (!deck.value) return;
   detailOpen.value = true;
-  poolOpen.value = false;
   editor.value = { mode: 'create' };
 }
 
@@ -253,7 +238,6 @@ function startEditCard(): void {
   const item = selectedCard.value;
   if (!item) return;
   detailOpen.value = true;
-  poolOpen.value = false;
   editor.value = { mode: 'edit', cardId: item.card.id };
 }
 
@@ -451,14 +435,6 @@ function openBuiltin(): void {
   void router.push('/skills/builtin');
 }
 
-function startReview(): void {
-  if (!deck.value) return;
-  void router.push({
-    path: '/review',
-    query: { deckId: deck.value.id, name: deck.value.name },
-  });
-}
-
 function onGlobalClick(event: MouseEvent): void {
   if (!menu.value) return;
   const target = event.target as HTMLElement | null;
@@ -554,8 +530,6 @@ onUnmounted(() => {
           @update:view-mode="setViewMode"
           @select="selectCard"
           @create="startCreateCard"
-          @open-pool="openPool"
-          @start-review="startReview"
           @chapter-menu="openChapterMenu"
         />
 
@@ -586,15 +560,8 @@ onUnmounted(() => {
             </div>
 
             <div class="detail-pane-body page-scroll">
-              <StudyPoolPanel
-                v-if="poolOpen"
-                :cards="cards"
-                :chapters="chapters"
-                @close="closePool"
-              />
-
               <CardEditorPanel
-                v-else-if="editor"
+                v-if="editor"
                 :key="editorKey"
                 :mode="editor.mode"
                 :card="editorCard"
@@ -638,9 +605,6 @@ onUnmounted(() => {
                 <div class="detail-empty-actions">
                   <template v-if="deck">
                     <PixelButton @click="startCreateCard">新建卡片</PixelButton>
-                    <PixelButton variant="ghost" @click="openPool">
-                      学习卡池
-                    </PixelButton>
                   </template>
                   <template v-else>
                     <PixelButton @click="dialog = { kind: 'newDeck' }">

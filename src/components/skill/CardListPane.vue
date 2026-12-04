@@ -7,13 +7,19 @@ import { CanvasRenderer } from 'echarts/renderers';
 import type { ECharts, EChartsCoreOption, ECElementEvent } from 'echarts/core';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import LdToast from '@/components/LdToast.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
+import { useToast } from '@/composables/useToast';
 import { useSkillStore } from '@/stores/skill';
 import { useThemeStore } from '@/stores/theme';
-import type { CardWithState } from '@/data/services/skillService';
+import type { CardWithState, StudyQuota } from '@/data/services/skillService';
+import { getStudyQuota } from '@/data/services/skillService';
 import type { DeckRow } from '@/data/rows';
 import type { LevelInfo } from '@/domain/types';
+import { DAY_MS, localDate } from '@/domain/time';
+import { getTimeZone } from '@/platform/device';
+import { getDatabase } from '@/platform/db';
 import { dueLabelOf } from '@/utils/cardFormat';
 import {
   plainFlashcardText,
@@ -23,6 +29,7 @@ import {
 use([TreeChart, TooltipComponent, CanvasRenderer]);
 
 type CardViewMode = 'list' | 'mindmap';
+type PoolFilter = 'all' | 'in' | 'out';
 
 type MindNodeKind = 'deck' | 'chapter' | 'card';
 
@@ -56,8 +63,6 @@ const emit = defineEmits<{
   'update:viewMode': [value: CardViewMode];
   select: [item: CardWithState];
   create: [];
-  openPool: [];
-  startReview: [];
   chapterMenu: [chapterId: string, event: MouseEvent];
 }>();
 
@@ -83,7 +88,241 @@ interface ChapterGroup {
   cards: Array<{ item: CardWithState; front: string }>;
 }
 
-const hasActiveFilter = computed(() => props.query.trim() !== '');
+const { toast, showToast } = useToast();
+const poolFilter = ref<PoolFilter>('all');
+const poolSelectedIds = ref<string[]>([]);
+const poolAutoIds = ref<string[]>([]);
+const poolBusy = ref(false);
+const poolNow = ref(Date.now());
+const quota = ref<StudyQuota>({ limit: 10, used: 0 });
+
+const hasActiveFilter = computed(
+  () => props.query.trim() !== '' || poolFilter.value !== 'all',
+);
+
+const listSourceItems = computed(() => {
+  if (poolFilter.value === 'all') return props.items;
+  const inPool = poolFilter.value === 'in';
+  return props.items.filter(
+    (item) => (item.state.in_study_pool === 1) === inPool,
+  );
+});
+const addableItems = computed(() =>
+  props.items.filter((item) => item.state.in_study_pool !== 1),
+);
+const inPoolCount = computed(
+  () => props.items.filter((item) => item.state.in_study_pool === 1).length,
+);
+const unselectedCount = computed(() => props.items.length - inPoolCount.value);
+const selectableItems = computed(() =>
+  poolFilter.value === 'in'
+    ? props.items.filter((item) => item.state.in_study_pool === 1)
+    : addableItems.value,
+);
+const selectedPoolSet = computed(() => new Set(poolSelectedIds.value));
+const selectedPoolCount = computed(() => poolSelectedIds.value.length);
+const allPoolSelected = computed(
+  () =>
+    selectableItems.value.length > 0 &&
+    selectableItems.value.every((item) =>
+      selectedPoolSet.value.has(item.card.id),
+    ),
+);
+const remainingQuota = computed(() =>
+  Math.max(0, quota.value.limit - quota.value.used),
+);
+
+function setPoolFilter(next: PoolFilter): void {
+  if (poolFilter.value === next) return;
+  poolFilter.value = next;
+  poolSelectedIds.value = [];
+  poolAutoIds.value = [];
+}
+
+function isPoolSelectable(item: CardWithState): boolean {
+  return poolFilter.value === 'in'
+    ? item.state.in_study_pool === 1
+    : item.state.in_study_pool !== 1;
+}
+
+function togglePoolCard(cardId: string): void {
+  if (suppressClick()) return;
+  if (selectedPoolSet.value.has(cardId)) {
+    poolSelectedIds.value = poolSelectedIds.value.filter((id) => id !== cardId);
+    poolAutoIds.value = poolAutoIds.value.filter((id) => id !== cardId);
+    return;
+  }
+  poolSelectedIds.value = [...poolSelectedIds.value, cardId];
+}
+
+function toggleAllPool(): void {
+  const ids = selectableItems.value.map((item) => item.card.id);
+  if (allPoolSelected.value) {
+    poolSelectedIds.value = poolSelectedIds.value.filter(
+      (id) => !ids.includes(id),
+    );
+    poolAutoIds.value = poolAutoIds.value.filter((id) => !ids.includes(id));
+    return;
+  }
+  const chosen = new Set(poolSelectedIds.value);
+  poolSelectedIds.value = [
+    ...poolSelectedIds.value,
+    ...ids.filter((id) => !chosen.has(id)),
+  ];
+}
+
+function groupSelectableItems(group: ChapterGroup): CardWithState[] {
+  return group.cards
+    .map((entry) => entry.item)
+    .filter((item) => isPoolSelectable(item));
+}
+
+function groupSelectableCount(group: ChapterGroup): number {
+  return groupSelectableItems(group).length;
+}
+
+function groupAllSelected(group: ChapterGroup): boolean {
+  const items = groupSelectableItems(group);
+  return (
+    items.length > 0 &&
+    items.every((item) => selectedPoolSet.value.has(item.card.id))
+  );
+}
+
+function groupSomeSelected(group: ChapterGroup): boolean {
+  const items = groupSelectableItems(group);
+  const count = items.filter((item) =>
+    selectedPoolSet.value.has(item.card.id),
+  ).length;
+  return count > 0 && count < items.length;
+}
+
+function toggleGroupPool(group: ChapterGroup): void {
+  const ids = groupSelectableItems(group).map((item) => item.card.id);
+  if (groupAllSelected(group)) {
+    poolSelectedIds.value = poolSelectedIds.value.filter(
+      (id) => !ids.includes(id),
+    );
+    poolAutoIds.value = poolAutoIds.value.filter((id) => !ids.includes(id));
+    return;
+  }
+  const chosen = new Set(poolSelectedIds.value);
+  poolSelectedIds.value = [
+    ...poolSelectedIds.value,
+    ...ids.filter((id) => !chosen.has(id)),
+  ];
+}
+
+async function loadPoolQuota(): Promise<void> {
+  poolNow.value = Date.now();
+  try {
+    const db = await getDatabase();
+    quota.value = await getStudyQuota(
+      db,
+      localDate(poolNow.value, getTimeZone()),
+    );
+  } catch {
+    // 额度读不到时按默认上限展示，不阻塞手动选卡。
+  }
+}
+
+async function fillPool(mode: 'order' | 'random'): Promise<void> {
+  await loadPoolQuota();
+  if (poolFilter.value === 'in') return;
+
+  const manual = new Set(
+    poolSelectedIds.value.filter((id) => !poolAutoIds.value.includes(id)),
+  );
+  const pool = chapterGroups.value
+    .flatMap((group) => group.cards.map((entry) => entry.item))
+    .filter(
+      (item) => item.state.in_study_pool !== 1 && !manual.has(item.card.id),
+    );
+  if (pool.length === 0) {
+    showToast('没有可补位的未加入卡片');
+    return;
+  }
+
+  const room = Math.max(remainingQuota.value - manual.size, 0);
+  if (room === 0) {
+    showToast(
+      remainingQuota.value === 0
+        ? '今日新学额度已用完'
+        : '已选卡片达到今日剩余额度',
+    );
+    return;
+  }
+
+  const desired = Math.min(room, pool.length);
+  let picks: string[];
+  if (mode === 'random') {
+    const shuffled = [...pool];
+    for (let i = shuffled.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const left = shuffled[i];
+      const right = shuffled[j];
+      if (left && right) {
+        shuffled[i] = right;
+        shuffled[j] = left;
+      }
+    }
+    picks = shuffled.slice(0, desired).map((item) => item.card.id);
+  } else {
+    picks = pool.slice(0, desired).map((item) => item.card.id);
+  }
+
+  poolAutoIds.value = picks;
+  poolSelectedIds.value = [...manual, ...picks];
+}
+
+async function applyPool(): Promise<void> {
+  if (selectedPoolCount.value === 0 || poolBusy.value) return;
+  const ids = poolSelectedIds.value.slice();
+  const nextInPool = poolFilter.value !== 'in';
+  poolBusy.value = true;
+  try {
+    const ok = await skill.setCardsStudyPool(ids, nextInPool);
+    if (!ok) {
+      showToast(skill.error || '操作失败');
+      return;
+    }
+    showToast(
+      nextInPool ? `已加入 ${ids.length} 张` : `已移出 ${ids.length} 张`,
+    );
+    poolSelectedIds.value = [];
+    poolAutoIds.value = [];
+    await loadPoolQuota();
+  } finally {
+    poolBusy.value = false;
+  }
+}
+
+function piePercent(item: CardWithState): number {
+  if (item.state.review_count === 0) return 0;
+  const dueAt = item.state.due_at;
+  if (dueAt === null) return 100;
+  const interval = Math.max(1, item.state.last_interval_days) * DAY_MS;
+  const remain = dueAt - poolNow.value;
+  return Math.max(0, Math.min(100, Math.round((remain / interval) * 100)));
+}
+
+function pieClass(item: CardWithState): string {
+  if (item.state.review_count === 0) return 'is-new';
+  const dueAt = item.state.due_at;
+  if (dueAt === null) return 'is-far';
+  if (dueAt <= poolNow.value) return 'is-due';
+  return piePercent(item) >= 50 ? 'is-far' : 'is-soon';
+}
+
+function pieStyle(item: CardWithState): Record<string, string> {
+  const kind = pieClass(item);
+  if (kind === 'is-due' || kind === 'is-new') return {};
+  const percent = piePercent(item);
+  const color = kind === 'is-far' ? 'var(--ld-success)' : 'var(--ld-warn)';
+  return {
+    background: `conic-gradient(${color} 0 ${percent}%, var(--ld-panel) ${percent}% 100%)`,
+  };
+}
 
 const collapsed = ref<Set<string>>(new Set());
 
@@ -114,7 +353,7 @@ const chapterGroups = computed<ChapterGroup[]>(() => {
   const knownChapterIds = new Set(props.chapters.map((chapter) => chapter.id));
   const buckets = new Map<string, CardWithState[]>();
 
-  for (const item of props.items) {
+  for (const item of listSourceItems.value) {
     const chapterId = item.card.chapter_id ?? '';
     const key =
       chapterId && knownChapterIds.has(chapterId) ? chapterId : UNGROUPED_KEY;
@@ -558,11 +797,15 @@ watch(() => theme.theme, scheduleMindmapRender);
 watch(
   () => props.viewMode,
   (mode) => {
-    if (mode === 'list') mindmapCentered = false;
-    else {
+    if (mode === 'list') {
       mindmapCentered = false;
-      scheduleMindmapRender();
+      return;
     }
+    mindmapCentered = false;
+    if (poolFilter.value !== 'all') setPoolFilter('all');
+    poolSelectedIds.value = [];
+    poolAutoIds.value = [];
+    scheduleMindmapRender();
   },
 );
 
@@ -570,6 +813,17 @@ watch(
   () => props.deck?.id,
   () => {
     mindmapCentered = false;
+    setPoolFilter('all');
+    poolSelectedIds.value = [];
+    poolAutoIds.value = [];
+  },
+);
+
+watch(
+  () => props.query,
+  () => {
+    poolSelectedIds.value = [];
+    poolAutoIds.value = [];
   },
 );
 
@@ -714,6 +968,7 @@ onMounted(() => {
   window.addEventListener('pointermove', onWindowPointerMove, {
     passive: true,
   });
+  void loadPoolQuota();
   window.addEventListener('pointermove', onMindmapPointerMove, {
     passive: true,
   });
@@ -789,14 +1044,6 @@ function isOverdue(item: CardWithState): boolean {
             掌握 {{ masteredCount }}/{{ cardCount }}
           </span>
         </div>
-        <div class="card-pane-actions">
-          <PixelButton size="sm" variant="ghost" @click="emit('openPool')">
-            学习卡池
-          </PixelButton>
-          <PixelButton size="sm" @click="emit('startReview')">
-            复习本系
-          </PixelButton>
-        </div>
       </div>
 
       <div class="card-tools-row">
@@ -853,6 +1100,63 @@ function isOverdue(item: CardWithState): boolean {
         </PixelButton>
       </div>
 
+      <div v-show="viewMode === 'list'" class="pool-bar">
+        <div class="pool-filters" role="group" aria-label="学习卡池筛选">
+          <button
+            type="button"
+            class="pool-filter"
+            :class="{ 'is-active': poolFilter === 'all' }"
+            @click="setPoolFilter('all')"
+          >
+            全部 {{ items.length }}
+          </button>
+          <button
+            type="button"
+            class="pool-filter"
+            :class="{ 'is-active': poolFilter === 'in' }"
+            @click="setPoolFilter('in')"
+          >
+            已选 {{ inPoolCount }}
+          </button>
+          <button
+            type="button"
+            class="pool-filter"
+            :class="{ 'is-active': poolFilter === 'out' }"
+            @click="setPoolFilter('out')"
+          >
+            未选 {{ unselectedCount }}
+          </button>
+        </div>
+        <span class="pool-quota"
+          >今日 {{ quota.used }}/{{ quota.limit }} · 剩余
+          {{ remainingQuota }}</span
+        >
+        <div class="pool-actions">
+          <template v-if="poolFilter !== 'in'">
+            <PixelButton size="sm" variant="ghost" @click="fillPool('order')">
+              顺选
+            </PixelButton>
+            <PixelButton size="sm" variant="ghost" @click="fillPool('random')">
+              随机
+            </PixelButton>
+          </template>
+          <PixelButton size="sm" variant="ghost" @click="toggleAllPool">
+            {{ allPoolSelected ? '取消全选' : '全选' }}
+          </PixelButton>
+          <PixelButton
+            size="sm"
+            :disabled="selectedPoolCount === 0 || poolBusy"
+            @click="applyPool"
+          >
+            {{
+              poolFilter === 'in'
+                ? `移出学习（${selectedPoolCount}）`
+                : `加入学习（${selectedPoolCount}）`
+            }}
+          </PixelButton>
+        </div>
+      </div>
+
       <div v-show="viewMode === 'mindmap'" class="mindmap-tools">
         <button
           type="button"
@@ -891,7 +1195,10 @@ function isOverdue(item: CardWithState): boolean {
       </div>
 
       <div v-show="viewMode === 'list'" ref="cardScrollRef" class="card-scroll">
-        <div v-if="items.length === 0 && hasActiveFilter" class="empty">
+        <div
+          v-if="listSourceItems.length === 0 && hasActiveFilter"
+          class="empty"
+        >
           没有符合条件的卡片。
         </div>
 
@@ -908,6 +1215,33 @@ function isOverdue(item: CardWithState): boolean {
           :data-chapter-key="group.key"
         >
           <div v-if="group.chapter || chapters.length > 0" class="chapter-head">
+            <button
+              v-if="groupSelectableCount(group) > 0"
+              type="button"
+              class="chapter-check"
+              :class="{
+                'is-checked': groupAllSelected(group),
+                'is-partial': groupSomeSelected(group),
+              }"
+              :aria-pressed="groupAllSelected(group)"
+              :aria-label="`选择章节：${group.name}`"
+              @click.stop="toggleGroupPool(group)"
+            >
+              <PixelIcon
+                v-if="groupAllSelected(group)"
+                name="check"
+                :size="12"
+                tone="on-accent"
+                aria-hidden="true"
+              />
+              <PixelIcon
+                v-else-if="groupSomeSelected(group)"
+                name="minus"
+                :size="12"
+                tone="on-accent"
+                aria-hidden="true"
+              />
+            </button>
             <button
               type="button"
               class="chapter-toggle"
@@ -946,10 +1280,9 @@ function isOverdue(item: CardWithState): boolean {
             <div v-if="group.cards.length === 0" class="chapter-empty">
               {{ chapters.length ? '本章节还没有卡片。' : '还没有卡片。' }}
             </div>
-            <button
+            <div
               v-for="entry in group.cards"
               :key="entry.item.card.id"
-              type="button"
               class="card-item"
               :class="{
                 'is-active': entry.item.card.id === selectedCardId,
@@ -961,34 +1294,79 @@ function isOverdue(item: CardWithState): boolean {
               :title="
                 canReorder ? '拖动可调整卡片顺序或移入其他章节' : undefined
               "
-              @click="onCardClick(entry.item)"
               @pointerdown="onPointerDown(entry.item.card.id, $event)"
             >
-              <span class="card-item-front">{{
-                entry.front || '（图片卡）'
-              }}</span>
-              <span class="card-item-meta">
-                <span
-                  class="chip"
-                  :class="{
-                    'is-accent': entry.item.state.review_count === 0,
-                    'is-danger': isOverdue(entry.item),
-                  }"
-                >
-                  {{ dueLabelOf(entry.item.state) }}
-                </span>
-                <span v-if="entry.item.state.in_study_pool !== 1" class="chip"
-                  >未学习</span
-                >
+              <button
+                v-if="isPoolSelectable(entry.item)"
+                type="button"
+                class="card-check ld-no-drag"
+                :class="{
+                  'is-checked': selectedPoolSet.has(entry.item.card.id),
+                }"
+                :aria-pressed="selectedPoolSet.has(entry.item.card.id)"
+                :aria-label="`${
+                  selectedPoolSet.has(entry.item.card.id) ? '取消选择' : '选择'
+                }：${entry.front}`"
+                @click.stop="togglePoolCard(entry.item.card.id)"
+              >
                 <PixelIcon
-                  v-if="entry.item.card.is_favorite === 1"
-                  class="star"
-                  name="star"
+                  v-if="selectedPoolSet.has(entry.item.card.id)"
+                  name="check"
                   :size="12"
+                  tone="on-accent"
                   aria-hidden="true"
                 />
-              </span>
-            </button>
+              </button>
+              <span
+                v-else-if="entry.item.state.in_study_pool === 1"
+                class="card-pie"
+                :class="pieClass(entry.item)"
+                :style="pieStyle(entry.item)"
+                aria-hidden="true"
+              />
+              <span v-else class="card-check-space" aria-hidden="true" />
+
+              <span
+                v-if="
+                  isPoolSelectable(entry.item) &&
+                  entry.item.state.in_study_pool === 1
+                "
+                class="card-pie"
+                :class="pieClass(entry.item)"
+                :style="pieStyle(entry.item)"
+                aria-hidden="true"
+              />
+
+              <button
+                type="button"
+                class="card-main"
+                @click="onCardClick(entry.item)"
+              >
+                <span class="card-title-row">
+                  <span class="card-item-front">{{
+                    entry.front || '（图片卡）'
+                  }}</span>
+                  <PixelIcon
+                    v-if="entry.item.card.is_favorite === 1"
+                    class="star"
+                    name="star"
+                    :size="12"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span
+                  v-if="entry.item.state.review_count > 0"
+                  class="card-item-meta"
+                >
+                  <span
+                    class="card-due"
+                    :class="{ 'is-overdue': isOverdue(entry.item) }"
+                  >
+                    {{ dueLabelOf(entry.item.state, poolNow) }}
+                  </span>
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1029,6 +1407,8 @@ function isOverdue(item: CardWithState): boolean {
     <div v-else class="empty">
       <div class="empty-title">选择左侧技能系</div>
     </div>
+
+    <LdToast v-if="toast" :text="toast.text" />
   </section>
 </template>
 
@@ -1069,12 +1449,6 @@ function isOverdue(item: CardWithState): boolean {
   margin-top: 2px;
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
-}
-
-.card-pane-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 6px;
 }
 
 .card-tools-row {
@@ -1122,12 +1496,36 @@ function isOverdue(item: CardWithState): boolean {
 .chapter-head {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   margin-top: 4px;
   padding: 0 2px 0 4px;
   background-color: var(--ld-bg-alt);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
+}
+
+.chapter-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0;
+  background-color: transparent;
+  border: 2px solid var(--ld-line);
+  cursor: pointer;
+}
+
+.chapter-check.is-checked,
+.chapter-check.is-partial {
+  background-color: var(--ld-accent);
+  border-color: var(--ld-accent);
+}
+
+.chapter-check :deep(.pxi) {
+  background-color: var(--ld-on-accent);
 }
 
 .chapter-toggle {
@@ -1216,6 +1614,55 @@ function isOverdue(item: CardWithState): boolean {
   color: var(--ld-muted);
 }
 
+.pool-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 6px;
+}
+
+.pool-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pool-filter {
+  min-height: 24px;
+  padding: 1px 8px;
+  background-color: var(--ld-bg-alt);
+  border: 1px solid var(--ld-line);
+  font: inherit;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-text-soft);
+  cursor: pointer;
+}
+
+.pool-filter:hover {
+  color: var(--ld-ink);
+  border-color: var(--ld-accent);
+}
+
+.pool-filter.is-active {
+  color: var(--ld-on-accent);
+  background-color: var(--ld-accent);
+  border-color: var(--ld-stroke);
+}
+
+.pool-quota {
+  font-size: var(--ld-fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-muted);
+}
+
+.pool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+}
+
 .card-scroll {
   flex: 1;
   min-height: 0;
@@ -1224,14 +1671,97 @@ function isOverdue(item: CardWithState): boolean {
 }
 
 .card-item {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   width: 100%;
   padding: 8px 10px;
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid transparent;
   border-radius: var(--ld-radius);
   text-align: left;
+}
+
+.card-main {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
   cursor: pointer;
+}
+
+.card-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  padding: 0;
+  background-color: transparent;
+  border: 2px solid var(--ld-line);
+  cursor: pointer;
+}
+
+.card-check.is-checked {
+  background-color: var(--ld-accent);
+  border-color: var(--ld-accent);
+}
+
+.card-check :deep(.pxi) {
+  background-color: var(--ld-on-accent);
+}
+
+.card-check-space {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+
+.card-pie {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 0;
+  background-color: var(--ld-panel);
+  border: 2px solid var(--ld-success);
+  border-radius: 50%;
+}
+
+.card-pie.is-soon {
+  border-color: var(--ld-warn);
+}
+
+.card-pie.is-due {
+  border-color: var(--ld-danger);
+}
+
+.card-pie.is-new {
+  position: relative;
+}
+
+.card-pie.is-new::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background-color: var(--ld-success);
+}
+
+.card-due {
+  font-size: var(--ld-fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-muted);
+}
+
+.card-due.is-overdue {
+  color: var(--ld-danger-text);
 }
 
 .card-item + .card-item {
@@ -1262,11 +1792,20 @@ function isOverdue(item: CardWithState): boolean {
 
 .card-item-front {
   display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   font-size: var(--ld-fs-body-sm);
   color: var(--ld-ink);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 /* 思维导图：ECharts 树从技能系向右展开，外部滚动 + CSS 缩放 + 拖拽平移。 */
@@ -1357,6 +1896,7 @@ function isOverdue(item: CardWithState): boolean {
 }
 
 .star {
+  flex: none;
   background-color: var(--ld-warn);
 }
 </style>
