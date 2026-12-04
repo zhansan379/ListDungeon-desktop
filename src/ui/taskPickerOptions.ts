@@ -29,7 +29,7 @@ export const DUE_QUICK_OPTIONS: QuickOption<DueQuickKey>[] = [
 
 /** 编辑器只提供移动端在用的五种重复方式；weekdays/yearly 仍能解析历史数据。 */
 export const REPEAT_MODE_OPTIONS: QuickOption<RepeatMode>[] = (
-  ['none', 'daily', 'weekly', 'monthly', 'range'] as const
+  ['none', 'daily', 'weekly', 'monthly'] as const
 ).map((key) => ({ key, label: REPEAT_LABELS[key] }));
 
 /** 周一=1 … 周日=7，和 domain/repeat 的编号一致。 */

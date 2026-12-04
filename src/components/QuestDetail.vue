@@ -7,7 +7,7 @@ import {
 } from '@/data/services/taskService';
 import { MAX_TASK_TAGS, parseTaskTags } from '@/domain/taskMeta';
 import type { Difficulty } from '@/domain/types';
-import { firstOccurrence, parseRepeatSpec } from '@/domain/repeat';
+import { firstOccurrence } from '@/domain/repeat';
 import {
   QUADRANTS,
   parseQuadrant,
@@ -74,7 +74,7 @@ const newStep = ref('');
 const addingStep = ref(false);
 const newStepRef = ref<HTMLInputElement | null>(null);
 const picker = ref<
-  'due' | 'reminder' | 'reminderCustom' | 'repeat' | 'quadrant' | null
+  'start' | 'due' | 'reminder' | 'reminderCustom' | 'repeat' | 'quadrant' | null
 >(null);
 const remindDraft = ref(0);
 const tagUsage = ref<TaskTagUsage[]>([]);
@@ -114,34 +114,28 @@ const suggestedTags = computed(() =>
   tagUsage.value.filter((item) => !tags.value.includes(item.tag)).slice(0, 5),
 );
 
+const startDateValue = computed(() =>
+  props.task?.start_at ? localDate(props.task.start_at, zone) : '',
+);
 const dueDateValue = computed(() =>
   props.task?.due_at ? localDate(props.task.due_at, zone) : '',
 );
 const repeatRule = computed(() => props.task?.repeat_rule ?? 'none');
-const repeatRange = computed(() => repeatRule.value.startsWith('range:'));
-const dueLabel = computed(() => {
-  if (repeatRange.value) return '日期范围';
-  if (repeatRule.value !== 'none' && repeatRule.value !== 'custom') {
-    return '从哪天开始';
-  }
-  return '添加截止日期';
-});
 const dueText = computed(() => {
   const task = props.task;
   if (!task) return '';
-  if (repeatRange.value) {
-    const spec = parseRepeatSpec(repeatRule.value, Date.now(), zone);
-    if (spec?.mode === 'range') {
-      return `${spec.start.slice(5)} → ${spec.end.slice(5)}`;
-    }
-  }
   return task.due_at ? formatDayLabel(task.due_at) : '';
+});
+const startText = computed(() => {
+  const task = props.task;
+  if (!task) return '';
+  return task.start_at ? formatDayLabel(task.start_at) : '';
 });
 const repeatText = computed(() => {
   const rule = repeatRule.value;
-  return rule === 'none'
-    ? ''
-    : repeatLabel(rule, props.task?.due_at ?? Date.now());
+  if (rule === 'none') return '';
+  const anchor = props.task?.start_at ?? props.task?.due_at ?? Date.now();
+  return repeatLabel(rule, anchor);
 });
 const focusText = computed(() => {
   if (!props.focusActive) return '开始专注';
@@ -373,16 +367,14 @@ function dayAt(offsetDays: number, hour: number): number {
   return date.getTime();
 }
 
+async function onStartChange(value: string | null): Promise<void> {
+  picker.value = null;
+  await patchTask({ startAt: value === null ? null : dayStart(value) });
+}
+
 async function onDueChange(value: string | null): Promise<void> {
   picker.value = null;
   await patchTask({ dueAt: value === null ? null : dayStart(value) });
-}
-
-function onDueRowClick(): void {
-  // 日期范围没有单独的「开始日」，点日期行直接进重复面板改范围。
-  if (repeatRange.value)
-    picker.value = picker.value === 'repeat' ? null : 'repeat';
-  else togglePicker('due');
 }
 
 async function onRepeatChange(payload: {
@@ -390,23 +382,17 @@ async function onRepeatChange(payload: {
   start: string;
 }): Promise<void> {
   if (payload.rule === 'none') {
-    await patchTask({
-      repeatRule: 'none',
-      dueAt: payload.start ? dayStart(payload.start) : null,
-    });
+    await patchTask({ repeatRule: 'none' });
     return;
   }
 
-  // 和移动端一致：开始日取用户选的日期（没有就今天），
-  // 再把首期对齐到选中的星期几/几号或日期范围起点。
-  const anchor = payload.start
-    ? dayStart(payload.start)
-    : dayStart(todayText());
-  const spec = parseRepeatSpec(payload.rule, anchor, zone);
-  const base =
-    spec?.mode === 'range' && spec.start ? dayStart(spec.start) : anchor;
-  const aligned = firstOccurrence(payload.rule, base, zone) ?? base;
-  await patchTask({ repeatRule: payload.rule, dueAt: aligned });
+  // 重复以开始日期为锚点；没有开始日期时先补一个（优先用已有截止日，其次今天）。
+  const anchorDate = startDateValue.value || dueDateValue.value || todayText();
+  const anchor = dayStart(anchorDate);
+  const aligned = firstOccurrence(payload.rule, anchor, zone) ?? anchor;
+  const patch: TaskPatch = { repeatRule: payload.rule };
+  if (!props.task?.start_at) patch.startAt = aligned;
+  await patchTask(patch);
 }
 
 async function onReminderQuick(key: ReminderQuickKey): Promise<void> {
@@ -437,7 +423,9 @@ async function onRemindConfirm(epoch: number): Promise<void> {
   await patchTask({ remindAt: epoch });
 }
 
-function togglePicker(next: 'due' | 'reminder' | 'repeat' | 'quadrant'): void {
+function togglePicker(
+  next: 'start' | 'due' | 'reminder' | 'repeat' | 'quadrant',
+): void {
   picker.value = picker.value === next ? null : next;
 }
 
@@ -643,12 +631,33 @@ function onDetailKeydown(event: KeyboardEvent): void {
         </div>
 
         <div class="detail-row-wrap">
-          <button type="button" class="detail-row" @click="onDueRowClick">
+          <button
+            type="button"
+            class="detail-row"
+            @click="togglePicker('start')"
+          >
+            <PixelIcon name="play" :size="18" aria-hidden="true" />
+            <span class="detail-row-label">添加开始日期</span>
+            <span v-if="startText" class="detail-row-value">{{
+              startText
+            }}</span>
+          </button>
+          <PickerMenu :open="picker === 'start'">
+            <DueDatePicker
+              :due-date="startDateValue"
+              label="开始日期"
+              @change="onStartChange"
+            />
+          </PickerMenu>
+        </div>
+
+        <div class="detail-row-wrap">
+          <button type="button" class="detail-row" @click="togglePicker('due')">
             <PixelIcon name="calendar" :size="18" aria-hidden="true" />
-            <span class="detail-row-label">{{ dueLabel }}</span>
+            <span class="detail-row-label">添加截止日期</span>
             <span v-if="dueText" class="detail-row-value">{{ dueText }}</span>
           </button>
-          <PickerMenu :open="picker === 'due' && !repeatRange">
+          <PickerMenu :open="picker === 'due'">
             <DueDatePicker :due-date="dueDateValue" @change="onDueChange" />
           </PickerMenu>
         </div>
@@ -668,7 +677,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
           <PickerMenu :open="picker === 'repeat'">
             <RepeatPicker
               :rule="repeatRule"
-              :due-date="dueDateValue"
+              :start-date="startDateValue"
               @change="onRepeatChange"
             />
           </PickerMenu>

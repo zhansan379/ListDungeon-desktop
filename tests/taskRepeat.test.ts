@@ -120,4 +120,25 @@ describe('repeating tasks', () => {
     expect(open[0]?.due_at).toBe(T0 + 2 * DAY);
     expect(open[0]?.repeat_rule).toBe('custom:2:day');
   });
+
+  it('advances the start date and keeps the deadline offset', async () => {
+    const { db } = await openTestDb();
+    const task = await createTask(db, ctxAt(), {
+      title: '每周计划',
+      repeatRule: 'weekly',
+      startAt: T0,
+      dueAt: T0 + 2 * DAY,
+    });
+
+    await completeTask(db, ctxAt(T0 + 1_000), { taskId: task.id });
+
+    const open = (await listTaskItems(db, 'open'))[0];
+    expect(open?.start_at).toBe(T0 + 7 * DAY);
+    expect(open?.due_at).toBe(T0 + 9 * DAY);
+
+    const early = await completeTask(db, ctxAt(T0 + 2_000), {
+      taskId: open?.id ?? '',
+    });
+    expect(early.status).toBe('not_due');
+  });
 });

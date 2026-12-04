@@ -4,6 +4,7 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import QuestTaskRow from '@/components/QuestTaskRow.vue';
 import type { TaskListItem } from '@/data/services/taskService';
 import {
+  DAY_MS,
   localDate,
   localDateToEpochInZone,
   shiftLocalDate,
@@ -44,6 +45,7 @@ const emit = defineEmits<{
   toggle: [task: TaskListItem];
   menu: [task: TaskListItem, event: MouseEvent];
   stepToggle: [stepId: string];
+  'update:selectedDate': [date: string];
 }>();
 
 const zone = getTimeZone();
@@ -87,7 +89,7 @@ const tasksByDate = computed(() => {
   return map;
 });
 
-/** 重复任务：从本期截止日往后投影，日历里每个命中日期都显示一次。 */
+/** 重复任务：从开始日期往后投影，日历里每个命中日期都显示一次。 */
 const recurringTasks = computed(() =>
   props.dateMode === 'due'
     ? props.tasks.filter(
@@ -96,16 +98,36 @@ const recurringTasks = computed(() =>
     : [],
 );
 
+/**
+ * 本期截止日是否命中重复规则：先按开始日推出期次，再平移开始→截止的偏移。
+ * 旧数据没有开始日期时，锚点退回截止日。
+ */
+function isOccurrenceDueOn(task: TaskListItem, date: string): boolean {
+  if (task.due_at === null) return false;
+  const anchor = task.start_at ?? task.due_at;
+  const anchorDay = localDate(anchor, zone);
+  const dueDay = localDate(task.due_at, zone);
+  if (dueDay === date) return false;
+  const offsetDays = Math.round(
+    (localDateToEpochInZone(dueDay, zone, 12) -
+      localDateToEpochInZone(anchorDay, zone, 12)) /
+      DAY_MS,
+  );
+  const startDate = shiftLocalDate(date, -offsetDays);
+  return occursOn(
+    task.repeat_rule,
+    anchor,
+    localDateToEpochInZone(startDate, zone, 12),
+    zone,
+  );
+}
+
 /** 某天的期次：原本落在当天的任务 + 重复任务投影到当天的期次。 */
 function tasksOnDate(date: string): TaskListItem[] {
   const base = tasksByDate.value.get(date) ?? [];
   if (!date || recurringTasks.value.length === 0) return base;
-  const candidate = localDateToEpochInZone(date, zone, 12);
-  const extra = recurringTasks.value.filter(
-    (task) =>
-      task.due_at !== null &&
-      localDate(task.due_at, zone) !== date &&
-      occursOn(task.repeat_rule, task.due_at, candidate, zone),
+  const extra = recurringTasks.value.filter((task) =>
+    isOccurrenceDueOn(task, date),
   );
   return extra.length > 0 ? [...base, ...extra] : base;
 }
@@ -247,8 +269,8 @@ function moveMonth(delta: number): void {
 }
 
 function selectDay(cell: CalendarDay): void {
-  if (cell.tasks.length === 0) return;
-  visibleMonth.value = monthOf(cell.date);
+  const month = monthOf(cell.date);
+  if (month !== visibleMonth.value) visibleMonth.value = month;
   selectedDate.value = cell.date;
 }
 
@@ -275,6 +297,11 @@ watch(
   },
   { immediate: true },
 );
+
+/** 选中的日期同步给页面：底部快速添加会以它作为截止日期。 */
+watch(selectedDate, (date) => emit('update:selectedDate', date), {
+  immediate: true,
+});
 
 const selectedTasks = computed(() => tasksOnDate(selectedDate.value));
 
@@ -344,7 +371,6 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
               'is-outside': !cell.inMonth,
               'is-today': cell.date === today,
               'is-selected': cell.date === selectedDate,
-              'has-tasks': cell.tasks.length > 0,
             }"
             @click="selectDay(cell)"
           >
@@ -532,17 +558,14 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   min-height: 112px;
   padding: 4px 3px 3px;
   border-right: 1px solid var(--ld-line);
+  cursor: pointer;
 }
 
 .cal-cell:last-child {
   border-right: none;
 }
 
-.cal-cell.has-tasks {
-  cursor: pointer;
-}
-
-.cal-cell.has-tasks:hover {
+.cal-cell:hover {
   background-color: var(--ld-bg-alt);
 }
 

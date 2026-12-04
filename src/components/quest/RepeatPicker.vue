@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import {
   dayOfMonth,
   encodeRepeatSpec,
@@ -8,7 +8,7 @@ import {
   type RepeatMode,
   type RepeatSpec,
 } from '@/domain/repeat';
-import { localDate, localDateToEpoch, shiftLocalDate } from '@/domain/time';
+import { localDate, localDateToEpoch } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
 import {
   MONTH_DAY_OPTIONS,
@@ -16,13 +16,12 @@ import {
   WEEKDAY_OPTIONS,
 } from '@/ui/taskPickerOptions';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
-import MiniCalendar from '@/components/quest/MiniCalendar.vue';
 
 const props = defineProps<{
   /** 编码后的重复规则，和 task.repeat_rule 同格式 */
   rule: string;
   /** 当前开始日期（YYYY-MM-DD），决定每周/每月默认落在哪天 */
-  dueDate: string;
+  startDate: string;
 }>();
 
 interface RepeatChange {
@@ -34,24 +33,14 @@ const emit = defineEmits<{ change: [payload: RepeatChange] }>();
 
 const mode = ref<RepeatMode>('none');
 const days = ref<number[]>([]);
-const rangeStart = ref('');
-const rangeEnd = ref('');
 const modeSegRef = ref<HTMLElement | null>(null);
 useSegmentedThumb(modeSegRef);
 
 let lastEmitted = '';
 
-const isRange = computed(() => mode.value === 'range');
-const today = computed(() => localDate(Date.now(), getTimeZone()));
-
-const rangeLabel = computed(() => {
-  if (!rangeStart.value || !rangeEnd.value) return '选择日期范围';
-  return `${rangeStart.value.slice(5)} → ${rangeEnd.value.slice(5)}`;
-});
-
 function anchorEpoch(): number {
   const zone = getTimeZone();
-  if (props.dueDate) return localDateToEpoch(props.dueDate, 0, 0);
+  if (props.startDate) return localDateToEpoch(props.startDate, 0, 0);
   return localDateToEpoch(localDate(Date.now(), zone), 0, 0);
 }
 
@@ -67,13 +56,6 @@ function modeUnit(value: RepeatMode): 'day' | 'week' | 'month' {
   if (value === 'weekly') return 'week';
   if (value === 'monthly') return 'month';
   return 'day';
-}
-
-function ensureRange(): void {
-  if (rangeStart.value && rangeEnd.value) return;
-  const start = props.dueDate || today.value;
-  rangeStart.value = start;
-  rangeEnd.value = shiftLocalDate(start, 6);
 }
 
 /** 历史 custom 规则没有 days 时，用锚点日期补一个可编辑的默认值。 */
@@ -115,15 +97,10 @@ function applyRule(rule: string): void {
   );
   const spec = toEditableSpec(parsed, anchor, zone);
 
-  rangeStart.value = '';
-  rangeEnd.value = '';
-  if (spec) {
+  // 日期范围已从重复选项移除；旧数据进面板时按「不重复」展示，选中新模式后覆盖。
+  if (spec && spec.mode !== 'range') {
     mode.value = spec.mode;
     days.value = spec.days;
-    if (spec.mode === 'range') {
-      rangeStart.value = spec.start;
-      rangeEnd.value = spec.end;
-    }
   } else {
     mode.value = 'none';
     days.value = [];
@@ -131,17 +108,6 @@ function applyRule(rule: string): void {
 }
 
 function encodeRule(): string {
-  if (isRange.value) {
-    ensureRange();
-    return encodeRepeatSpec({
-      mode: 'range',
-      unit: 'day',
-      interval: 1,
-      days: [],
-      start: rangeStart.value,
-      end: rangeEnd.value,
-    });
-  }
   return encodeRepeatSpec({
     mode: mode.value,
     unit: modeUnit(mode.value),
@@ -155,17 +121,11 @@ function encodeRule(): string {
 function emitChange(): void {
   const rule = encodeRule();
   lastEmitted = rule;
-  emit('change', {
-    rule,
-    start: isRange.value ? rangeStart.value : props.dueDate,
-  });
+  emit('change', { rule, start: props.startDate });
 }
 
 function selectMode(value: RepeatMode): void {
-  if (value !== mode.value) {
-    days.value = defaultDays(value);
-    if (value === 'range') ensureRange();
-  }
+  if (value !== mode.value) days.value = defaultDays(value);
   mode.value = value;
   emitChange();
 }
@@ -177,12 +137,6 @@ function toggleDay(day: number): void {
   days.value = has
     ? days.value.filter((item) => item !== day)
     : [...days.value, day].sort((a, b) => a - b);
-  emitChange();
-}
-
-function onRangePick(start: string, end: string): void {
-  rangeStart.value = start;
-  rangeEnd.value = end;
   emitChange();
 }
 
@@ -240,16 +194,6 @@ applyRule(props.rule);
       >
         {{ day }}
       </button>
-    </div>
-
-    <div v-if="isRange" class="repeat-range">
-      <div class="range-readout">{{ rangeLabel }}</div>
-      <MiniCalendar
-        mode="range"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-        @pick-range="onRangePick"
-      />
     </div>
   </div>
 </template>
@@ -310,22 +254,5 @@ applyRule(props.rule);
   background-color: var(--ld-accent);
   border-color: var(--ld-accent);
   color: var(--ld-on-accent);
-}
-
-.repeat-range {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.range-readout {
-  padding: 6px 10px;
-  background-color: var(--ld-bg-alt);
-  border: 1px solid var(--ld-line);
-  border-radius: var(--ld-radius);
-  font-size: var(--ld-fs-body-sm);
-  font-weight: 600;
-  color: var(--ld-ink);
-  font-variant-numeric: tabular-nums;
 }
 </style>
