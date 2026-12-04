@@ -109,14 +109,14 @@ npm run tauri:build    # NSIS .exe + MSI，产物在 src-tauri/target/release/bu
 
 已完成端到端验证：
 
-- `npm run check` 全绿：平台无关扫描 + `vue-tsc` + ESLint + **207 个测试**（Node 24 `node:sqlite` 真实 SQL）。
+- `npm run check` 全绿：平台无关扫描 + 字体令牌 + Prettier + `vue-tsc` + ESLint + **212 个测试**（Node 24 `node:sqlite` 真实 SQL）。
 - `vite build` 生产构建通过（题库大文件已拆成按需加载的 chunk）。
 - `cargo check` 与 release 编译通过（Rust 1.100.1 / Tauri 2.13 / rusqlite 0.32 bundled SQLite）。
 - `npm run tauri:dev` 原生窗口启动成功；`%APPDATA%\com.listdungeon.desktop\listdungeon-mock.db` 自动创建，直接读取确认：
   - `PRAGMA user_version = 19`（2026-12-02 实测；代码已升至 v20，下次启动自动迁移）
   - 15 张表（当时记录；v20 新增 `focus_break`，共 16 张）
   - mock 数据：20 个任务、36 张卡、70 条复习、144 条事件
-- 浏览器预览实测走通：新建任务、完成/撤销、拖拽排序、技能系导入、卡片复习评分、专注计时、主题切换。
+- 浏览器预览实测走通：新建任务、完成/撤销、拖拽排序、技能系导入、学习卡池、内置题库、卡片编辑与揭晓、卡片复习评分、专注计时、主题切换。
 - NSIS 安装包已产出：`src-tauri/target/release/bundle/nsis/ListDungeon_0.1.0_x64-setup.exe`（约 6.24 MiB）。
 
 安装包使用正式库 `listdungeon.db`，首次启动为空库；`tauri dev` 使用 `listdungeon-mock.db`，两者互不影响。
