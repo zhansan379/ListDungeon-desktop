@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
-import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import LdToast from '@/components/LdToast.vue';
 import FocusStartDialog from '@/components/focus/FocusStartDialog.vue';
@@ -161,6 +160,7 @@ function cycleDateSort(): void {
 }
 
 function setViewMode(mode: 'list' | 'calendar'): void {
+  boardView.value = false;
   viewMode.value = mode;
 }
 
@@ -462,26 +462,6 @@ watch(
       <div class="page-header-main">
         <div class="page-sub">{{ motto.text }}</div>
       </div>
-      <div class="page-header-actions">
-        <PixelButton
-          variant="ghost"
-          size="sm"
-          class="widget-btn"
-          title="打开桌面待办悬浮窗"
-          aria-label="打开桌面待办悬浮窗"
-          @click="toggleWidget"
-        >
-          <PixelIcon name="float" :size="15" aria-hidden="true" />
-        </PixelButton>
-        <PixelButton
-          v-if="questView.quadrantEnabled"
-          variant="ghost"
-          size="sm"
-          @click="toggleBoardView"
-        >
-          {{ boardView ? '列表视图' : '四象限看板' }}
-        </PixelButton>
-      </div>
     </header>
 
     <div
@@ -516,7 +496,7 @@ watch(
           <button
             v-if="!boardView && viewMode === 'list' && tab !== 'done'"
             type="button"
-            class="sort-btn"
+            class="tool-btn"
             :class="{ 'is-active': dateSort !== 'none' }"
             :title="sortTitle"
             :aria-label="sortTitle"
@@ -531,7 +511,6 @@ watch(
             />
           </button>
           <div
-            v-if="!boardView"
             ref="viewSegRef"
             class="segmented view-seg"
             role="group"
@@ -540,8 +519,8 @@ watch(
             <button
               type="button"
               class="segmented-item"
-              :class="{ 'is-active': viewMode === 'list' }"
-              :aria-pressed="viewMode === 'list'"
+              :class="{ 'is-active': !boardView && viewMode === 'list' }"
+              :aria-pressed="!boardView && viewMode === 'list'"
               title="列表视图"
               aria-label="列表视图"
               @click="setViewMode('list')"
@@ -551,15 +530,36 @@ watch(
             <button
               type="button"
               class="segmented-item"
-              :class="{ 'is-active': viewMode === 'calendar' }"
-              :aria-pressed="viewMode === 'calendar'"
+              :class="{ 'is-active': !boardView && viewMode === 'calendar' }"
+              :aria-pressed="!boardView && viewMode === 'calendar'"
               title="日历视图"
               aria-label="日历视图"
               @click="setViewMode('calendar')"
             >
               <PixelIcon name="calendar" :size="16" aria-hidden="true" />
             </button>
+            <button
+              v-if="questView.quadrantEnabled"
+              type="button"
+              class="segmented-item"
+              :class="{ 'is-active': boardView }"
+              :aria-pressed="boardView"
+              title="四象限看板"
+              aria-label="四象限看板"
+              @click="toggleBoardView"
+            >
+              <PixelIcon name="board" :size="16" aria-hidden="true" />
+            </button>
           </div>
+          <button
+            type="button"
+            class="tool-btn"
+            title="打开桌面待办悬浮窗"
+            aria-label="打开桌面待办悬浮窗"
+            @click="toggleWidget"
+          >
+            <PixelIcon name="float" :size="16" aria-hidden="true" />
+          </button>
         </div>
 
         <div v-if="tagFilters.length" class="tag-filter">
@@ -810,11 +810,6 @@ watch(
   height: 100%;
 }
 
-.widget-btn {
-  width: 30px;
-  padding: 0;
-}
-
 :global(body.is-reordering) {
   cursor: grabbing;
   user-select: none;
@@ -854,7 +849,7 @@ watch(
   font-size: var(--ld-fs-caption);
 }
 
-.sort-btn {
+.tool-btn {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -871,11 +866,11 @@ watch(
     border-color var(--ld-dur-feedback) var(--ld-ease-feedback);
 }
 
-.sort-btn:hover {
+.tool-btn:hover {
   border-color: var(--ld-accent);
 }
 
-.sort-btn.is-active {
+.tool-btn.is-active {
   background-color: var(--ld-accent-soft);
   border-color: var(--ld-accent);
 }
