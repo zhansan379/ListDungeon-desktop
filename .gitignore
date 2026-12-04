@@ -22,3 +22,6 @@ shots/
 
 # updater signing key (local only)
 src-tauri/.keys/
+
+# 本地 agent skills
+.opencode
