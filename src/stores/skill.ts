@@ -184,7 +184,7 @@ export const useSkillStore = defineStore('skill', () => {
     if (!current) return false;
     const trimmedFront = front.trim();
     const trimmedBack = back.trim();
-    if (!trimmedFront || !trimmedBack) return false;
+    if (!trimmedFront) return false;
 
     const result = await runAction(
       (database) =>

@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
+import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import type { CardWithState } from '@/data/services/skillService';
 import type { DeckRow } from '@/data/rows';
 import { parseFlashcard, splitAnswerLineText } from '@/utils/flashcardMarkdown';
@@ -55,6 +56,7 @@ const imageInputRef = ref<HTMLInputElement | null>(null);
 const imageOpen = ref(false);
 const imageUrl = ref('');
 const pickingImage = ref(false);
+const choiceOpen = ref(false);
 
 const answerSplit = computed(() => splitAnswerLineText(body.value));
 const questionText = computed(() =>
@@ -66,6 +68,7 @@ const charCount = computed(() => body.value.length);
 const preview = computed(() =>
   parseFlashcard(questionText.value, answerText.value),
 );
+const canReveal = computed(() => hasAnswer.value || preview.value.isChoice);
 
 function setViewMode(next: 'edit' | 'preview'): void {
   viewMode.value = next;
@@ -100,14 +103,28 @@ function insertCloze(): void {
   insert('{{填空}}');
 }
 
-function insertChoice(): void {
-  insert('\n\n- [ ] 选项 A\n- [ ] 选项 B\n- [x] 正确选项\n');
+const CHOICE_TEMPLATES = {
+  single: '\n\n- [ ] 选项 A\n- [ ] 选项 B\n- [ ] 选项 C\n- [x] 正确选项\n',
+  multiple:
+    '\n\n- [x] 正确选项 A\n- [x] 正确选项 B\n- [ ] 错误选项 C\n- [ ] 错误选项 D\n',
+  judge: '\n\n- [x] 正确\n- [ ] 错误\n',
+} as const;
+
+function toggleChoice(): void {
+  choiceOpen.value = !choiceOpen.value;
+  if (choiceOpen.value) imageOpen.value = false;
+}
+
+function insertChoice(kind: 'single' | 'multiple' | 'judge'): void {
+  insert(CHOICE_TEMPLATES[kind]);
+  choiceOpen.value = false;
 }
 
 function toggleImage(): void {
   imageOpen.value = !imageOpen.value;
   imageUrl.value = '';
   if (imageOpen.value) {
+    choiceOpen.value = false;
     void nextTick(() => imageInputRef.value?.focus());
   }
 }
@@ -169,7 +186,10 @@ async function save(): Promise<void> {
         nextBack,
         chapterId.value || null,
       );
-      if (!ok) return;
+      if (!ok) {
+        showToast(skill.error || '卡片添加失败');
+        return;
+      }
       showToast('卡片已添加');
     }
     emit('saved');
@@ -224,6 +244,11 @@ async function save(): Promise<void> {
           <div class="card-label">题面</div>
           <MarkdownBody :html="preview.questionHtml" />
         </div>
+        <FlashcardChoiceList
+          v-if="preview.isChoice"
+          :choices="preview.choices"
+          :revealed="previewRevealed"
+        />
         <div v-if="previewRevealed && hasAnswer" class="card-block is-answer">
           <div class="card-label">答案</div>
           <MarkdownBody :html="preview.answerHtml" />
@@ -232,7 +257,7 @@ async function save(): Promise<void> {
 
       <div class="preview-actions">
         <PixelButton
-          v-if="hasAnswer"
+          v-if="canReveal"
           size="sm"
           variant="ghost"
           @click="previewRevealed = !previewRevealed"
@@ -277,8 +302,37 @@ async function save(): Promise<void> {
         <button type="button" class="editor-tool" @click="insertCloze">
           挖空
         </button>
-        <button type="button" class="editor-tool" @click="insertChoice">
+        <button
+          type="button"
+          class="editor-tool"
+          :class="{ 'is-active': choiceOpen }"
+          @click="toggleChoice"
+        >
           选择题
+        </button>
+      </div>
+
+      <div v-if="choiceOpen" class="choice-panel">
+        <button
+          type="button"
+          class="editor-tool"
+          @click="insertChoice('single')"
+        >
+          单选题
+        </button>
+        <button
+          type="button"
+          class="editor-tool"
+          @click="insertChoice('multiple')"
+        >
+          多选题
+        </button>
+        <button
+          type="button"
+          class="editor-tool"
+          @click="insertChoice('judge')"
+        >
+          判断题
         </button>
       </div>
 
@@ -452,11 +506,18 @@ async function save(): Promise<void> {
   color: var(--ld-ink);
 }
 
-.image-panel {
+.image-panel,
+.choice-panel {
   margin-top: 8px;
   padding: 8px;
   background-color: var(--ld-bg-alt);
   border: 1px solid var(--ld-line);
+}
+
+.choice-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .image-input {

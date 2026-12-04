@@ -7,6 +7,7 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import PixelModal from '@/components/pixel/PixelModal.vue';
 import LdToast from '@/components/LdToast.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
+import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import SelectMenu from '@/components/SelectMenu.vue';
 import { useReviewStore } from '@/stores/review';
 import { useSkillStore } from '@/stores/skill';
@@ -308,6 +309,11 @@ onUnmounted(() => {
         <div class="card-face">
           <div class="card-label">问题</div>
           <MarkdownBody :html="parsed.questionHtml" />
+          <FlashcardChoiceList
+            v-if="parsed.isChoice"
+            :choices="parsed.choices"
+            :revealed="revealed"
+          />
         </div>
 
         <div v-if="revealed" class="card-answer">

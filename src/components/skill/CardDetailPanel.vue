@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
+import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import type { CardWithState } from '@/data/services/skillService';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
 
@@ -21,6 +22,7 @@ const preview = computed(() =>
   parseFlashcard(props.item.card.front, props.item.card.back),
 );
 const hasAnswer = computed(() => preview.value.answer.trim() !== '');
+const canReveal = computed(() => hasAnswer.value || preview.value.isChoice);
 const revealed = ref(false);
 
 watch(
@@ -59,9 +61,15 @@ watch(
       <MarkdownBody :html="preview.questionHtml" />
     </div>
 
+    <FlashcardChoiceList
+      v-if="preview.isChoice"
+      :choices="preview.choices"
+      :revealed="revealed"
+    />
+
     <div class="answer-bar">
       <PixelButton
-        v-if="hasAnswer"
+        v-if="canReveal"
         size="sm"
         variant="ghost"
         :aria-expanded="revealed"
