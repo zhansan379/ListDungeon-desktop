@@ -378,10 +378,13 @@ async function toggleListTask(task: TaskListItem): Promise<void> {
     return;
   }
   completingIds.value = [...completingIds.value, task.id];
-  const timer = setTimeout(() => {
+  const timer = setTimeout(async () => {
     completeTimers.delete(task.id);
-    completingIds.value = completingIds.value.filter((id) => id !== task.id);
-    void quest.toggleTask(task);
+    try {
+      await quest.toggleTask(task);
+    } finally {
+      completingIds.value = completingIds.value.filter((id) => id !== task.id);
+    }
   }, 260);
   completeTimers.set(task.id, timer);
 }
@@ -679,11 +682,12 @@ watch(
 
           <template v-else>
             <TransitionGroup
-              v-if="displayList.length > 0"
               name="task"
               tag="div"
               class="task-list"
-              :class="{ 'is-reordering': Boolean(draggingId) }"
+              :class="{
+                'is-reordering': Boolean(draggingId) || Boolean(dragOrder),
+              }"
             >
               <QuestTaskRow
                 v-for="task in displayList"

@@ -31,6 +31,21 @@
 - 成长页：学习节奏图例统一「新学」；预测柱加斜纹；柱条补原生 `title` 悬停值。
 - 设置页：「Rust 每 20 秒检查」改为不暴露实现细节的文案。
 
+## 动效接入（2026-12-05）
+
+预览：`shots/motion-preview/gallery.html`，源帧在 `shots/motion-preview/frames/`。
+
+- **任务列表**：`TransitionGroup`（`src/pages/QuestPage.vue`）做 enter/leave，
+  `desktop.css` 里的 `task-enter/leave/move` 控制时长；完成时先在列表里亮 260ms
+  勾选与 `+XP` 浮动，再写库让行退出；`prefers-reduced-motion` 下跳过延迟。
+  `QuestTaskRow` 新增 `completing` 状态与 `task-check-pop` / `task-xp-float`。
+- **复习**：`ReviewPage` 用 `review-swap` 做旧卡/新卡切换，`answer` 做答案揭晓，
+  `review-actions` 做评分按钮出现；评分按钮补 `:active` 缩放。
+- **成长图表**：`StudyChart` 的柱体用 `scaleY(0→1)` 入场，逐根 10ms 延迟；
+  预测柱保留斜纹；reduced-motion 下直接显示终态。
+- 新增动效令牌：`--ld-dur-enter: 180ms`、`--ld-dur-exit: 120ms`。
+- 未接入：页面切换、Toast 退场、专注场景漂移；这几项仍按预览确认流程处理。
+
 ## 优先级总表
 
 | # | 问题 | 页面 | 影响 | 建议 |
