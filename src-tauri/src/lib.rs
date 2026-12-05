@@ -165,7 +165,7 @@ fn db_exec(
     params: Vec<Value>,
 ) -> Result<(), String> {
     with_connection(&app, &state, &webview, &name, |conn| {
-        // SCHEMA_V1 等建库脚本是多条语句，必须走 execute_batch；
+        // SCHEMA 等建库脚本是多条语句，必须走 execute_batch；
         // BEGIN / COMMIT / 单条 DDL 仍走 prepare + execute，避免批量执行器影响事务边界。
         let trimmed = sql.trim();
         let semicolons = trimmed.matches(';').count();

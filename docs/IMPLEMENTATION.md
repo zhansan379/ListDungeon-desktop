@@ -25,10 +25,11 @@ src/stores  src/components  src/pages       ← 重写的 UI 层
 `SqlDriver` 契约保持原样：
 
 - `exec` / `all` / `get` / `close` / 可选 `flush`。
-- `AppDatabase`、`migrate.ts`、`schema.ts`、命令与查询**未修改**。
+- `AppDatabase`、`migrate.ts`、`schema.ts`、命令与查询与 uni-app 端保持同构。
+- 预发布阶段不做历史版本迁移：`migrate` 发现 `user_version` 与 `SCHEMA_VERSION` 不一致时，直接丢弃并重建本地库（所有数据都视为测试数据）。
 - Rust 侧单连接 `Mutex<HashMap<String, Connection>>`，事务天然连续；没有连接池。
 - `PRAGMA journal_mode = WAL` 在 Rust 里用 `query_row` 执行（它会返回一行结果，不能走 `execute`）。
-- `db_exec` 对多语句 SQL（`SCHEMA_V1`）走 `execute_batch`；`BEGIN` / `COMMIT` / 单条 DDL 仍走 `prepare + execute`，避免影响事务边界。这个分支是本次实现里最容易被忽略的坑。
+- `db_exec` 对多语句 SQL（`SCHEMA`）走 `execute_batch`；`BEGIN` / `COMMIT` / 单条 DDL 仍走 `prepare + execute`，避免影响事务边界。这个分支是本次实现里最容易被忽略的坑。
 - 开发期 mock 使用独立库名 `listdungeon-mock.db`，正式库 `listdungeon.db`，都放在 `app_data_dir`。
 
 ## 3. UI 路由

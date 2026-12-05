@@ -4,7 +4,6 @@ import { rmSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AppDatabase } from '../src/data/sqlite/appDatabase';
 import { SCHEMA_VERSION } from '../src/data/sqlite/migrate';
-import { SCHEMA_V1 } from '../src/data/sqlite/schema';
 import { NodeSqlDriver } from './helpers/nodeDriver';
 
 const TASK_INSERT = `INSERT INTO task (
@@ -159,31 +158,14 @@ describe('AppDatabase', () => {
     await db.close();
   });
 
-  it('migrates a v1 database to the current schema and backfills first review time', async () => {
+  it('rebuilds an outdated database instead of migrating', async () => {
     const driver = new NodeSqlDriver();
-    await driver.exec('PRAGMA foreign_keys = ON');
-    await driver.exec(SCHEMA_V1);
+    await driver.exec('CREATE TABLE legacy (id TEXT PRIMARY KEY)');
+    await driver.exec(`INSERT INTO legacy(id) VALUES ('old')`);
     await driver.exec('PRAGMA user_version = 1');
 
-    await driver.exec(
-      `INSERT INTO memory_state (
-         card_id, last_interval_days, due_at, schedule_id,
-         last_rating, review_count, stability, difficulty, retrievability, updated_at
-       ) VALUES ('c1',1,2000,'s1','good',1,NULL,NULL,NULL,1000)`,
-    );
-    await driver.exec(
-      `INSERT INTO review (
-         id, card_id, schedule_id, next_schedule_id, rating, reviewed_at,
-         elapsed_days, scheduled_interval_days, review_duration_ms,
-         stability_before, stability_after,
-         difficulty_before, difficulty_after, next_due_at,
-         is_reward_eligible, algo_version, device_id
-       ) VALUES ('r1','c1','s1','s2','good',1000,
-         NULL,NULL,NULL,NULL,NULL,NULL,NULL,2000,1,'mvp/v1','dev')`,
-    );
-
     const db = await AppDatabase.open(driver, {
-      deviceId: 'dev-migrate',
+      deviceId: 'dev-rebuild',
       appVersion: 'test',
     });
 
@@ -192,73 +174,26 @@ describe('AppDatabase', () => {
     );
     expect(version?.user_version).toBe(SCHEMA_VERSION);
 
-    const reviewColumns = await db.read((tx) =>
-      tx.all<{ name: string }>('PRAGMA table_info(review)'),
-    );
-    expect(reviewColumns.map((column) => column.name)).toContain('local_date');
-
-    const cardColumns = await db.read((tx) =>
-      tx.all<{ name: string }>('PRAGMA table_info(card)'),
-    );
-    expect(cardColumns.map((column) => column.name)).toContain('is_favorite');
-
-    const deckColumns = await db.read((tx) =>
-      tx.all<{ name: string }>('PRAGMA table_info(deck)'),
-    );
-    expect(deckColumns.map((column) => column.name)).toContain('builtin_id');
-    expect(deckColumns.map((column) => column.name)).toContain(
-      'builtin_version',
-    );
-    expect(cardColumns.map((column) => column.name)).toContain('chapter_id');
-    expect(cardColumns.map((column) => column.name)).toContain('sort_order');
-    expect(cardColumns.map((column) => column.name)).toContain(
-      'favorite_order',
-    );
-
-    const taskColumns = await db.read((tx) =>
-      tx.all<{ name: string }>('PRAGMA table_info(task)'),
-    );
-    expect(taskColumns.map((column) => column.name)).toContain('remind_at');
-    expect(taskColumns.map((column) => column.name)).toContain('repeat_rule');
-    expect(taskColumns.map((column) => column.name)).toContain('start_at');
-    expect(taskColumns.map((column) => column.name)).toContain('tags');
-
-    const stateColumns = await db.read((tx) =>
-      tx.all<{ name: string }>('PRAGMA table_info(memory_state)'),
-    );
-    expect(stateColumns.map((column) => column.name)).toContain(
-      'study_added_local_date',
-    );
-
-    const stepTable = await db.read((tx) =>
+    const legacy = await db.read((tx) =>
       tx.get<{ name: string }>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'task_step'`,
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'legacy'`,
       ),
     );
-    expect(stepTable?.name).toBe('task_step');
+    expect(legacy).toBeUndefined();
 
-    const focusColumns = await db.read((tx) =>
-      tx.all<{ name: string }>('PRAGMA table_info(focus_session)'),
-    );
-    expect(focusColumns.map((column) => column.name)).toContain('overtime_ms');
-    expect(focusColumns.map((column) => column.name)).toContain(
-      'suggested_break_ms',
-    );
-
-    const focusBreakTable = await db.read((tx) =>
+    const task = await db.read((tx) =>
       tx.get<{ name: string }>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'focus_break'`,
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'task'`,
       ),
     );
-    expect(focusBreakTable?.name).toBe('focus_break');
+    expect(task?.name).toBe('task');
 
-    const state = await db.read((tx) =>
-      tx.get<{ first_reviewed_at: number | null }>(
-        'SELECT first_reviewed_at FROM memory_state WHERE card_id = ?',
-        ['c1'],
+    const device = await db.read((tx) =>
+      tx.get<{ value: string }>(
+        `SELECT value FROM meta WHERE key = 'device_id'`,
       ),
     );
-    expect(state?.first_reviewed_at).toBe(1000);
+    expect(device?.value).toBe('dev-rebuild');
 
     await db.close();
   });
