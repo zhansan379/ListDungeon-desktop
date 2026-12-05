@@ -435,7 +435,7 @@ async function onReminderQuick(key: ReminderQuickKey): Promise<void> {
 
 function openCustomReminder(): void {
   const current = props.task?.remind_at ?? 0;
-  remindDraft.value = current > Date.now() ? current : Date.now() + 30 * 60_000;
+  remindDraft.value = current > Date.now() ? current : Date.now();
   picker.value = 'reminderCustom';
 }
 

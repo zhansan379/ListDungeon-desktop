@@ -24,7 +24,7 @@ const MINUTES = Array.from({ length: 60 }, (_, index) => index);
 const seed = computed(() =>
   Number.isFinite(props.initial) && props.initial > 0
     ? props.initial
-    : Date.now() + 30 * 60_000,
+    : Date.now(),
 );
 
 const date = ref(localDate(seed.value, zone));
