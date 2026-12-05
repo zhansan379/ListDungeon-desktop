@@ -821,7 +821,6 @@ onUnmounted(() => {
                   {{ t(option.labelKey) }}
                 </button>
               </div>
-              <div class="hint">{{ t('settings.retentionHint') }}</div>
             </div>
 
             <div v-if="settingsError" class="setting-error">
@@ -894,14 +893,12 @@ onUnmounted(() => {
                 }}
               </PixelButton>
             </div>
-            <div class="hint">{{ t('settings.clearHint') }}</div>
 
             <div v-if="dataMessage" class="data-message">{{ dataMessage }}</div>
           </section>
 
           <section class="panel sync-panel">
             <div class="panel-title">{{ t('settings.syncTitle') }}</div>
-            <div class="hint">{{ t('settings.syncHint') }}</div>
 
             <div class="sync-fields">
               <label class="sync-field is-wide">
@@ -1008,7 +1005,6 @@ onUnmounted(() => {
                 }}
               </PixelButton>
             </div>
-            <div class="hint">{{ t('settings.syncHintBottom') }}</div>
           </section>
         </div>
 
@@ -1103,7 +1099,6 @@ onUnmounted(() => {
                 </button>
               </div>
             </div>
-            <div v-else class="hint">{{ t('settings.tagEmpty') }}</div>
             <button
               v-if="taskTags.length > TAG_PREVIEW"
               type="button"
@@ -1116,7 +1111,6 @@ onUnmounted(() => {
                   : t('settings.tagExpand', { count: taskTags.length })
               }}
             </button>
-            <div class="hint list-hint">{{ t('settings.tagHint') }}</div>
             <div v-if="tagError" class="setting-error">{{ tagError }}</div>
           </section>
 
@@ -1200,7 +1194,6 @@ onUnmounted(() => {
                 <span class="setting-switch-knob" />
               </span>
             </button>
-            <div class="hint">{{ t('settings.quadrantHint') }}</div>
 
             <button
               type="button"
@@ -1214,7 +1207,6 @@ onUnmounted(() => {
                 <span class="setting-switch-knob" />
               </span>
             </button>
-            <div class="hint">{{ t('note.settingsHint') }}</div>
           </section>
 
           <section class="panel">
@@ -1268,7 +1260,6 @@ onUnmounted(() => {
                 <span class="setting-switch-knob" />
               </span>
             </button>
-            <div class="hint">{{ t('settings.adventureHint') }}</div>
           </section>
 
           <section class="panel">
@@ -1290,12 +1281,6 @@ onUnmounted(() => {
                 <span class="setting-switch-knob" />
               </span>
             </button>
-            <div class="hint">{{ t('settings.autostartHint') }}</div>
-
-            <div class="system-line">
-              <span>{{ t('settings.backgroundReminder') }}</span>
-              <span>{{ t('settings.reminderInterval') }}</span>
-            </div>
 
             <button
               type="button"
@@ -1311,7 +1296,6 @@ onUnmounted(() => {
                 <span class="setting-switch-knob" />
               </span>
             </button>
-            <div class="hint">{{ t('settings.reminderSoundHint') }}</div>
 
             <div class="shortcut-list">
               <div
@@ -1427,23 +1411,20 @@ onUnmounted(() => {
 
 <style scoped>
 .settings-page {
+  --ld-page-max: 1180px;
   height: 100%;
-}
-
-.page-inner {
-  max-width: 1180px;
 }
 
 .settings-columns {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--ld-space-14);
   align-items: start;
 }
 
 .settings-col {
   display: grid;
-  gap: 14px;
+  gap: var(--ld-space-14);
   align-content: start;
   min-width: 0;
 }
@@ -1508,7 +1489,7 @@ onUnmounted(() => {
 }
 
 .saved-hint {
-  margin-left: 8px;
+  margin-left: var(--ld-space-8);
   font-size: var(--ld-fs-micro);
   font-weight: 400;
   color: var(--ld-accent);
@@ -1519,7 +1500,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding: 10px 0;
+  padding: var(--ld-space-10) 0;
   background: none;
   border: 0;
   border-top: 1px dashed var(--ld-line);
@@ -1531,11 +1512,12 @@ onUnmounted(() => {
 }
 
 .panel-title + .setting-row {
+  padding-top: 0;
   border-top: none;
 }
 
 .setting-block {
-  padding: 10px 0;
+  padding: var(--ld-space-10) 0;
   border-top: 1px dashed var(--ld-line);
 }
 
@@ -1578,12 +1560,12 @@ onUnmounted(() => {
 .preset-row {
   display: flex;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: var(--ld-space-8);
 }
 
 .preset-chip {
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--ld-space-10);
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -1598,7 +1580,8 @@ onUnmounted(() => {
 }
 
 .plan-usage {
-  margin-top: 6px;
+  margin-top: var(--ld-space-8);
+  margin-bottom: var(--ld-space-10);
   font-size: var(--ld-fs-note);
   color: var(--ld-muted);
 }
@@ -1616,7 +1599,7 @@ onUnmounted(() => {
 }
 
 .setting-error {
-  margin-top: 8px;
+  margin-top: var(--ld-space-8);
   font-size: var(--ld-fs-note);
   color: var(--ld-danger-text);
 }
@@ -1677,12 +1660,13 @@ onUnmounted(() => {
 
 .setting-switch-knob {
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 50%;
+  left: calc(4px - var(--ld-stroke-w));
   width: 14px;
   height: 14px;
   background-color: var(--ld-surface);
   border-radius: 999px;
+  transform: translateY(-50%);
   transition: transform var(--ld-dur-move) var(--ld-ease-travel);
 }
 
@@ -1691,27 +1675,19 @@ onUnmounted(() => {
 }
 
 .setting-switch.is-on .setting-switch-knob {
-  transform: translateX(20px);
+  transform: translate(20px, -50%);
 }
 
 .panel-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--ld-space-8);
+  margin-top: var(--ld-space-12);
 }
 
 .panel-actions .link-btn {
   margin-top: 0;
-}
-
-.panel-actions + .hint {
-  margin-top: 8px;
-}
-
-.list-hint {
-  margin-top: 6px;
 }
 
 .setting-row:disabled {
@@ -1723,7 +1699,7 @@ onUnmounted(() => {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--ld-space-12);
   padding: 7px 0;
   border-top: 1px dashed var(--ld-line);
   font-size: var(--ld-fs-caption);
@@ -1747,7 +1723,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--ld-space-12);
   font-size: var(--ld-fs-caption);
   color: var(--ld-text);
 }
@@ -1765,8 +1741,8 @@ onUnmounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--ld-space-8);
+  margin-top: var(--ld-space-8);
 }
 
 .update-status {
@@ -1786,7 +1762,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 10px 0;
+  padding: var(--ld-space-10) 0;
 }
 
 .data-stat + .data-stat {
@@ -1809,7 +1785,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 0;
+  padding: var(--ld-space-8) 0;
   border-top: 1px dashed var(--ld-line);
 }
 
@@ -1824,7 +1800,7 @@ onUnmounted(() => {
 }
 
 .data-message {
-  margin-top: 8px;
+  margin-top: var(--ld-space-8);
   font-size: var(--ld-fs-note);
   line-height: 1.5;
   color: var(--ld-success);
@@ -1835,8 +1811,8 @@ onUnmounted(() => {
 .sync-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px 12px;
-  margin-top: 10px;
+  gap: var(--ld-space-10) var(--ld-space-12);
+  margin-top: var(--ld-space-10);
 }
 
 .sync-field {
@@ -1864,9 +1840,9 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0 0;
-  margin-top: 10px;
+  gap: var(--ld-space-12);
+  padding: var(--ld-space-10) 0 0;
+  margin-top: var(--ld-space-10);
   border-top: 1px dashed var(--ld-line);
 }
 
@@ -1881,7 +1857,7 @@ onUnmounted(() => {
 .tag-input {
   flex: 1;
   min-width: 0;
-  padding: 5px 8px;
+  padding: 5px var(--ld-space-8);
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -1896,7 +1872,7 @@ onUnmounted(() => {
 
 .tag-add {
   flex: none;
-  padding: 0 12px;
+  padding: 0 var(--ld-space-12);
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);

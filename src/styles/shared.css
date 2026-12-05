@@ -6,8 +6,8 @@
  */
 
 .error-box {
-  margin-top: 16px;
-  padding: 12px;
+  margin-top: var(--ld-space-16);
+  padding: var(--ld-space-12);
   background-color: var(--ld-danger-soft);
   border: 2px solid var(--ld-danger);
   border-radius: var(--ld-radius);
@@ -15,7 +15,7 @@
 
 .error-text {
   display: block;
-  margin-bottom: 10px;
+  margin-bottom: var(--ld-space-10);
   font-size: var(--ld-fs-caption);
   line-height: 1.5;
   color: var(--ld-danger-deep);
@@ -30,11 +30,11 @@
 }
 
 .modal-actions > *:first-child {
-  margin-right: 8px;
+  margin-right: var(--ld-space-8);
 }
 
 .levelup {
-  padding: 8px 0 18px;
+  padding: var(--ld-space-8) 0 var(--ld-space-18);
   text-align: center;
 }
 
@@ -42,7 +42,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   font-size: var(--ld-fs-page-title);
   font-weight: 700;
   color: var(--ld-accent);
@@ -64,7 +64,7 @@
   top: 72px;
   left: 50%;
   z-index: 200;
-  padding: 8px 16px;
+  padding: var(--ld-space-8) var(--ld-space-16);
   background-color: var(--ld-ink);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -91,7 +91,7 @@
 }
 
 .chapter-chip {
-  padding: 5px 9px;
+  padding: 5px var(--ld-space-8);
   margin: 0 6px 6px 0;
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
@@ -114,7 +114,7 @@
 
 /* 表单里的快捷选项（提醒时间、标签建议），任务编辑器与标签组件共用 */
 .quick-chip {
-  padding: 2px 8px;
+  padding: 2px var(--ld-space-8);
   background-color: var(--ld-bg-alt);
   border: 1px solid var(--ld-line);
   border-radius: 999px;

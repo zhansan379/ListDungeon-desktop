@@ -206,8 +206,8 @@ applyRule(props.rule);
 .repeat-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 8px 4px;
+  gap: var(--ld-space-8);
+  padding: var(--ld-space-8) var(--ld-space-8) 4px;
 }
 
 .repeat-modes {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import NoteDrawDialog from '@/components/note/NoteDrawDialog.vue';
 import type { NoteRow } from '@/data/rows';
 import { NOTE_COLORS, noteColorSpec, type NoteColor } from '@/domain/note';
 import {
@@ -30,6 +31,7 @@ const sheetEl = ref<HTMLElement | null>(null);
 const focused = ref(false);
 const empty = ref(true);
 const paletteOpen = ref(false);
+const drawOpen = ref(false);
 const menu = ref<{ x: number; y: number } | null>(null);
 const menuPos = ref({ left: 0, top: 0 });
 const menuPlaced = ref(false);
@@ -369,6 +371,7 @@ watch(
     // 切换便签前先把上一页尚未发出去的正文按旧 noteId 落给 store。
     flushPendingContent();
     contentNoteId = id;
+    drawOpen.value = false;
     writeHtml(props.note.content);
     active.value = {
       bold: false,
@@ -460,6 +463,17 @@ function insertImage(src: string): void {
     selectImage(last);
   }
   afterCommand();
+}
+
+function openDraw(): void {
+  captureSelection();
+  paletteOpen.value = false;
+  drawOpen.value = true;
+}
+
+function onDrawInsert(dataUrl: string): void {
+  drawOpen.value = false;
+  insertImage(dataUrl);
 }
 
 async function pickImage(): Promise<void> {
@@ -730,6 +744,16 @@ onUnmounted(() => {
       <button
         type="button"
         class="note-tool"
+        :aria-label="t('note.draw')"
+        :title="t('note.draw')"
+        @mousedown.prevent
+        @click="openDraw"
+      >
+        <PixelIcon name="pen" :size="18" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        class="note-tool"
         :aria-label="t('note.image')"
         :title="t('note.image')"
         @mousedown.prevent
@@ -819,6 +843,12 @@ onUnmounted(() => {
         </button>
       </div>
     </Teleport>
+
+    <NoteDrawDialog
+      :visible="drawOpen"
+      @close="drawOpen = false"
+      @insert="onDrawInsert"
+    />
   </div>
 </template>
 
@@ -837,7 +867,7 @@ onUnmounted(() => {
 .note-editor {
   flex: 1;
   min-height: 0;
-  padding: 26px 28px;
+  padding: var(--ld-space-26) var(--ld-space-28);
   overflow-y: auto;
   font-size: var(--ld-fs-reading);
   line-height: 1.72;
@@ -858,7 +888,7 @@ onUnmounted(() => {
   display: inline-block;
   max-width: calc(100% - 8px);
   height: auto;
-  margin: 4px 8px 4px 0;
+  margin: 4px var(--ld-space-8) 4px 0;
   vertical-align: bottom;
   border-radius: var(--ld-radius);
 }
@@ -912,7 +942,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 6px 10px;
+  padding: 6px var(--ld-space-10);
   border-top: 1px solid rgba(0, 0, 0, 0.12);
   border-bottom-left-radius: var(--ld-radius);
   border-bottom-right-radius: var(--ld-radius);
@@ -962,7 +992,7 @@ onUnmounted(() => {
   z-index: 20;
   display: flex;
   gap: 6px;
-  padding: 8px;
+  padding: var(--ld-space-8);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -998,7 +1028,7 @@ onUnmounted(() => {
 .note-ctx-colors {
   display: flex;
   gap: 6px;
-  padding: 4px 6px 8px;
+  padding: 4px 6px var(--ld-space-8);
 }
 
 .note-ctx-divider {
@@ -1010,7 +1040,7 @@ onUnmounted(() => {
 .note-ctx-item {
   display: block;
   width: 100%;
-  padding: 7px 10px;
+  padding: 7px var(--ld-space-10);
   background: transparent;
   border: none;
   border-radius: calc(var(--ld-radius) / 2);

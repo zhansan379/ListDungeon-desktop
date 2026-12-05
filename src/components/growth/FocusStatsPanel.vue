@@ -481,7 +481,7 @@ function go(path: string): void {
 .focus-periods-wrap {
   position: relative;
   width: fit-content;
-  margin-bottom: 10px;
+  margin-bottom: var(--ld-space-10);
 }
 
 .focus-range-popover {
@@ -491,7 +491,7 @@ function go(path: string): void {
   z-index: 200;
   width: 300px;
   max-width: calc(100vw - 48px);
-  padding: 8px;
+  padding: var(--ld-space-8);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   box-shadow: 0 10px 24px var(--ld-shadow);
@@ -556,7 +556,7 @@ function go(path: string): void {
 .focus-skel.is-line {
   flex: 1;
   height: 10px;
-  margin: 0 8px;
+  margin: 0 var(--ld-space-8);
 }
 
 .focus-skel-donut {
@@ -585,15 +585,15 @@ function go(path: string): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0 2px;
+  gap: var(--ld-space-12);
+  padding: var(--ld-space-12) 0 2px;
   font-size: var(--ld-fs-caption);
   color: var(--ld-muted);
 }
 
 .focus-summary {
   display: flex;
-  gap: 24px;
+  gap: var(--ld-space-24);
   margin-top: 4px;
 }
 
@@ -627,8 +627,8 @@ function go(path: string): void {
 .focus-distribution {
   display: flex;
   align-items: center;
-  gap: 20px;
-  margin-top: 16px;
+  gap: var(--ld-space-20);
+  margin-top: var(--ld-space-16);
 }
 
 .focus-donut {
@@ -657,7 +657,7 @@ function go(path: string): void {
 
 .focus-donut-center {
   position: absolute;
-  inset: 22px;
+  inset: var(--ld-space-22);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -712,7 +712,7 @@ function go(path: string): void {
 
 .focus-legend-value {
   flex: 0 0 auto;
-  margin-left: 8px;
+  margin-left: var(--ld-space-8);
   font-size: var(--ld-fs-micro);
   font-variant-numeric: tabular-nums;
   color: var(--ld-muted);
@@ -728,14 +728,14 @@ function go(path: string): void {
 }
 
 .focus-hours {
-  margin-top: 18px;
+  margin-top: var(--ld-space-18);
 }
 
 .focus-hours-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--ld-space-8);
 }
 
 .focus-hours-title {
@@ -753,7 +753,7 @@ function go(path: string): void {
   align-items: flex-end;
   gap: 2px;
   height: 120px;
-  margin-top: 8px;
+  margin-top: var(--ld-space-8);
   padding-bottom: 2px;
   border-bottom: 1px solid var(--ld-line);
 }

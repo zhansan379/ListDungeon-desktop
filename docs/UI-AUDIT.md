@@ -124,3 +124,25 @@
   reduced-motion 下为瞬时）。
 - 任务/卡片列表不引入虚拟化（拖拽排序需要真实 DOM 测量）。
 
+
+## 2026-12-05 · 栅格与间距令牌
+
+审计发现的问题不是个别页面，而是缺一套共享栅格：
+
+| # | 问题 | 处理 |
+| --- | --- | --- |
+| 1 | `theme.css` 有字号阶梯，没有间距令牌；999 条间距声明全是字面量，32 种档位 | 新增 `--ld-space-2…96`（2px 阶梯），54 个文件、671 处换成令牌 |
+| 2 | 页头与内容各写一套宽度：`page-header` 通栏贴左，`page-inner` 居中 780/1180/1280 | 新增 `--ld-page-max` + `--ld-page-gutter`；页头用 `padding-inline: max(gutter, (100% - page-max)/2 + gutter)` 自动对齐 |
+| 3 | 复习页标题 x=216、内容 x=228（1320 宽下差约 146px） | `ReviewPage` 设 `--ld-page-max: 820px`，stage 走同一公式；两档窗口实测对齐 |
+| 4 | 页头有三套实现（标准 / 成长页自绘 / 设置页没有） | 成长页删掉 `.growth-header-inner` 包装，设置页改用 `--ld-page-max: 1180px` |
+| 5 | 页头高度 40 / 54.7 / 50.7 三种 | `.page-header-main` 统一 `min-height: 32px`，页头固定 54（窄）/58（宽） |
+| 6 | 任务列表内边距 14px，与页头 20/28 错位 | 列表工具栏 / 标签栏 / 滚动区 / 快速添加改用 `--ld-page-gutter` |
+
+守门：`npm run check:spacing` 要求 ≥8px 的 `padding|margin|gap|inset` 使用 `--ld-space-*`
+（<8px 的光学补偿除外），已并入 `npm run check`。
+
+验收（1320×860 / 1040×680，`/quests` `/review` `/growth` `/settings`）：
+
+- 1320：页头标题 x=244，内容 x=244；复习页 386/386
+- 1040：页头标题 x=216，内容 x=216；复习页 228/228
+- 间距声明 881 条全部走令牌；`check` 全绿（286 tests）

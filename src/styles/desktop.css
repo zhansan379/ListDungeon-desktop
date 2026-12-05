@@ -82,9 +82,10 @@ a {
 
 .page-inner {
   width: 100%;
-  max-width: 780px;
+  max-width: var(--ld-page-max);
   margin: 0 auto;
-  padding: 28px 28px 48px;
+  padding: var(--ld-page-pad-top) var(--ld-page-gutter)
+    var(--ld-page-pad-bottom);
 }
 
 /* 可拖动分栏进行中：指针离开分界线也不闪烁。 */
@@ -105,7 +106,7 @@ body.is-resizing-pane * {
   flex: 0 0 216px;
   width: 216px;
   height: 100%;
-  padding: 18px 14px 14px;
+  padding: var(--ld-space-18) var(--ld-space-14) var(--ld-space-14);
   background-color: var(--ld-panel);
   border-right: var(--ld-stroke-w) solid var(--ld-stroke);
   overflow: hidden;
@@ -119,23 +120,23 @@ body.is-resizing-pane * {
 .app-sidebar.is-collapsed {
   flex-basis: 56px;
   width: 56px;
-  padding: 18px 10px 14px;
+  padding: var(--ld-space-18) var(--ld-space-10) var(--ld-space-14);
 }
 
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--ld-space-8);
   margin-top: 6px;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   width: 100%;
   min-height: 38px;
-  padding: 0 10px;
+  padding: 0 var(--ld-space-10);
   overflow: hidden;
   background: transparent;
   border: var(--ld-stroke-w) solid transparent;
@@ -214,17 +215,17 @@ body.is-resizing-pane * {
 
 .sidebar-foot {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: var(--ld-space-12);
 }
 
 .sidebar-toggle {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   width: 100%;
   min-height: 32px;
-  margin-bottom: 8px;
-  padding: 0 10px;
+  margin-bottom: var(--ld-space-8);
+  padding: 0 var(--ld-space-10);
   overflow: hidden;
   background: transparent;
   border: var(--ld-stroke-w) solid transparent;
@@ -310,9 +311,9 @@ body.is-resizing-pane * {
 .focus-pill {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--ld-space-8) var(--ld-space-10);
   background-color: var(--ld-ink);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -351,15 +352,25 @@ body.is-resizing-pane * {
 
 /* ---------- 页面头 ---------- */
 
+/* 页头与内容共用一条竖基准：页面设了 --ld-page-max 后，
+   左右留白自动加上内容栏的居中偏移，标题不会再贴着窗口左边。 */
 .page-header {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 14px 28px 12px;
+  gap: var(--ld-space-16);
+  padding-block: var(--ld-page-head-top) var(--ld-page-head-bottom);
+  padding-inline: max(
+    var(--ld-page-gutter),
+    calc((100% - var(--ld-page-max)) / 2 + var(--ld-page-gutter))
+  );
   border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
+/* 统一页头高度：副标题与右侧按钮都按同一行高居中，切页时内容不会上下跳。 */
 .page-header-main {
+  display: flex;
+  align-items: center;
+  min-height: var(--ld-space-32);
   min-width: 0;
 }
 
@@ -371,14 +382,14 @@ body.is-resizing-pane * {
 .page-header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   margin-left: auto;
 }
 
 /* ---------- 通用面板 / 表单 ---------- */
 
 .panel {
-  padding: 16px;
+  padding: var(--ld-space-16);
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -388,14 +399,14 @@ body.is-resizing-pane * {
 }
 
 .panel + .panel {
-  margin-top: 14px;
+  margin-top: var(--ld-space-14);
 }
 
 .panel-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: var(--ld-space-8);
+  margin-bottom: var(--ld-space-10);
   font-size: var(--ld-fs-section);
   font-weight: 700;
   color: var(--ld-ink);
@@ -408,7 +419,7 @@ body.is-resizing-pane * {
 }
 
 .field + .field {
-  margin-top: 14px;
+  margin-top: var(--ld-space-14);
 }
 
 .field-label {
@@ -422,7 +433,7 @@ body.is-resizing-pane * {
 .text-area,
 .select-input {
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--ld-space-8) var(--ld-space-10);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -437,7 +448,7 @@ body.is-resizing-pane * {
 }
 
 .select-input {
-  padding: 0 8px;
+  padding: 0 var(--ld-space-8);
 }
 
 .text-area {
@@ -468,7 +479,7 @@ body.is-resizing-pane * {
 
 .input-row {
   display: flex;
-  gap: 8px;
+  gap: var(--ld-space-8);
   align-items: center;
 }
 
@@ -522,13 +533,14 @@ body.is-resizing-pane * {
   position: relative;
   z-index: 1;
   min-height: 28px;
-  padding: 0 12px;
+  padding: 0 var(--ld-space-12);
   background: transparent;
   border: none;
   border-radius: 0;
   font-size: var(--ld-fs-caption);
   font-weight: 600;
   color: var(--ld-text-soft);
+  white-space: nowrap;
   cursor: pointer;
   transition: color var(--ld-dur-feedback) var(--ld-ease-feedback);
 }
@@ -556,9 +568,9 @@ body.is-resizing-pane * {
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--ld-space-10);
   width: 100%;
-  padding: 10px;
+  padding: var(--ld-space-10);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid transparent;
   border-radius: var(--ld-radius);
@@ -696,7 +708,7 @@ body.is-resizing-pane * {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 4px var(--ld-space-8);
   margin-top: 5px;
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
@@ -746,8 +758,8 @@ body.is-resizing-pane * {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 40px 20px;
+  gap: var(--ld-space-10);
+  padding: var(--ld-space-40) var(--ld-space-20);
   text-align: center;
   font-size: var(--ld-fs-caption);
   color: var(--ld-muted);
@@ -827,7 +839,7 @@ body.theme-paper *::-webkit-scrollbar-thumb {
 .ctx-item {
   display: block;
   width: 100%;
-  padding: 7px 10px;
+  padding: 7px var(--ld-space-10);
   background: transparent;
   border: none;
   border-radius: 0;
@@ -861,20 +873,12 @@ body.theme-paper *::-webkit-scrollbar-thumb {
   .app-sidebar {
     flex-basis: 196px;
     width: 196px;
-    padding: 14px 10px;
+    padding: var(--ld-space-14) var(--ld-space-10);
   }
 
   .nav-item {
-    padding: 0 8px;
-    gap: 8px;
-  }
-
-  .page-header {
-    padding: 12px 20px 10px;
-  }
-
-  .page-inner {
-    padding: 22px 20px 40px;
+    padding: 0 var(--ld-space-8);
+    gap: var(--ld-space-8);
   }
 }
 

@@ -105,26 +105,24 @@ onMounted(() => {
 
 <template>
   <div class="growth-page page-scroll">
-    <header class="page-header growth-header">
-      <div class="growth-header-inner">
-        <div class="page-header-main">
-          <div class="page-sub">
-            {{
-              isAdventure
-                ? t('growth.subtitleAdventure')
-                : t('growth.subtitlePlain')
-            }}
-          </div>
+    <header class="page-header">
+      <div class="page-header-main">
+        <div class="page-sub">
+          {{
+            isAdventure
+              ? t('growth.subtitleAdventure')
+              : t('growth.subtitlePlain')
+          }}
         </div>
-        <div class="page-header-actions">
-          <PixelButton variant="ghost" size="sm" @click="refresh">
-            {{ t('growth.refresh') }}
-          </PixelButton>
-        </div>
+      </div>
+      <div class="page-header-actions">
+        <PixelButton variant="ghost" size="sm" @click="refresh">
+          {{ t('growth.refresh') }}
+        </PixelButton>
       </div>
     </header>
 
-    <div class="page-inner growth-inner">
+    <div class="page-inner">
       <div v-if="loading && !data" class="empty" role="status">
         {{ t('growth.loading') }}
       </div>
@@ -284,33 +282,14 @@ onMounted(() => {
 
 <style scoped>
 .growth-page {
-  --growth-max: 1280px;
+  --ld-page-max: 1280px;
   height: 100%;
-}
-
-/* 宽窗口下头部与内容同宽，避免标题贴左、内容居中。 */
-.growth-header {
-  padding: 0;
-}
-
-.growth-header-inner {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-  max-width: var(--growth-max);
-  margin: 0 auto;
-  padding: 14px 28px 12px;
-}
-
-.growth-inner {
-  max-width: var(--growth-max);
 }
 
 .level-panel {
   display: flex;
-  gap: 24px;
-  padding: 20px;
+  gap: var(--ld-space-24);
+  padding: var(--ld-space-20);
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   box-shadow:
@@ -332,8 +311,8 @@ onMounted(() => {
 .level-row {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  margin: 4px 0 8px;
+  gap: var(--ld-space-10);
+  margin: 4px 0 var(--ld-space-8);
 }
 
 .level-num {
@@ -351,7 +330,7 @@ onMounted(() => {
 .level-foot {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--ld-space-12);
   margin-top: 6px;
   font-size: var(--ld-fs-micro);
   color: var(--ld-text-soft);
@@ -359,7 +338,7 @@ onMounted(() => {
 
 .level-foot-right {
   display: inline-flex;
-  gap: 12px;
+  gap: var(--ld-space-12);
   font-variant-numeric: tabular-nums;
 }
 
@@ -373,7 +352,7 @@ onMounted(() => {
 
 /* 普通模式藏起等级与经验，四格统计铺满整行。 */
 .level-panel.is-plain {
-  padding: 16px 20px;
+  padding: var(--ld-space-16) var(--ld-space-20);
 }
 
 .level-panel.is-plain .level-stats {
@@ -382,7 +361,7 @@ onMounted(() => {
 }
 
 .level-stat {
-  padding: 10px 12px;
+  padding: var(--ld-space-10) var(--ld-space-12);
   background-color: var(--ld-surface);
 }
 
@@ -409,8 +388,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-top: 14px;
+  gap: var(--ld-space-16);
+  margin-top: var(--ld-space-14);
 }
 
 .growth-start-title {
@@ -423,15 +402,15 @@ onMounted(() => {
 .growth-columns {
   display: grid;
   grid-template-columns: minmax(0, 2.1fr) minmax(300px, 1fr);
-  gap: 14px;
+  gap: var(--ld-space-14);
   align-items: start;
-  margin-top: 14px;
+  margin-top: var(--ld-space-14);
 }
 
 .growth-col-main,
 .growth-col-side {
   display: grid;
-  gap: 14px;
+  gap: var(--ld-space-14);
   align-content: start;
   min-width: 0;
 }
@@ -439,7 +418,7 @@ onMounted(() => {
 /* 经验来源 + 掌握分布合成一列，单栏时才能和专注统计并排。 */
 .growth-side-stack {
   display: grid;
-  gap: 14px;
+  gap: var(--ld-space-14);
   align-content: start;
   min-width: 0;
 }
@@ -453,16 +432,10 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0 2px;
+  gap: var(--ld-space-12);
+  padding: var(--ld-space-12) 0 2px;
   font-size: var(--ld-fs-caption);
   color: var(--ld-muted);
-}
-
-@media (max-width: 1180px) {
-  .growth-header-inner {
-    padding: 12px 20px 10px;
-  }
 }
 
 @media (max-width: 1099px) {

@@ -631,7 +631,7 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
 
 <style scoped>
 .quest-archive {
-  padding-bottom: 8px;
+  padding-bottom: var(--ld-space-8);
 }
 
 .archive-empty {
@@ -639,7 +639,7 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 48px 16px;
+  padding: var(--ld-space-48) var(--ld-space-16);
   font-size: var(--ld-fs-caption);
   color: var(--ld-muted);
   text-align: center;
@@ -652,12 +652,12 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
 
 /* 日历下方保留空态说明，不再用空白页替换整块日历。 */
 .archive-empty.is-inline {
-  padding: 16px 12px 8px;
+  padding: var(--ld-space-16) var(--ld-space-12) var(--ld-space-8);
 }
 
 .archive-calendar {
   margin-top: 4px;
-  padding: 10px 10px 6px;
+  padding: var(--ld-space-10) var(--ld-space-10) 6px;
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -955,17 +955,17 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
 }
 
 .archive-selected {
-  margin-top: 14px;
+  margin-top: var(--ld-space-14);
 }
 
 .archive-group {
-  margin-bottom: 12px;
+  margin-bottom: var(--ld-space-12);
 }
 
 .archive-group-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   width: 100%;
   padding: 7px 2px;
   background: transparent;

@@ -99,8 +99,8 @@ function apply(date: string | null): void {
   width: 100%;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: var(--ld-space-10);
+  padding: var(--ld-space-8) var(--ld-space-10);
   background: transparent;
   border: 0;
   border-top: 1px solid var(--ld-line);

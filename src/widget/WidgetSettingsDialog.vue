@@ -174,8 +174,8 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: var(--ld-space-8);
+  margin-bottom: var(--ld-space-8);
 }
 
 .widget-setting-label {
@@ -194,7 +194,7 @@ watch(
 
 .widget-setting-divider {
   height: 1px;
-  margin: 12px 0;
+  margin: var(--ld-space-12) 0;
   background-color: rgba(255, 255, 255, 0.12);
 }
 
@@ -202,14 +202,14 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--ld-space-8);
   font-size: var(--ld-fs-micro);
   color: var(--wg-muted);
   cursor: pointer;
 }
 
 .widget-setting-toggle + .widget-setting-toggle {
-  margin-top: 10px;
+  margin-top: var(--ld-space-10);
 }
 
 .widget-checkbox {

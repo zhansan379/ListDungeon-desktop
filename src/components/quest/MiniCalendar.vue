@@ -206,7 +206,7 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--ld-space-8);
 }
 
 .mini-cal-title {

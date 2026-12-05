@@ -347,8 +347,8 @@ onBeforeUnmount(stopTracking);
   display: flex;
   flex-shrink: 0;
   align-items: baseline;
-  gap: 8px;
-  padding: 4px 2px 8px;
+  gap: var(--ld-space-8);
+  padding: 4px 2px var(--ld-space-8);
 }
 
 .board-title {
@@ -427,7 +427,7 @@ onBeforeUnmount(stopTracking);
   flex-shrink: 0;
   align-items: center;
   gap: 6px;
-  padding: 8px 10px 6px;
+  padding: var(--ld-space-8) var(--ld-space-10) 6px;
   background-color: var(--q-soft);
   border-bottom: 1px solid var(--ld-line);
 }
@@ -514,13 +514,13 @@ onBeforeUnmount(stopTracking);
 }
 
 .focus-head {
-  padding: 10px 12px;
+  padding: var(--ld-space-10) var(--ld-space-12);
 }
 
 .focus-list {
   flex: 1;
   min-height: 0;
-  padding: 8px;
+  padding: var(--ld-space-8);
   overflow-y: auto;
 }
 
@@ -529,7 +529,7 @@ onBeforeUnmount(stopTracking);
   align-items: flex-start;
   gap: 7px;
   margin-bottom: 5px;
-  padding: 7px 8px;
+  padding: 7px var(--ld-space-8);
   background-color: var(--ld-surface);
   border: 1px solid transparent;
   border-radius: var(--ld-radius);
@@ -624,7 +624,7 @@ onBeforeUnmount(stopTracking);
 }
 
 .cell-empty {
-  padding: 18px 6px;
+  padding: var(--ld-space-18) 6px;
   font-size: var(--ld-fs-micro);
   color: var(--ld-faint);
   text-align: center;

@@ -156,7 +156,7 @@ onMounted(() => {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 28px 40px;
+  padding: var(--ld-space-16) var(--ld-space-28) var(--ld-space-40);
 }
 
 :global(body.is-reordering) {
@@ -167,8 +167,8 @@ onMounted(() => {
 .favorite-row {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 12px 10px;
+  gap: var(--ld-space-12);
+  padding: var(--ld-space-12) var(--ld-space-10);
   border-bottom: 1px dashed var(--ld-line);
   cursor: grab;
 }
@@ -283,8 +283,8 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 96px 28px;
+  gap: var(--ld-space-10);
+  padding: var(--ld-space-96) var(--ld-space-28);
   text-align: center;
 }
 
@@ -316,9 +316,9 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-top: 16px;
-  padding: 10px 12px;
+  gap: var(--ld-space-12);
+  margin-top: var(--ld-space-16);
+  padding: var(--ld-space-10) var(--ld-space-12);
   font-size: var(--ld-fs-caption);
   color: var(--ld-danger-deep);
   background-color: var(--ld-danger-soft);
@@ -327,8 +327,8 @@ onMounted(() => {
 
 @media (max-width: 1180px) {
   .favorites-pane {
-    padding-right: 18px;
-    padding-left: 18px;
+    padding-right: var(--ld-space-18);
+    padding-left: var(--ld-space-18);
   }
 }
 </style>

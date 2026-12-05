@@ -152,7 +152,7 @@ watch(
   width: 100%;
   max-width: 900px;
   margin: 0 auto;
-  padding: 18px 28px 48px;
+  padding: var(--ld-space-18) var(--ld-space-28) var(--ld-space-48);
 }
 
 /* 顶栏一行：左边记忆状态，右边操作；关闭固定在右上角，不参与换行。 */
@@ -161,9 +161,9 @@ watch(
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding-right: 34px;
-  padding-bottom: 12px;
+  gap: var(--ld-space-8) var(--ld-space-16);
+  padding-right: var(--ld-space-32);
+  padding-bottom: var(--ld-space-12);
   border-bottom: var(--ld-stroke-w) solid var(--ld-line);
 }
 
@@ -172,7 +172,7 @@ watch(
   flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: 2px var(--ld-space-8);
   min-width: 0;
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
@@ -235,15 +235,15 @@ watch(
 
 /* 正反面收进一张阅读卡，宽面板下不会贴着左上角散开。 */
 .card-sheet {
-  margin-top: 20px;
-  padding: 24px 28px;
+  margin-top: var(--ld-space-20);
+  padding: var(--ld-space-24) var(--ld-space-28);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-line);
   border-radius: var(--ld-radius);
 }
 
 .card-block {
-  margin-top: 18px;
+  margin-top: var(--ld-space-18);
 }
 
 .card-block.is-question {
@@ -256,8 +256,8 @@ watch(
 }
 
 .card-block.is-answer {
-  margin-top: 20px;
-  padding-top: 16px;
+  margin-top: var(--ld-space-20);
+  padding-top: var(--ld-space-16);
   border-top: var(--ld-stroke-w) dashed var(--ld-line);
 }
 
@@ -271,8 +271,8 @@ watch(
 .answer-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 18px;
+  gap: var(--ld-space-10);
+  margin-top: var(--ld-space-18);
 }
 
 .answer-empty {
@@ -282,11 +282,11 @@ watch(
 
 @media (max-width: 1180px) {
   .card-detail {
-    padding: 14px 18px 40px;
+    padding: var(--ld-space-14) var(--ld-space-18) var(--ld-space-40);
   }
 
   .card-sheet {
-    padding: 20px;
+    padding: var(--ld-space-20);
   }
 }
 </style>

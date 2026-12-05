@@ -739,8 +739,8 @@ onUnmounted(() => {
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 16px 22px;
+  gap: var(--ld-space-14);
+  padding: var(--ld-space-16) var(--ld-space-22);
 }
 
 .focus-back {
@@ -760,7 +760,7 @@ onUnmounted(() => {
 }
 
 .focus-mode {
-  padding: 2px 10px;
+  padding: 2px var(--ld-space-10);
   font-size: var(--ld-fs-micro);
   letter-spacing: 1px;
   color: rgba(255, 255, 255, 0.9);
@@ -771,7 +771,7 @@ onUnmounted(() => {
 
 .focus-sound {
   min-height: 24px;
-  padding: 1px 9px;
+  padding: 1px var(--ld-space-8);
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 999px;
@@ -786,7 +786,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 5px;
   min-height: 24px;
-  padding: 1px 10px;
+  padding: 1px var(--ld-space-10);
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 999px;
@@ -822,9 +822,9 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: var(--ld-space-14);
   margin: auto;
-  padding: 32px;
+  padding: var(--ld-space-32);
   text-align: center;
 }
 
@@ -898,8 +898,8 @@ onUnmounted(() => {
 .focus-done-hint {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 3px 5px 3px 12px;
+  gap: var(--ld-space-10);
+  padding: 3px 5px 3px var(--ld-space-12);
   background-color: rgba(12, 16, 24, 0.42);
   border: 1px solid rgba(245, 255, 171, 0.35);
   border-radius: 999px;
@@ -913,7 +913,7 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   margin-top: 6px;
 }
 
@@ -950,9 +950,9 @@ onUnmounted(() => {
 .result-stats {
   display: flex;
   align-items: stretch;
-  gap: 10px;
+  gap: var(--ld-space-10);
   margin: 4px 0;
-  padding: 12px 16px;
+  padding: var(--ld-space-12) var(--ld-space-16);
   background-color: rgba(12, 16, 24, 0.42);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: var(--ld-radius);
@@ -960,7 +960,7 @@ onUnmounted(() => {
 
 .result-stat {
   min-width: 74px;
-  padding: 0 8px;
+  padding: 0 var(--ld-space-8);
 }
 
 .result-num {

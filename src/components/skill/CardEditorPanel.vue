@@ -463,7 +463,7 @@ async function save(): Promise<void> {
 <style scoped>
 .card-editor {
   box-sizing: border-box;
-  padding: 24px 28px 48px;
+  padding: var(--ld-space-24) var(--ld-space-28) var(--ld-space-48);
 }
 
 .card-editor.is-expanded {
@@ -473,7 +473,7 @@ async function save(): Promise<void> {
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 18px 28px 24px;
+  padding: var(--ld-space-18) var(--ld-space-28) var(--ld-space-24);
   overflow-y: auto;
   background-color: var(--ld-bg);
 }
@@ -537,9 +537,9 @@ async function save(): Promise<void> {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 12px;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
+  gap: var(--ld-space-10) var(--ld-space-12);
+  margin-bottom: var(--ld-space-16);
+  padding-bottom: var(--ld-space-12);
   border-bottom: var(--ld-stroke-w) solid var(--ld-line);
 }
 
@@ -547,7 +547,7 @@ async function save(): Promise<void> {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   min-width: 0;
 }
 
@@ -569,7 +569,7 @@ async function save(): Promise<void> {
 }
 
 .editor-mode-btn {
-  padding: 3px 10px;
+  padding: 3px var(--ld-space-10);
   background: transparent;
   border: 0;
   border-radius: calc(var(--ld-radius) - 3px);
@@ -589,7 +589,7 @@ async function save(): Promise<void> {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   margin-left: auto;
 }
 
@@ -631,14 +631,14 @@ async function save(): Promise<void> {
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 4px 12px;
+  gap: 4px var(--ld-space-12);
 }
 
 /* 输入区做成一张卡，焦点环落在卡片上，避免整块大边框。 */
 .editor-sheet {
   display: flex;
   min-height: 0;
-  padding: 16px 18px;
+  padding: var(--ld-space-16) var(--ld-space-18);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -679,7 +679,7 @@ async function save(): Promise<void> {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
+  gap: var(--ld-space-8) var(--ld-space-12);
   margin-top: 2px;
 }
 
@@ -706,7 +706,7 @@ async function save(): Promise<void> {
 }
 
 .editor-tool {
-  padding: 4px 10px;
+  padding: 4px var(--ld-space-10);
   background-color: var(--ld-panel);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -724,8 +724,8 @@ async function save(): Promise<void> {
 
 .image-panel,
 .choice-panel {
-  margin-top: 8px;
-  padding: 8px;
+  margin-top: var(--ld-space-8);
+  padding: var(--ld-space-8);
   background-color: var(--ld-bg-alt);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -765,7 +765,7 @@ async function save(): Promise<void> {
 
 .chapter-chip {
   flex: none;
-  padding: 4px 10px;
+  padding: 4px var(--ld-space-10);
   background-color: var(--ld-panel);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -776,7 +776,7 @@ async function save(): Promise<void> {
 }
 
 .editor-chapters {
-  margin-top: 14px;
+  margin-top: var(--ld-space-14);
 }
 
 .chapter-chip.is-active {
@@ -796,7 +796,7 @@ async function save(): Promise<void> {
   width: 100%;
   max-width: 820px;
   margin: 0 auto;
-  padding: 24px 28px;
+  padding: var(--ld-space-24) var(--ld-space-28);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -808,7 +808,7 @@ async function save(): Promise<void> {
 }
 
 .card-block {
-  margin-top: 18px;
+  margin-top: var(--ld-space-18);
 }
 
 .card-block.is-question {
@@ -816,7 +816,7 @@ async function save(): Promise<void> {
 }
 
 .card-block.is-answer {
-  padding-top: 14px;
+  padding-top: var(--ld-space-14);
   border-top: var(--ld-stroke-w) dashed var(--ld-line);
 }
 
@@ -831,8 +831,8 @@ async function save(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  margin-top: 14px;
+  gap: var(--ld-space-10);
+  margin-top: var(--ld-space-14);
 }
 
 .preview-empty {
@@ -842,7 +842,7 @@ async function save(): Promise<void> {
 
 @media (max-width: 1180px) {
   .card-editor {
-    padding: 18px 18px 40px;
+    padding: var(--ld-space-18) var(--ld-space-18) var(--ld-space-40);
   }
 }
 </style>

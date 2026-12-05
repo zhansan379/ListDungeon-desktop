@@ -1319,7 +1319,8 @@ onUnmounted(() => {
   justify-content: center;
   width: 100%;
   height: 100%;
-  padding: clamp(24px, 5vh, 64px) clamp(24px, 5vw, 72px);
+  padding: clamp(var(--ld-space-24), 5vh, var(--ld-space-64))
+    clamp(var(--ld-space-24), 5vw, var(--ld-space-72));
   box-sizing: border-box;
   background-color: rgba(8, 10, 14, 0.58);
   user-select: none;
@@ -1345,15 +1346,15 @@ onUnmounted(() => {
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 16px 20px 14px;
+  gap: var(--ld-space-16);
+  padding: var(--ld-space-16) var(--ld-space-20) var(--ld-space-14);
   border-bottom: var(--ld-stroke-w) solid var(--ld-line);
 }
 
 .switcher-heading {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   min-width: 0;
 }
 
@@ -1409,9 +1410,9 @@ onUnmounted(() => {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
-  margin: 12px 20px 0;
-  padding: 0 10px;
+  gap: var(--ld-space-8);
+  margin: var(--ld-space-12) var(--ld-space-20) 0;
+  padding: 0 var(--ld-space-10);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -1464,8 +1465,8 @@ onUnmounted(() => {
   flex-shrink: 0;
   align-items: center;
   gap: 6px;
-  margin: 10px 20px 0;
-  padding: 6px 8px;
+  margin: var(--ld-space-10) var(--ld-space-20) 0;
+  padding: 6px var(--ld-space-8);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -1475,7 +1476,7 @@ onUnmounted(() => {
   flex: 1;
   min-width: 0;
   height: 30px;
-  padding: 0 8px;
+  padding: 0 var(--ld-space-8);
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -1494,7 +1495,7 @@ onUnmounted(() => {
 .switcher-inline-btn {
   flex: none;
   min-height: 30px;
-  padding: 0 12px;
+  padding: 0 var(--ld-space-12);
   background-color: var(--ld-accent);
   border: var(--ld-stroke-w) solid var(--ld-accent);
   border-radius: var(--ld-radius);
@@ -1521,7 +1522,7 @@ onUnmounted(() => {
   flex: none;
   max-width: 120px;
   overflow: hidden;
-  padding: 1px 8px;
+  padding: 1px var(--ld-space-8);
   background-color: var(--ld-hover);
   border: var(--ld-stroke-w) solid var(--ld-line);
   border-radius: 999px;
@@ -1535,7 +1536,7 @@ onUnmounted(() => {
   display: flex;
   flex: 1;
   min-height: 0;
-  margin-top: 12px;
+  margin-top: var(--ld-space-12);
   border-top: var(--ld-stroke-w) solid var(--ld-line);
 }
 
@@ -1545,7 +1546,7 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 2px;
   width: 190px;
-  padding: 10px;
+  padding: var(--ld-space-10);
   overflow-y: auto;
   border-right: var(--ld-stroke-w) solid var(--ld-line);
 }
@@ -1553,9 +1554,9 @@ onUnmounted(() => {
 .switcher-category {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   min-height: 34px;
-  padding: 0 8px;
+  padding: 0 var(--ld-space-8);
   background: transparent;
   border: 0;
   border-radius: var(--ld-radius);
@@ -1579,7 +1580,7 @@ onUnmounted(() => {
 .switcher-category-divider {
   flex: none;
   height: 1px;
-  margin: 6px 8px;
+  margin: 6px var(--ld-space-8);
   background-color: var(--ld-line);
 }
 
@@ -1629,17 +1630,17 @@ onUnmounted(() => {
 .switcher-list {
   flex: 1;
   min-width: 0;
-  padding: 10px;
+  padding: var(--ld-space-10);
   overflow-y: auto;
 }
 
 .switcher-task {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--ld-space-12);
   width: 100%;
   min-height: 52px;
-  padding: 8px 12px;
+  padding: var(--ld-space-8) var(--ld-space-12);
   background: transparent;
   border: var(--ld-stroke-w) solid transparent;
   border-radius: var(--ld-radius);
@@ -1679,7 +1680,7 @@ onUnmounted(() => {
 .switcher-task-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   min-width: 0;
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
@@ -1705,7 +1706,7 @@ onUnmounted(() => {
 }
 
 .switcher-empty {
-  margin: 24px 12px;
+  margin: var(--ld-space-24) var(--ld-space-12);
   font-size: var(--ld-fs-caption);
   color: var(--ld-muted);
 }
@@ -1714,9 +1715,9 @@ onUnmounted(() => {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--ld-space-12);
   width: 300px;
-  padding: 18px;
+  padding: var(--ld-space-18);
   overflow-y: auto;
   border-left: var(--ld-stroke-w) solid var(--ld-line);
 }
@@ -1749,7 +1750,7 @@ onUnmounted(() => {
 
 .switcher-detail-row {
   display: flex;
-  gap: 10px;
+  gap: var(--ld-space-10);
   font-size: var(--ld-fs-caption);
   line-height: 1.6;
   color: var(--ld-text-soft);
@@ -1849,7 +1850,7 @@ onUnmounted(() => {
 }
 
 .switcher-steps-empty {
-  margin: -2px 0 0 54px;
+  margin: -2px 0 0 var(--ld-space-56);
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
 }
@@ -1861,7 +1862,7 @@ onUnmounted(() => {
 .switcher-primary {
   min-height: 38px;
   margin-top: auto;
-  padding: 0 14px;
+  padding: 0 var(--ld-space-14);
   background-color: var(--ld-accent);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -1883,8 +1884,8 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px 16px;
-  padding: 10px 20px;
+  gap: var(--ld-space-8) var(--ld-space-16);
+  padding: var(--ld-space-10) var(--ld-space-20);
   border-top: var(--ld-stroke-w) solid var(--ld-line);
 }
 
@@ -1910,7 +1911,7 @@ onUnmounted(() => {
 
 @media (max-width: 900px) {
   .switcher-root {
-    padding: 12px;
+    padding: var(--ld-space-12);
   }
 
   .switcher-panel {

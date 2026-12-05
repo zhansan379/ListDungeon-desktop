@@ -113,8 +113,8 @@ function confirm(): void {
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
+  gap: var(--ld-space-8);
+  margin-top: var(--ld-space-14);
 }
 
 .number-field {
@@ -129,7 +129,7 @@ function confirm(): void {
 
 .number-unit {
   flex-shrink: 0;
-  margin-left: 8px;
+  margin-left: var(--ld-space-8);
   font-size: var(--ld-fs-body-sm);
   color: var(--ld-muted);
 }

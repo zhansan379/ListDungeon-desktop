@@ -132,12 +132,9 @@ function decodeEntities(text: string): string {
   });
 }
 
-/** 用于列表预览：图片算作「图片」，其余只留文字。 */
-export function notePlainText(html: string | null | undefined): string {
-  const source = String(html ?? '');
-  if (!source) return '';
-  const hasImage = /<img\b/i.test(source);
-  const text = decodeEntities(
+/** 去掉标签后只剩文字，不含「图片」占位。 */
+function noteTextOnly(source: string): string {
+  return decodeEntities(
     source
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<\/(div|p)>/gi, '\n')
@@ -147,21 +144,72 @@ export function notePlainText(html: string | null | undefined): string {
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{2,}/g, '\n')
     .trim();
+}
+
+/** 用于列表预览：图片算作「图片」，其余只留文字。 */
+export function notePlainText(html: string | null | undefined): string {
+  const source = String(html ?? '');
+  if (!source) return '';
+  const text = noteTextOnly(source);
   if (text) return text;
-  return hasImage ? '图片' : '';
+  return /<img\b/i.test(source) ? '图片' : '';
 }
 
 const PREVIEW_SAMPLE = 4000;
+const PARTIAL_TAG = /<[^>]*$/;
+const PARTIAL_ENTITY = /&(?:#x?[0-9a-f]*|[a-z]*)$/i;
+
+function countImages(source: string): number {
+  return (source.match(/<img\b/gi) ?? []).length;
+}
+
+function firstImageSrc(source: string): string | null {
+  const tag = /<img\b[^>]*>/i.exec(source);
+  if (!tag) return null;
+  const src = /\bsrc\s*=\s*"([^"]+)"/i.exec(tag[0])?.[1];
+  return src && DATA_IMAGE.test(src) ? src : null;
+}
+
+export interface NotePreviewInfo {
+  text: string;
+  images: number;
+  thumb: string | null;
+}
+
+/**
+ * 列表预览：有文字就显示文字，没有文字但有图片就带回第一张图做缩略图。
+ * 图片的 data URL 常比采样长度还长，先截断会把半截标签当成正文，所以截完再补一刀。
+ */
+export function notePreviewInfo(
+  html: string | null | undefined,
+  max = 90,
+): NotePreviewInfo {
+  const source = String(html ?? '');
+  if (!source) return { text: '', images: 0, thumb: null };
+  const sample = source
+    .slice(0, PREVIEW_SAMPLE)
+    .replace(PARTIAL_TAG, '')
+    .replace(PARTIAL_ENTITY, '');
+  const text = noteTextOnly(sample).replace(/\s+/g, ' ').trim();
+  if (text) {
+    return {
+      text: text.length > max ? `${text.slice(0, max)}…` : text,
+      images: 0,
+      thumb: null,
+    };
+  }
+  const images = countImages(source);
+  return {
+    text: '',
+    images,
+    thumb: images > 0 ? firstImageSrc(source) : null,
+  };
+}
 
 export function notePreview(html: string | null | undefined, max = 90): string {
-  const source = String(html ?? '');
-  if (!source) return '';
-  // 列表只需要前几行；大文本不要整篇走正则和实体解码。
-  const text = notePlainText(source.slice(0, PREVIEW_SAMPLE))
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (text) return text.length > max ? `${text.slice(0, max)}…` : text;
-  return /<img\b/i.test(source) ? '图片' : '';
+  const info = notePreviewInfo(html, max);
+  if (info.text) return info.text;
+  return info.images > 0 ? '图片' : '';
 }
 
 export function noteHasContent(html: string | null | undefined): boolean {

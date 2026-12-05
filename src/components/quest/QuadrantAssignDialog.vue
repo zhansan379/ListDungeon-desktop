@@ -152,7 +152,7 @@ async function confirm(): Promise<void> {
 .assign {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--ld-space-8);
 }
 
 .assign-summary {
@@ -171,8 +171,8 @@ async function confirm(): Promise<void> {
 .assign-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
+  gap: var(--ld-space-8);
+  padding: var(--ld-space-8);
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--ld-line);
@@ -247,7 +247,7 @@ async function confirm(): Promise<void> {
 }
 
 .assign-empty {
-  padding: 22px 8px;
+  padding: var(--ld-space-22) var(--ld-space-8);
   font-size: var(--ld-fs-caption);
   color: var(--ld-muted);
   text-align: center;
@@ -257,7 +257,7 @@ async function confirm(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--ld-space-8);
 }
 
 .assign-all {

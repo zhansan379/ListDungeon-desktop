@@ -43,7 +43,7 @@ const kindLabel = computed(() => {
 
 <style scoped>
 .choice-block {
-  margin-top: 12px;
+  margin-top: var(--ld-space-12);
 }
 
 .choice-list {
@@ -55,9 +55,9 @@ const kindLabel = computed(() => {
 .choice-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   min-height: 40px;
-  padding: 7px 10px;
+  padding: 7px var(--ld-space-10);
   background-color: var(--ld-bg-alt);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);

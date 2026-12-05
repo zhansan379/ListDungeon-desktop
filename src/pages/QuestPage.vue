@@ -13,7 +13,6 @@ import QuadrantAssignDialog from '@/components/quest/QuadrantAssignDialog.vue';
 import DetailResizer from '@/components/DetailResizer.vue';
 import { useQuestStore } from '@/stores/quest';
 import { useFocusStore } from '@/stores/focus';
-import { useMottoStore } from '@/stores/motto';
 import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
 import { openFloatingWidget } from '@/platform/floatingWidget';
 import { parseTaskTags } from '@/domain/taskMeta';
@@ -39,7 +38,6 @@ const { t } = useI18n();
 const { showXp } = useUiMode();
 const quest = useQuestStore();
 const focus = useFocusStore();
-const motto = useMottoStore();
 const questView = useQuestViewPrefsStore();
 const { colorOf: tagColorOf } = useTaskTags();
 const route = useRoute();
@@ -540,7 +538,6 @@ function onKeydown(event: KeyboardEvent): void {
 onMounted(async () => {
   window.addEventListener('click', onGlobalClick);
   window.addEventListener('keydown', onKeydown);
-  motto.roll();
   await quest.init();
   const taskId = route.query.task;
   if (typeof taskId === 'string' && taskId) {
@@ -571,20 +568,14 @@ watch(
 
 <template>
   <div class="quest-page">
-    <header class="page-header">
-      <div class="page-header-main">
-        <div class="page-sub">{{ motto.text }}</div>
-      </div>
-    </header>
-
     <div
       ref="layoutRef"
       class="quest-layout"
       :style="{ '--detail-w': `${detailWidth}px` }"
     >
       <section class="list-pane" :class="{ 'is-wide': !detailOpen }">
-        <div class="list-toolbar">
-          <div v-if="!boardView" ref="tabSegRef" class="segmented">
+        <div class="list-toolbar" :class="{ 'is-board': boardView }">
+          <div v-if="!boardView" ref="tabSegRef" class="segmented tab-seg">
             <button
               v-for="item in tabItems"
               :key="item.key"
@@ -597,32 +588,34 @@ watch(
               <span class="seg-count">{{ item.count }}</span>
             </button>
           </div>
-          <input
-            v-model="query"
-            class="text-input search-input"
-            type="search"
-            :placeholder="t('quest.index.searchPlaceholder')"
-            :aria-label="t('quest.index.searchAria')"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <button
-            v-if="!boardView && viewMode === 'list' && tab !== 'done'"
-            type="button"
-            class="tool-btn"
-            :class="{ 'is-active': dateSort !== 'none' }"
-            :title="sortTitle"
-            :aria-label="sortTitle"
-            :aria-pressed="dateSort !== 'none'"
-            @click="cycleDateSort"
-          >
-            <PixelIcon
-              :name="sortIcon"
-              :size="16"
-              :tone="dateSort === 'none' ? 'soft' : 'accent'"
-              aria-hidden="true"
+          <div class="search-field">
+            <input
+              v-model="query"
+              class="text-input search-input"
+              type="search"
+              :placeholder="t('quest.index.searchPlaceholder')"
+              :aria-label="t('quest.index.searchAria')"
+              autocomplete="off"
+              spellcheck="false"
             />
-          </button>
+            <button
+              v-if="!boardView && viewMode === 'list' && tab !== 'done'"
+              type="button"
+              class="tool-btn sort-btn"
+              :class="{ 'is-active': dateSort !== 'none' }"
+              :title="sortTitle"
+              :aria-label="sortTitle"
+              :aria-pressed="dateSort !== 'none'"
+              @click="cycleDateSort"
+            >
+              <PixelIcon
+                :name="sortIcon"
+                :size="16"
+                :tone="dateSort === 'none' ? 'soft' : 'accent'"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
           <div
             ref="viewSegRef"
             class="segmented view-seg"
@@ -666,7 +659,7 @@ watch(
           </div>
           <button
             type="button"
-            class="tool-btn"
+            class="tool-btn widget-btn"
             :title="t('quest.index.openWidget')"
             :aria-label="t('quest.index.openWidget')"
             @click="toggleWidget"
@@ -958,6 +951,8 @@ watch(
   width: auto;
   min-width: 0;
   min-height: 0;
+  /* 工具栏按列表栏自身宽度换行，详情栏拖宽时也能跟着收。 */
+  container: quest-list / inline-size;
 }
 
 .list-pane.is-wide {
@@ -968,8 +963,8 @@ watch(
 .list-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 14px 8px;
+  gap: var(--ld-space-8);
+  padding: var(--ld-space-12) var(--ld-page-gutter) var(--ld-space-8);
 }
 
 .search-input {
@@ -977,6 +972,11 @@ watch(
   min-width: 0;
   flex: 1;
   font-size: var(--ld-fs-caption);
+}
+
+/* 宽窗口下拆掉包装层，输入框和排序按钮仍在工具栏同一行里排。 */
+.search-field {
+  display: contents;
 }
 
 .tool-btn {
@@ -1018,6 +1018,62 @@ watch(
   padding: 0;
 }
 
+/* 列表栏被详情栏挤窄时排成两行：页签和视图按钮在上，搜索和排序在下。
+   用网格固定两行，页签再长也只在自己那一格内横向滚动，不会把按钮挤到下下行。
+   放在 .search-input 之后，保证行内样式覆盖上面的一行写法。 */
+@container quest-list (max-width: 600px) {
+  .list-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    row-gap: 6px;
+  }
+
+  .tab-seg {
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: start;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tab-seg::-webkit-scrollbar {
+    display: none;
+  }
+
+  .view-seg {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .widget-btn {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  /* 搜索和排序整体占一行，输入框吃满剩余宽度。 */
+  .search-field {
+    display: flex;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: var(--ld-space-8);
+  }
+
+  .sort-btn {
+    flex: none;
+  }
+
+  /* 四象限没有页签和排序按钮，搜索直接和视图按钮挤一行。 */
+  .list-toolbar.is-board .search-field {
+    grid-row: 1;
+    grid-column: 1;
+  }
+}
+
 .seg-count {
   margin-left: 4px;
   font-size: var(--ld-fs-micro);
@@ -1029,7 +1085,7 @@ watch(
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  padding: 4px 14px 8px;
+  padding: var(--ld-space-4) var(--ld-page-gutter) var(--ld-space-8);
 }
 
 .filter-chip {
@@ -1037,7 +1093,7 @@ watch(
   align-items: center;
   gap: 4px;
   min-height: 24px;
-  padding: 1px 8px;
+  padding: 1px var(--ld-space-8);
   background-color: var(--ld-bg-alt);
   border: 1px solid var(--ld-line);
   border-radius: 999px;
@@ -1084,16 +1140,16 @@ watch(
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 14px 24px;
+  padding: var(--ld-space-4) var(--ld-page-gutter) var(--ld-space-24);
 }
 
 .quick-add {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
-  margin: 0 14px 14px;
-  padding: 0 12px;
+  gap: var(--ld-space-8);
+  margin: 0 var(--ld-page-gutter) var(--ld-space-14);
+  padding: 0 var(--ld-space-12);
   min-height: 44px;
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
@@ -1130,7 +1186,7 @@ watch(
 
 .quick-add-btn {
   flex-shrink: 0;
-  padding: 5px 10px;
+  padding: 5px var(--ld-space-10);
   background-color: var(--ld-accent);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   font: inherit;
@@ -1141,8 +1197,8 @@ watch(
 }
 
 .list-error {
-  margin-bottom: 10px;
-  padding: 8px;
+  margin-bottom: var(--ld-space-10);
+  padding: var(--ld-space-8);
   font-size: var(--ld-fs-caption);
   color: var(--ld-danger-deep);
   background-color: var(--ld-danger-soft);

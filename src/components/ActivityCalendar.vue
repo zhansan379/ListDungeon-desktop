@@ -238,8 +238,8 @@ watch(
 
 <style scoped>
 .cal-panel {
-  margin-top: 10px;
-  padding: 12px 14px 10px;
+  margin-top: var(--ld-space-10);
+  padding: var(--ld-space-12) var(--ld-space-14) var(--ld-space-10);
 }
 
 .cal-host {
@@ -341,7 +341,7 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 10px;
+  margin-top: var(--ld-space-10);
 }
 
 .cal-info {

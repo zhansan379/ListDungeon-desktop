@@ -238,7 +238,7 @@ function onMenu(event: MouseEvent): void {
 .task-head {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--ld-space-10);
 }
 
 .task-head .task-title {

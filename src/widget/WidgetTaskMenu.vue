@@ -98,7 +98,7 @@ const { t } = useI18n();
 .widget-menu-item {
   display: block;
   width: 100%;
-  padding: 7px 10px;
+  padding: 7px var(--ld-space-10);
   background-color: transparent;
   border: 0;
   font-size: var(--ld-fs-caption);

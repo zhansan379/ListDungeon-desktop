@@ -226,13 +226,13 @@ function barLabel(bar: StudyChartBar): string {
 
 <style scoped>
 .study-chart {
-  margin-top: 12px;
+  margin-top: var(--ld-space-12);
 }
 
 .study-legend {
   display: flex;
-  gap: 14px;
-  margin-bottom: 8px;
+  gap: var(--ld-space-14);
+  margin-bottom: var(--ld-space-8);
 }
 
 .study-legend-item {
@@ -402,7 +402,7 @@ function barLabel(bar: StudyChartBar): string {
   display: flex;
   justify-content: space-between;
   margin-top: 4px;
-  padding-left: 26px;
+  padding-left: var(--ld-space-26);
 }
 
 .study-axis-x-label {

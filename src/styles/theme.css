@@ -139,6 +139,43 @@ body,
   --ld-fs-md-4: 15px;
   --ld-fs-md-5: 14px;
   --ld-fs-md-6: 13px;
+  /* 间距阶梯：4px 为主，2px 一档是给 2px 描边留的光学补偿。
+     界面里 ≥8px 的 padding / margin / gap / inset 必须写 var(--ld-space-*)，
+     scripts/check-spacing.mjs 会拦住漏网的字面量。 */
+  --ld-space-2: 2px;
+  --ld-space-4: 4px;
+  --ld-space-6: 6px;
+  --ld-space-8: 8px;
+  --ld-space-10: 10px;
+  --ld-space-12: 12px;
+  --ld-space-14: 14px;
+  --ld-space-16: 16px;
+  --ld-space-18: 18px;
+  --ld-space-20: 20px;
+  --ld-space-22: 22px;
+  --ld-space-24: 24px;
+  --ld-space-26: 26px;
+  --ld-space-28: 28px;
+  --ld-space-32: 32px;
+  --ld-space-36: 36px;
+  --ld-space-40: 40px;
+  --ld-space-44: 44px;
+  --ld-space-48: 48px;
+  --ld-space-56: 56px;
+  --ld-space-64: 64px;
+  --ld-space-72: 72px;
+  --ld-space-80: 80px;
+  --ld-space-88: 88px;
+  --ld-space-96: 96px;
+  /* 页面栅格：页头与内容共用同一条左基准线。
+     页面根节点可覆盖 --ld-page-max（如阅读栏 820、仪表盘 1280），
+     页头会按同一宽度自动补上居中偏移。 */
+  --ld-page-max: 100%;
+  --ld-page-gutter: 28px;
+  --ld-page-pad-top: 28px;
+  --ld-page-pad-bottom: 48px;
+  --ld-page-head-top: 14px;
+  --ld-page-head-bottom: 12px;
   /* 形态：羊皮卷保持像素直角和深描边 */
   --ld-stroke-w: 2px;
   --ld-stroke: var(--ld-ink);
@@ -276,8 +313,8 @@ body,
 
 /* 晴空主题：待办做成圆角胶囊行，未完成浅灰底，已完成整行晴空 */
 .theme-adaptly.ld-page .task-row {
-  margin: 0 0 8px;
-  padding: 12px;
+  margin: 0 0 var(--ld-space-8);
+  padding: var(--ld-space-12);
   background-color: #ffffff;
   border-bottom: none;
   border-radius: 16px;
@@ -411,7 +448,7 @@ body,
 }
 
 .theme-paper.settings-page .ld-panel {
-  padding: 10px 10px 12px;
+  padding: var(--ld-space-10) var(--ld-space-10) var(--ld-space-12);
 }
 
 /* 按钮：像素切角 + 内高光/底部暗边 */
@@ -434,8 +471,8 @@ body,
 
 /* 任务行改成纸卡 */
 .theme-paper.ld-page .task-row {
-  padding: 10px;
-  margin-bottom: 8px;
+  padding: var(--ld-space-10);
+  margin-bottom: var(--ld-space-8);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   border-bottom: 1px solid var(--ld-line);
@@ -507,4 +544,17 @@ body,
   font-synthesis: weight style;
   -webkit-font-smoothing: auto;
   text-rendering: auto;
+}
+
+/* 窄窗口：页面留白收紧一档（与 desktop.css 的 1180 断点一致）。 */
+@media (max-width: 1180px) {
+  :root,
+  body,
+  .ld-page {
+    --ld-page-gutter: 20px;
+    --ld-page-pad-top: 22px;
+    --ld-page-pad-bottom: 40px;
+    --ld-page-head-top: 12px;
+    --ld-page-head-bottom: 10px;
+  }
 }

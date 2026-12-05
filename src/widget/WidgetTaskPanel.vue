@@ -803,7 +803,7 @@ onUnmounted(() => {
   flex: none;
   align-items: center;
   width: 100%;
-  padding: 9px 10px;
+  padding: var(--ld-space-8) var(--ld-space-10);
   background-color: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 0;
@@ -859,7 +859,7 @@ onUnmounted(() => {
   flex: none;
   align-items: center;
   gap: 6px;
-  padding: 9px 12px 4px;
+  padding: var(--ld-space-8) var(--ld-space-12) 4px;
 }
 
 .widget-section-icon {
@@ -889,8 +889,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 7px;
   height: 34px;
-  margin: 4px 10px 8px;
-  padding: 0 9px;
+  margin: 4px var(--ld-space-10) var(--ld-space-8);
+  padding: 0 var(--ld-space-8);
   background-color: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 0;
@@ -931,7 +931,7 @@ onUnmounted(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 8px 10px;
+  padding: 0 var(--ld-space-8) var(--ld-space-10);
 }
 
 .widget-list::-webkit-scrollbar {
@@ -957,8 +957,8 @@ onUnmounted(() => {
 .widget-task {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  padding: 7px 8px;
+  gap: var(--ld-space-8);
+  padding: 7px var(--ld-space-8);
   border-radius: 0;
   transition:
     background-color var(--ld-dur-feedback) var(--ld-ease-feedback),
@@ -1114,7 +1114,7 @@ onUnmounted(() => {
 }
 
 .widget-empty {
-  padding: 36px 16px;
+  padding: var(--ld-space-36) var(--ld-space-16);
   font-size: var(--ld-fs-caption);
   text-align: center;
   color: var(--wg-muted);

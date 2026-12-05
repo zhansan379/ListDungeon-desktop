@@ -36,8 +36,8 @@
 
 .widget-error {
   flex-shrink: 0;
-  margin: 0 10px 8px;
-  padding: 6px 9px;
+  margin: 0 var(--ld-space-10) var(--ld-space-8);
+  padding: 6px var(--ld-space-8);
   background-color: rgba(224, 90, 78, 0.18);
   border: 1px solid rgba(224, 90, 78, 0.45);
   border-radius: 0;
@@ -82,7 +82,7 @@
   display: flex;
   align-items: safe center;
   justify-content: center;
-  padding: 18px;
+  padding: var(--ld-space-18);
   overflow-y: auto;
   overscroll-behavior: contain;
   background-color: rgba(0, 0, 0, 0.42);
@@ -94,7 +94,7 @@
   max-height: calc(100vh - 36px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px 14px 16px;
+  padding: var(--ld-space-12) var(--ld-space-14) var(--ld-space-16);
   background-color: var(--wg-dialog);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 0;
@@ -104,15 +104,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: var(--ld-space-8);
+  margin-bottom: var(--ld-space-12);
   font-size: var(--ld-fs-caption);
   font-weight: 700;
   letter-spacing: 1px;
 }
 
 .widget-dialog-text {
-  margin: 0 0 14px;
+  margin: 0 0 var(--ld-space-14);
   font-size: var(--ld-fs-caption);
   line-height: 1.6;
   word-break: break-word;
@@ -121,7 +121,7 @@
 
 .widget-dialog-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--ld-space-8);
 }
 
 .widget-root button:focus-visible,

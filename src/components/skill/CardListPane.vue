@@ -1063,8 +1063,8 @@ function isOverdue(item: CardWithState): boolean {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 10px;
-  padding: 12px 14px 6px;
+  gap: 6px var(--ld-space-10);
+  padding: var(--ld-space-12) var(--ld-space-14) 6px;
 }
 
 .card-pane-title {
@@ -1094,7 +1094,7 @@ function isOverdue(item: CardWithState): boolean {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 14px 2px;
+  padding: 4px var(--ld-space-14) 2px;
 }
 
 .view-seg {
@@ -1130,7 +1130,7 @@ function isOverdue(item: CardWithState): boolean {
   flex: 1;
   height: 32px;
   min-width: 0;
-  padding: 0 12px 0 33px;
+  padding: 0 var(--ld-space-12) 0 var(--ld-space-32);
   font-size: var(--ld-fs-body-sm);
   background-color: var(--ld-bg-alt);
   border-color: transparent;
@@ -1170,7 +1170,7 @@ function isOverdue(item: CardWithState): boolean {
   gap: 4px;
   height: 36px;
   margin-top: 0;
-  padding: 0 8px 0 6px;
+  padding: 0 var(--ld-space-8) 0 6px;
   border: 0;
   border-radius: 0;
 }
@@ -1282,7 +1282,7 @@ function isOverdue(item: CardWithState): boolean {
 }
 
 .chapter-empty {
-  padding: 8px 12px 10px;
+  padding: var(--ld-space-8) var(--ld-space-12) var(--ld-space-10);
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
 }
@@ -1292,7 +1292,7 @@ function isOverdue(item: CardWithState): boolean {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 4px 14px 2px;
+  padding: 4px var(--ld-space-14) 2px;
 }
 
 .pool-tools {
@@ -1307,7 +1307,7 @@ function isOverdue(item: CardWithState): boolean {
   align-items: center;
   gap: 6px;
   min-height: 26px;
-  padding: 0 8px;
+  padding: 0 var(--ld-space-8);
   background-color: transparent;
   border: 0;
   border-radius: var(--ld-radius);
@@ -1342,7 +1342,7 @@ function isOverdue(item: CardWithState): boolean {
 .pool-toolbar-end {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   margin-left: auto;
 }
 
@@ -1354,7 +1354,7 @@ function isOverdue(item: CardWithState): boolean {
 
 .pool-apply {
   min-height: 26px;
-  padding: 0 12px;
+  padding: 0 var(--ld-space-12);
   background-color: var(--ld-accent);
   border: 0;
   border-radius: var(--ld-radius);
@@ -1377,7 +1377,7 @@ function isOverdue(item: CardWithState): boolean {
 /* 卡池分类：整行等分的下划线标签，替代原来的胶囊按钮。 */
 .pool-tabs {
   display: flex;
-  padding: 0 14px;
+  padding: 0 var(--ld-space-14);
   border-bottom: 1px solid var(--ld-line);
 }
 
@@ -1429,8 +1429,8 @@ function isOverdue(item: CardWithState): boolean {
 }
 
 .pool-warning {
-  margin: 0 14px 6px;
-  padding: 5px 8px;
+  margin: 0 var(--ld-space-14) 6px;
+  padding: 5px var(--ld-space-8);
   font-size: var(--ld-fs-micro);
   line-height: 1.5;
   color: var(--ld-warn-deep);
@@ -1442,16 +1442,16 @@ function isOverdue(item: CardWithState): boolean {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 8px 24px;
+  padding: 0 var(--ld-space-8) var(--ld-space-24);
 }
 
 .card-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   width: 100%;
   min-height: 40px;
-  padding: 0 10px 0 6px;
+  padding: 0 var(--ld-space-10) 0 6px;
   background-color: transparent;
   border: 0;
   border-radius: 0;
@@ -1462,7 +1462,7 @@ function isOverdue(item: CardWithState): boolean {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   min-width: 0;
   min-height: 38px;
   padding: 0;

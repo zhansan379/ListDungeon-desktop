@@ -55,7 +55,7 @@ const view = computed(() => confirmRequest.value ?? lastRequest.value);
 .confirm-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 18px;
+  gap: var(--ld-space-8);
+  margin-top: var(--ld-space-18);
 }
 </style>

@@ -15,7 +15,7 @@ const props = withDefaults(
     /** 叠在其他弹窗之上时提高层级（如全局确认框） */
     zIndex?: number;
     /** 表单类弹窗使用更宽的版心 */
-    size?: 'md' | 'lg';
+    size?: 'md' | 'lg' | 'xl';
   }>(),
   { closeable: true, zIndex: 100, size: 'md' },
 );
@@ -106,7 +106,7 @@ onUnmounted(() => {
   display: flex;
   align-items: safe center;
   justify-content: center;
-  padding: 24px;
+  padding: var(--ld-space-24);
   overflow-y: auto;
   overscroll-behavior: contain;
   background-color: var(--ld-mask);
@@ -120,7 +120,7 @@ onUnmounted(() => {
 .modal {
   width: 100%;
   max-width: 360px;
-  padding: 16px;
+  padding: var(--ld-space-16);
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -134,6 +134,14 @@ onUnmounted(() => {
   max-width: 560px;
 }
 
+.modal.is-xl {
+  width: calc(100vw - 48px);
+  max-width: 1600px;
+  height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+
 .modal.is-closing {
   animation: ld-modal-out 0.18s ease-in both;
 }
@@ -142,7 +150,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 10px;
+  padding-bottom: var(--ld-space-10);
   border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
@@ -173,12 +181,20 @@ onUnmounted(() => {
 }
 
 .body {
-  padding-top: 12px;
+  padding-top: var(--ld-space-12);
 }
 
 .modal.is-lg .body {
   max-height: min(70vh, 620px);
   overflow-y: auto;
+}
+
+.modal.is-xl .body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
 }
 
 @keyframes ld-mask-in {

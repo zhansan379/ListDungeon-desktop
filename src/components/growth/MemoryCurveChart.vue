@@ -227,7 +227,7 @@ const summary = computed(() => {
 .memory-curve-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
+  gap: 6px var(--ld-space-18);
   margin-top: 6px;
 }
 

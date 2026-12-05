@@ -468,6 +468,7 @@ onUnmounted(() => {
 
 <style scoped>
 .review-page {
+  --ld-page-max: 820px;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -481,8 +482,8 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 40px;
+  gap: var(--ld-space-10);
+  padding: var(--ld-space-40);
   color: var(--ld-danger-deep);
 }
 
@@ -490,14 +491,17 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   flex: 1;
+  width: 100%;
+  max-width: var(--ld-page-max);
   min-height: 0;
-  padding: 22px 32px 28px;
+  margin-inline: auto;
+  padding: var(--ld-space-22) var(--ld-page-gutter) var(--ld-space-28);
 }
 
 .review-progress {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   max-width: 820px;
   width: 100%;
   margin: 0 auto;
@@ -532,8 +536,8 @@ onUnmounted(() => {
   max-width: 820px;
   min-height: 0;
   flex: 1;
-  margin: 16px auto 0;
-  padding: 24px 28px;
+  margin: var(--ld-space-16) auto 0;
+  padding: var(--ld-space-24) var(--ld-space-28);
   overflow-y: auto;
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
@@ -575,7 +579,7 @@ onUnmounted(() => {
 }
 
 .card-label {
-  margin-bottom: 8px;
+  margin-bottom: var(--ld-space-8);
   font-size: var(--ld-fs-micro);
   letter-spacing: 2px;
   color: var(--ld-muted);
@@ -619,8 +623,8 @@ onUnmounted(() => {
 }
 
 .card-answer {
-  margin-top: 18px;
-  padding-top: 16px;
+  margin-top: var(--ld-space-18);
+  padding-top: var(--ld-space-16);
   border-top: var(--ld-stroke-w) dashed var(--ld-line);
   text-align: left;
 }
@@ -657,15 +661,15 @@ onUnmounted(() => {
 
 .review-actions {
   display: flex;
-  gap: 10px;
+  gap: var(--ld-space-10);
   width: 100%;
   max-width: 820px;
-  margin: 14px auto 0;
+  margin: var(--ld-space-14) auto 0;
 }
 
 .review-actions-inner {
   display: flex;
-  gap: 10px;
+  gap: var(--ld-space-10);
   width: 100%;
 }
 
@@ -752,10 +756,10 @@ onUnmounted(() => {
 .card-tools {
   display: flex;
   justify-content: center;
-  gap: 14px;
+  gap: var(--ld-space-14);
   width: 100%;
   max-width: 820px;
-  margin: 12px auto 0;
+  margin: var(--ld-space-12) auto 0;
 }
 
 .tool-btn {
@@ -779,9 +783,9 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   margin: auto;
-  padding: 32px;
+  padding: var(--ld-space-32);
   text-align: center;
 }
 
@@ -807,20 +811,20 @@ onUnmounted(() => {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--ld-space-8);
+  margin-top: var(--ld-space-8);
 }
 
 .summary-grid {
   display: flex;
   gap: 1px;
-  margin: 8px 0;
+  margin: var(--ld-space-8) 0;
   border: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
 .summary-item {
   min-width: 96px;
-  padding: 12px 18px;
+  padding: var(--ld-space-12) var(--ld-space-18);
   background-color: var(--ld-surface);
 }
 
@@ -837,7 +841,7 @@ onUnmounted(() => {
 
 .rating-counts {
   display: flex;
-  gap: 14px;
+  gap: var(--ld-space-14);
   font-size: var(--ld-fs-caption);
 }
 
@@ -865,9 +869,9 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--ld-space-10);
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--ld-space-8) var(--ld-space-10);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   font-size: var(--ld-fs-body-sm);
@@ -890,7 +894,7 @@ onUnmounted(() => {
 .help-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--ld-space-8);
   font-size: var(--ld-fs-body-sm);
   color: var(--ld-text);
 }

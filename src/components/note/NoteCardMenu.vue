@@ -96,7 +96,7 @@ watch(
 }
 
 .note-card-menu-label {
-  padding: 4px 10px 6px;
+  padding: 4px var(--ld-space-10) 6px;
   font-size: var(--ld-fs-micro);
   color: var(--ld-text-soft);
 }

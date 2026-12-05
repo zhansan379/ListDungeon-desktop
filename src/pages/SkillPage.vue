@@ -879,9 +879,9 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   min-height: 100%;
-  padding: 48px 28px;
+  padding: var(--ld-space-48) var(--ld-space-28);
   text-align: center;
 }
 
@@ -919,9 +919,9 @@ onUnmounted(() => {
 .detail-empty-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--ld-space-8);
   justify-content: center;
-  margin-top: 8px;
+  margin-top: var(--ld-space-8);
 }
 
 @media (max-width: 1180px) {
@@ -936,7 +936,7 @@ onUnmounted(() => {
   bottom: 16px;
   left: 50%;
   z-index: 200;
-  padding: 8px 14px;
+  padding: var(--ld-space-8) var(--ld-space-14);
   font-size: var(--ld-fs-caption);
   color: var(--ld-on-danger);
   background-color: var(--ld-danger);

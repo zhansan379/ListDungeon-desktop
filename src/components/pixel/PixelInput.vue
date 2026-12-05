@@ -42,7 +42,7 @@ function onInput(event: Event): void {
 .pixel-input {
   width: 100%;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 var(--ld-space-10);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);

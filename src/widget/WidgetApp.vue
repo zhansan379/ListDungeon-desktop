@@ -633,7 +633,8 @@ onUnmounted(() => {
   flex-shrink: 0;
   align-items: center;
   gap: 6px;
-  padding: 11px 10px 9px 13px;
+  padding: var(--ld-space-12) var(--ld-space-10) var(--ld-space-8)
+    var(--ld-space-12);
 }
 
 .widget-mark,
@@ -651,7 +652,7 @@ onUnmounted(() => {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 9px;
+  gap: var(--ld-space-8);
   min-width: 0;
   cursor: grab;
 }

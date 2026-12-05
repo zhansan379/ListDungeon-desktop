@@ -218,13 +218,13 @@ const {
 /* 顶部操作区：低调的次级按钮，避免和列表标题抢视觉。 */
 .pane-new {
   flex: none;
-  padding: 12px 10px 6px;
+  padding: var(--ld-space-12) var(--ld-space-10) 6px;
 }
 
 .pane-new :deep(.pixel-btn) {
   width: 100%;
   min-height: 30px;
-  padding: 0 10px;
+  padding: 0 var(--ld-space-10);
   font-size: var(--ld-fs-caption);
   letter-spacing: 0;
   color: var(--ld-accent-deep);
@@ -235,14 +235,14 @@ const {
   flex: none;
   flex-direction: column;
   gap: 1px;
-  padding: 0 8px 7px;
+  padding: 0 var(--ld-space-8) 7px;
   border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
 .pane-link {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   width: 100%;
   height: 32px;
   padding: 0 6px;
@@ -282,8 +282,9 @@ const {
   flex: none;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 10px 9px 12px;
+  gap: var(--ld-space-8);
+  padding: var(--ld-space-10) var(--ld-space-10) var(--ld-space-8)
+    var(--ld-space-12);
   border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
@@ -324,12 +325,12 @@ const {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 8px 24px;
+  padding: 6px var(--ld-space-8) var(--ld-space-24);
 }
 
 .group-block + .group-block {
-  margin-top: 10px;
-  padding-top: 8px;
+  margin-top: var(--ld-space-10);
+  padding-top: var(--ld-space-8);
   border-top: 1px dashed var(--ld-line);
 }
 

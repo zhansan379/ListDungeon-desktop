@@ -681,7 +681,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  padding: 0 14px 6px;
+  padding: 0 var(--ld-space-14) 6px;
 }
 
 .mindmap-tool {
@@ -711,7 +711,7 @@ onUnmounted(() => {
 
 .mindmap-direction,
 .mindmap-expand {
-  margin-left: 8px;
+  margin-left: var(--ld-space-8);
   color: var(--ld-accent-deep);
 }
 
@@ -769,7 +769,7 @@ onUnmounted(() => {
   position: absolute;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--ld-space-8);
   padding: 0;
   background: none;
   border: 0;
@@ -802,7 +802,7 @@ onUnmounted(() => {
 .mindmap-node.is-root {
   justify-content: center;
   gap: 0;
-  padding: 7px 16px;
+  padding: 7px var(--ld-space-16);
   background-color: var(--ld-accent);
   border: 1px solid var(--ld-accent-deep);
   color: var(--ld-surface);

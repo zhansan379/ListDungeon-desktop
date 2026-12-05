@@ -12,7 +12,7 @@ import { confirmModal } from '@/platform/confirm';
 import { listenNotesChanged } from '@/platform/noteSync';
 import { openNoteWidget } from '@/platform/noteWidget';
 import { noteColorSpec } from '@/domain/note';
-import { notePreview } from '@/utils/noteHtml';
+import { notePreviewInfo } from '@/utils/noteHtml';
 import { useI18n } from '@/i18n';
 
 const route = useRoute();
@@ -42,6 +42,12 @@ let unsubscribeNotes: (() => void) | null = null;
 
 const allCount = computed(() => store.notes.length);
 const ungroupedCount = computed(() => store.groupCounts.get(null) ?? 0);
+const noteCards = computed(() =>
+  store.filteredNotes.map((note) => ({
+    note,
+    preview: notePreviewInfo(note.content, 120),
+  })),
+);
 
 function countOf(groupId: string): number {
   return store.groupCounts.get(groupId) ?? 0;
@@ -278,22 +284,46 @@ onUnmounted(() => {
           {{ t('note.emptyList') }}
         </p>
         <button
-          v-for="note in store.filteredNotes"
-          :key="note.id"
+          v-for="card in noteCards"
+          :key="card.note.id"
           type="button"
           class="note-card"
-          :class="{ 'is-active': note.id === store.activeNoteId }"
+          :class="{ 'is-active': card.note.id === store.activeNoteId }"
           :style="{
-            backgroundColor: noteColorSpec(note.color).bg,
-            color: noteColorSpec(note.color).ink,
+            backgroundColor: noteColorSpec(card.note.color).bg,
+            color: noteColorSpec(card.note.color).ink,
           }"
-          @click="store.selectNote(note.id)"
-          @contextmenu.prevent="openMenu(note.id, note.group_id, $event)"
+          @click="store.selectNote(card.note.id)"
+          @contextmenu.prevent="
+            openMenu(card.note.id, card.note.group_id, $event)
+          "
         >
-          <span class="note-card-text">
-            {{ notePreview(note.content, 120) || t('note.empty') }}
+          <span v-if="card.preview.thumb" class="note-card-thumb-wrap">
+            <img
+              class="note-card-thumb"
+              :src="card.preview.thumb"
+              :alt="t('note.imagePreview')"
+              loading="lazy"
+              decoding="async"
+            />
+            <span v-if="card.preview.images > 1" class="note-card-image-count">
+              {{ card.preview.images }}
+            </span>
           </span>
-          <span class="note-card-time">{{ formatTime(note.updated_at) }}</span>
+          <span v-else-if="card.preview.text" class="note-card-text">
+            {{ card.preview.text }}
+          </span>
+          <span
+            v-else-if="card.preview.images"
+            class="note-card-image-placeholder"
+          >
+            <PixelIcon name="image" :size="14" aria-hidden="true" />
+            {{ t('note.imagePreview') }}
+          </span>
+          <span v-else class="note-card-text">{{ t('note.empty') }}</span>
+          <span class="note-card-time">{{
+            formatTime(card.note.updated_at)
+          }}</span>
         </button>
       </div>
     </section>
@@ -380,8 +410,8 @@ onUnmounted(() => {
 .note-rail-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 12px 8px;
+  gap: var(--ld-space-8);
+  padding: var(--ld-space-12) var(--ld-space-12) var(--ld-space-8);
 }
 
 .note-rail-title {
@@ -417,16 +447,16 @@ onUnmounted(() => {
 .note-group-list {
   flex: 1;
   min-height: 0;
-  padding: 0 8px;
+  padding: 0 var(--ld-space-8);
   overflow-y: auto;
 }
 
 .note-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   width: 100%;
-  padding: 7px 9px;
+  padding: 7px var(--ld-space-8);
   margin-bottom: 2px;
   background: transparent;
   border: 1px solid transparent;
@@ -467,7 +497,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 14px;
+  padding: var(--ld-space-10) var(--ld-space-14);
   background: transparent;
   border: none;
   border-top: 1px solid var(--ld-line);
@@ -492,28 +522,28 @@ onUnmounted(() => {
   flex: none;
   width: 248px;
   min-height: 0;
-  padding: 12px 12px 0;
+  padding: var(--ld-space-12) var(--ld-space-12) 0;
   border-right: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
 .note-new-btn {
-  margin-bottom: 10px;
+  margin-bottom: var(--ld-space-10);
 }
 
 .note-list {
   flex: 1;
   min-height: 0;
-  padding-bottom: 12px;
+  padding-bottom: var(--ld-space-12);
 }
 
 .note-empty {
-  margin: 18px 6px;
+  margin: var(--ld-space-18) 6px;
   font-size: var(--ld-fs-caption);
   color: var(--ld-text-soft);
 }
 
 .note-error {
-  margin: 8px 6px;
+  margin: var(--ld-space-8) 6px;
   font-size: var(--ld-fs-caption);
   color: var(--ld-danger-text);
 }
@@ -521,10 +551,10 @@ onUnmounted(() => {
 .note-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--ld-space-8);
   width: 100%;
-  padding: 10px 12px;
-  margin-bottom: 8px;
+  padding: var(--ld-space-10) var(--ld-space-12);
+  margin-bottom: var(--ld-space-8);
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: var(--ld-radius);
   font: inherit;
@@ -551,6 +581,49 @@ onUnmounted(() => {
   -webkit-line-clamp: 4;
 }
 
+.note-card-thumb-wrap {
+  position: relative;
+  display: block;
+}
+
+.note-card-thumb {
+  display: block;
+  width: 100%;
+  max-height: 104px;
+  object-fit: contain;
+  background-color: rgba(255, 253, 247, 0.36);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 3px;
+}
+
+.note-card-image-count {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  min-width: 18px;
+  padding: 0 4px;
+  font-size: var(--ld-fs-micro);
+  line-height: 1.6;
+  text-align: center;
+  color: var(--ld-ink);
+  background-color: rgba(255, 253, 247, 0.92);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 3px;
+}
+
+.note-card-image-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ld-fs-body-sm);
+  line-height: 1.5;
+  opacity: 0.8;
+}
+
+.note-card-image-placeholder :deep(.pxi) {
+  background-color: currentColor;
+}
+
 .note-card-time {
   font-size: var(--ld-fs-micro);
   opacity: 0.6;
@@ -561,7 +634,7 @@ onUnmounted(() => {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: 16px;
+  padding: var(--ld-space-16);
 }
 
 .note-stage-empty {

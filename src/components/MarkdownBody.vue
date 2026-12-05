@@ -30,7 +30,7 @@ const safeHtml = computed(() => props.html);
 
 .markdown-body :deep(th),
 .markdown-body :deep(td) {
-  padding: 4px 8px;
+  padding: 4px var(--ld-space-8);
   border: 1px solid var(--ld-line);
 }
 

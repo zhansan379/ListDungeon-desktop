@@ -85,13 +85,13 @@ function confirm(): void {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
+  padding: var(--ld-space-8);
 }
 
 .datetime-body {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--ld-space-8);
 }
 
 .datetime-body > :first-child {
@@ -104,7 +104,7 @@ function confirm(): void {
   flex: none;
   align-items: center;
   gap: 2px;
-  padding-top: 22px;
+  padding-top: var(--ld-space-22);
 }
 
 .datetime-colon {
@@ -122,7 +122,7 @@ function confirm(): void {
 }
 
 .datetime-btn {
-  padding: 5px 12px;
+  padding: 5px var(--ld-space-12);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);

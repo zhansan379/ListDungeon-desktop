@@ -194,8 +194,8 @@ onBeforeUnmount(() =>
   height: 32px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 8px;
+  gap: var(--ld-space-8);
+  padding: 0 var(--ld-space-8);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -241,8 +241,8 @@ onBeforeUnmount(() =>
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: var(--ld-space-10);
+  padding: var(--ld-space-8) var(--ld-space-10);
   background: transparent;
   border: 0;
   font: inherit;

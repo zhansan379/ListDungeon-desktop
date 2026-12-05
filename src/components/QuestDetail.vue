@@ -889,7 +889,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 18px 20px;
+  padding: var(--ld-space-16) var(--ld-space-18) var(--ld-space-20);
 }
 
 .detail-footer {
@@ -897,8 +897,8 @@ function onDetailKeydown(event: KeyboardEvent): void {
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 18px 16px;
+  gap: var(--ld-space-10);
+  padding: var(--ld-space-12) var(--ld-space-18) var(--ld-space-16);
   border-top: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
@@ -907,7 +907,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   height: 100%;
   min-height: 320px;
   font-size: var(--ld-fs-caption);
@@ -950,8 +950,8 @@ function onDetailKeydown(event: KeyboardEvent): void {
 .detail-title-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  margin-top: 10px;
+  gap: var(--ld-space-8);
+  margin-top: var(--ld-space-10);
 }
 
 .detail-complete {
@@ -1008,9 +1008,9 @@ function onDetailKeydown(event: KeyboardEvent): void {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 8px 10px;
+  gap: var(--ld-space-8);
+  margin-top: var(--ld-space-10);
+  padding: var(--ld-space-8) var(--ld-space-10);
   background-color: var(--ld-bg-alt);
   border: 1px solid var(--ld-line);
 }
@@ -1020,7 +1020,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
   flex: 1 1 150px;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: 2px var(--ld-space-8);
   min-width: 0;
   font-size: var(--ld-fs-micro);
   color: var(--ld-muted);
@@ -1047,7 +1047,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
   align-items: center;
   gap: 4px;
   min-height: 28px;
-  padding: 0 9px;
+  padding: 0 var(--ld-space-8);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   font: inherit;
@@ -1088,13 +1088,13 @@ function onDetailKeydown(event: KeyboardEvent): void {
 }
 
 .step-list {
-  margin-top: 8px;
+  margin-top: var(--ld-space-8);
 }
 
 .step-item {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--ld-space-8);
   padding: 5px 2px;
   border-bottom: 1px solid var(--ld-line);
 }
@@ -1181,7 +1181,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
 }
 
 .detail-card {
-  margin-top: 14px;
+  margin-top: var(--ld-space-14);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
 }
@@ -1194,8 +1194,8 @@ function onDetailKeydown(event: KeyboardEvent): void {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: var(--ld-space-10);
+  padding: var(--ld-space-10) var(--ld-space-12);
   background: transparent;
   border: 0;
   font: inherit;
@@ -1233,9 +1233,9 @@ function onDetailKeydown(event: KeyboardEvent): void {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   row-gap: 6px;
-  padding: 9px 12px;
+  padding: var(--ld-space-8) var(--ld-space-12);
   border-top: 1px solid var(--ld-line);
   font-size: var(--ld-fs-body-sm);
 }
@@ -1251,7 +1251,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
 
 .detail-difficulty .segmented-item {
   min-height: 24px;
-  padding: 0 10px;
+  padding: 0 var(--ld-space-10);
   font-size: var(--ld-fs-micro);
 }
 
@@ -1333,8 +1333,8 @@ function onDetailKeydown(event: KeyboardEvent): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: var(--ld-space-10);
+  padding: var(--ld-space-8) var(--ld-space-10);
   background: transparent;
   border: 0;
   font: inherit;
@@ -1367,8 +1367,8 @@ function onDetailKeydown(event: KeyboardEvent): void {
 .detail-note-input {
   width: 100%;
   min-height: 92px;
-  margin-top: 14px;
-  padding: 10px 12px;
+  margin-top: var(--ld-space-14);
+  padding: var(--ld-space-10) var(--ld-space-12);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   outline: none;

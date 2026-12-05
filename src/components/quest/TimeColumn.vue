@@ -90,7 +90,7 @@ watch(
 
 .time-list {
   height: 196px;
-  padding-block: 84px;
+  padding-block: var(--ld-space-80);
   overflow-y: auto;
   background-color: var(--ld-bg-alt);
   border: 1px solid var(--ld-line);

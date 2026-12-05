@@ -40,13 +40,13 @@ function percent(value: number): number {
 .stat-bars {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--ld-space-8);
 }
 
 .stat-bar-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
 }
 
 .stat-bar-label {

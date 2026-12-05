@@ -354,7 +354,7 @@ onUnmounted(() => {
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  margin: 10px;
+  margin: var(--ld-space-10);
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
@@ -364,7 +364,7 @@ onUnmounted(() => {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  padding: 8px;
+  padding: var(--ld-space-8);
   border-bottom: 1px solid var(--ld-line);
 }
 
@@ -381,7 +381,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 5px;
   max-width: 100%;
-  padding: 3px 8px;
+  padding: 3px var(--ld-space-8);
   background: transparent;
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -422,11 +422,11 @@ onUnmounted(() => {
 .note-widget-notes {
   flex: 1;
   min-height: 0;
-  padding: 8px;
+  padding: var(--ld-space-8);
 }
 
 .note-widget-empty {
-  margin: 16px 6px;
+  margin: var(--ld-space-16) 6px;
   font-size: var(--ld-fs-caption);
   color: var(--ld-text-soft);
 }
@@ -436,7 +436,7 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 6px;
   width: 100%;
-  padding: 9px 11px;
+  padding: var(--ld-space-8) var(--ld-space-12);
   margin-bottom: 7px;
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: var(--ld-radius);
@@ -470,8 +470,8 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin: 8px;
-  padding: 8px;
+  margin: var(--ld-space-8);
+  padding: var(--ld-space-8);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);

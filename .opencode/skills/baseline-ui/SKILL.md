@@ -70,6 +70,12 @@ description: ListDungeon 桌面端的默认 UI 规范与审计清单（Vue 3 + -
 ## 布局
 
 - 固定窗口下优先保证 1040×680 不裁切、不横向溢出。
+- 间距只用 `--ld-space-*`：≥8px 的 `padding` / `margin` / `gap` / `inset` 一律写令牌，
+  `npm run check:spacing` 会拦字面量；1/3/5/7px 属于 2px 描边的光学补偿，可以手写。
+- 页面栅格：页面根节点设 `--ld-page-max`（列表/仪表盘 100%、阅读栏 820、设置 1180、成长 1280），
+  水平留白用 `--ld-page-gutter`（宽 28 / 窄 20）。`.page-header` 与 `.page-inner` 会自动共用同一条左基准线，
+  不要在页面里再写 `max-width` + `margin: 0 auto` 的私有版式。
+- 页头内容行高 `--ld-space-32`，切页时标题和按钮保持同一竖直位置。
 - 弹层 `z-index` 只取现有层级：`100`（PixelModal）< `200`（页面级浮层）< `500`（ConfirmDialog）< `600`（toast）。
   新层级先加到这套阶梯里，不要写 9999。
 - 桌面端无 safe-area 需求；未来上移动端再补。

@@ -55,7 +55,7 @@ function handleClick(event: MouseEvent): void {
   justify-content: center;
   gap: 6px;
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 var(--ld-space-14);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
   border-radius: var(--ld-radius);
   box-shadow:
@@ -73,7 +73,7 @@ function handleClick(event: MouseEvent): void {
 
 .pixel-btn.is-sm {
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--ld-space-10);
   font-size: var(--ld-fs-caption);
   letter-spacing: 0;
 }

@@ -10,12 +10,14 @@ import { readWebDavConfig, runWebDavSync } from '@/platform/syncClient';
 import { syncErrorText, syncResultText } from '@/platform/syncMessages';
 import { useQuestStore } from '@/stores/quest';
 import { useSkillStore } from '@/stores/skill';
+import { useMottoStore } from '@/stores/motto';
 import { useI18n } from '@/i18n';
 
 const { t } = useI18n();
 const { toast, showToast } = useToast(2400);
 const quest = useQuestStore();
 const skill = useSkillStore();
+const motto = useMottoStore();
 const desktop = isTauri();
 const maximized = ref(false);
 const syncing = ref(false);
@@ -158,6 +160,8 @@ onUnmounted(() => {
       <span class="titlebar-name" data-tauri-drag-region>ListDungeon</span>
     </div>
 
+    <div class="titlebar-motto" aria-live="off">{{ motto.text }}</div>
+
     <div class="titlebar-drag" data-tauri-drag-region />
 
     <div v-if="desktop" class="window-controls">
@@ -222,11 +226,12 @@ onUnmounted(() => {
 
 <style scoped>
 .titlebar {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
   height: 34px;
-  padding-left: 8px;
+  padding-left: var(--ld-space-8);
   background-color: var(--ld-panel);
   border-bottom: var(--ld-stroke-w) solid var(--ld-stroke);
   user-select: none;
@@ -236,9 +241,9 @@ onUnmounted(() => {
 .titlebar-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ld-space-8);
   min-width: 0;
-  padding: 0 8px 0 2px;
+  padding: 0 var(--ld-space-8) 0 2px;
 }
 
 .titlebar-logo {
@@ -263,6 +268,21 @@ onUnmounted(() => {
   flex: 1;
   align-self: stretch;
   min-width: 16px;
+}
+
+.titlebar-motto {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: min(56ch, calc(100% - 440px));
+  overflow: hidden;
+  font-size: var(--ld-fs-caption);
+  line-height: 1;
+  color: var(--ld-text-soft);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
 }
 
 .window-controls {

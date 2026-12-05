@@ -497,20 +497,20 @@ defineExpose({ openSwitch, requestComplete });
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   min-height: 0;
-  padding: 4px 18px 22px;
+  padding: 4px var(--ld-space-18) var(--ld-space-22);
 }
 
 .widget-focus.is-compact {
-  padding: 10px 16px 18px;
+  padding: var(--ld-space-10) var(--ld-space-16) var(--ld-space-18);
 }
 
 .widget-focus-controls {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--ld-space-10);
   width: 100%;
 }
 
@@ -670,7 +670,7 @@ defineExpose({ openSwitch, requestComplete });
 .widget-focus-empty .widget-focus-btn {
   flex: none;
   min-width: 168px;
-  padding: 0 14px;
+  padding: 0 var(--ld-space-14);
 }
 
 .widget-switch-list {
@@ -686,7 +686,7 @@ defineExpose({ openSwitch, requestComplete });
   flex: none;
   width: 100%;
   min-height: 32px;
-  padding: 0 10px;
+  padding: 0 var(--ld-space-10);
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
@@ -714,7 +714,7 @@ defineExpose({ openSwitch, requestComplete });
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: var(--ld-space-14);
   text-align: center;
 }
 

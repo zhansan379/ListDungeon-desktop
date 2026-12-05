@@ -315,7 +315,7 @@ function start(): void {
 .focus-setup {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--ld-space-10);
 }
 
 .setup-label {
@@ -359,7 +359,7 @@ function start(): void {
 
 .setup-filter {
   min-height: 26px;
-  padding: 0 10px;
+  padding: 0 var(--ld-space-10);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   border-radius: 999px;
@@ -376,7 +376,7 @@ function start(): void {
 }
 
 .setup-empty {
-  padding: 10px 2px;
+  padding: var(--ld-space-10) 2px;
   font-size: var(--ld-fs-caption);
   color: var(--ld-muted);
 }
@@ -385,7 +385,7 @@ function start(): void {
   display: flex;
   align-items: center;
   min-height: 34px;
-  padding: 0 10px;
+  padding: 0 var(--ld-space-10);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -411,7 +411,7 @@ function start(): void {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 9px 10px;
+  padding: var(--ld-space-8) var(--ld-space-10);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -441,7 +441,7 @@ function start(): void {
   align-items: center;
   justify-content: center;
   min-height: 42px;
-  padding: 0 8px;
+  padding: 0 var(--ld-space-8);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
@@ -493,7 +493,7 @@ function start(): void {
 .setup-custom-input {
   width: 80px;
   height: 32px;
-  padding: 0 8px;
+  padding: 0 var(--ld-space-8);
   background-color: var(--ld-surface);
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
