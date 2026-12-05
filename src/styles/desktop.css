@@ -635,21 +635,6 @@ body.is-resizing-pane * {
 }
 
 /* 四象限用整行浅色底区分；选中与已完成保留各自的状态色。 */
-.task-row.is-q1:not(.is-done):not(.is-selected) {
-  background-color: var(--ld-q1-soft);
-}
-
-.task-row.is-q2:not(.is-done):not(.is-selected) {
-  background-color: var(--ld-q2-soft);
-}
-
-.task-row.is-q3:not(.is-done):not(.is-selected) {
-  background-color: var(--ld-q3-soft);
-}
-
-.task-row.is-q4:not(.is-done):not(.is-selected) {
-  background-color: var(--ld-q4-soft);
-}
 
 .check {
   position: relative;
@@ -812,6 +797,14 @@ body.theme-paper *::-webkit-scrollbar-thumb {
   );
   border-color: var(--ld-accent);
   box-shadow: inset 0 0 0 2px var(--ld-accent);
+}
+
+/* 已完成行选中时不能换成淡青底（上面的 34% accent-soft 会把白字衬到看不见），
+   改为加深蓝底 + 白描边，选择状态照样一眼可辨。 */
+.theme-adaptly.ld-page .task-row.is-done.is-selected {
+  background-color: var(--ld-accent-dark);
+  border-color: #ffffff;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9);
 }
 
 /* ---------- 右键菜单 ---------- */

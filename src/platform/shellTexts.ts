@@ -15,6 +15,7 @@ export async function applyShellTexts(): Promise<void> {
       trayHide: t('shell.trayHide'),
       trayQuit: t('shell.trayQuit'),
       reminderTitle: currentUiText().reminderTitle,
+      reminderOpen: t('shell.reminderOpen'),
       widgetTitle: t('shell.widgetTitle'),
       switcherTitle: t('shell.switcherTitle'),
     });

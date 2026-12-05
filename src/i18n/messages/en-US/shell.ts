@@ -9,6 +9,7 @@ const shell = {
   trayQuit: 'Quit ListDungeon',
   widgetTitle: 'ListDungeon tasks',
   switcherTitle: 'Task switcher',
+  reminderOpen: 'Open task',
   flow: 'Flow',
   break: 'Break',
   minimize: 'Minimize',

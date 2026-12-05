@@ -15,6 +15,8 @@ export interface SystemNotificationOptions {
   sound?: boolean;
   /** 是否停留在屏幕上直到用户关闭；默认 false。 */
   persistent?: boolean;
+  /** 关联任务；提供后通知里的按钮会打开该任务。 */
+  taskId?: string;
 }
 
 export async function sendSystemNotification(
@@ -28,7 +30,13 @@ export async function sendSystemNotification(
   if (isTauri()) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('notify_desktop', { title, body, sound, persistent });
+      await invoke('notify_desktop', {
+        title,
+        body,
+        sound,
+        persistent,
+        taskId: options.taskId ?? null,
+      });
       return true;
     } catch (error) {
       console.warn('[ListDungeon] 自定义通知失败，回退系统插件', error);

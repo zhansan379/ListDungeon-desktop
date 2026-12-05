@@ -89,6 +89,12 @@ function onMenu(event: MouseEvent): void {
     @click="onRowClick"
     @contextmenu.prevent="onMenu"
   >
+    <span
+      v-if="quadrant"
+      class="quadrant-bar"
+      :class="`is-${quadrant}`"
+      aria-hidden="true"
+    />
     <button
       type="button"
       class="check"
@@ -199,6 +205,32 @@ function onMenu(event: MouseEvent): void {
   min-width: 0;
 }
 
+/* 任务条左侧的象限色条：红 / 蓝 / 黄 / 灰 */
+.quadrant-bar {
+  flex-shrink: 0;
+  width: 3px;
+  height: 18px;
+  margin-top: 2px;
+  background-color: var(--ld-q4);
+  border-radius: 999px;
+}
+
+.quadrant-bar.is-q1 {
+  background-color: var(--ld-q1);
+}
+
+.quadrant-bar.is-q2 {
+  background-color: var(--ld-q2);
+}
+
+.quadrant-bar.is-q3 {
+  background-color: var(--ld-q3);
+}
+
+.quadrant-bar.is-q4 {
+  background-color: var(--ld-q4);
+}
+
 .task-main {
   width: 100%;
 }
@@ -298,19 +330,22 @@ function onMenu(event: MouseEvent): void {
   color: var(--ld-faint);
 }
 
-:global(.theme-adaptly.ld-page) .task-row.is-done .task-note,
-:global(.theme-adaptly.ld-page) .task-row.is-done .task-due,
-:global(.theme-adaptly.ld-page) .task-row.is-done .step-title {
-  color: rgba(255, 255, 255, 0.78);
+/* 注意：:global() 必须包住整条选择器，否则编译后只保留括号内的部分。 */
+:global(.theme-adaptly.ld-page .task-row.is-done .task-note),
+:global(.theme-adaptly.ld-page .task-row.is-done .task-due),
+:global(.theme-adaptly.ld-page .task-row.is-done .step-title) {
+  color: rgba(255, 255, 255, 0.9);
 }
 
-:global(.theme-adaptly.ld-page) .task-row.is-done .step-check {
-  border-color: rgba(255, 255, 255, 0.6);
-  background-color: rgba(255, 255, 255, 0.16);
+:global(.theme-adaptly.ld-page .task-row.is-done .step-check) {
+  border-color: rgba(255, 255, 255, 0.72);
+  background-color: rgba(255, 255, 255, 0.18);
 }
 
-:global(.theme-adaptly.ld-page) .task-row.is-done .step-check.is-done {
+/* 已完成行内的子任务勾选：白底上要画蓝勾，否则白勾叠白底看不见。 */
+:global(.theme-adaptly.ld-page .task-row.is-done .step-check.is-done) {
   background-color: #ffffff;
+  color: #4357f8;
 }
 
 .task-row.is-dragging {

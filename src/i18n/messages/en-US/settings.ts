@@ -152,7 +152,7 @@ const settings = {
     'Checks every 20 seconds, even when the window is hidden; reminders stay until dismissed',
   reminderSound: 'Play a sound',
   reminderSoundHint:
-    'Turn it off to keep reminders silent; they will still pop up.',
+    'Uses the Windows alarm sound and keeps ringing until dismissed; volume follows Windows.',
   shortcutMain: 'Show / hide main window',
   shortcutWidget: 'Show / hide task widget',
   shortcutSwitcher: 'Open full-screen task switcher',

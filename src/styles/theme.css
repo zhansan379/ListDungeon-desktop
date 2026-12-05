@@ -305,8 +305,11 @@ body,
   border-color: #4357f8;
 }
 
+/* 已完成整行是饱和蓝，不能再叠 .task-row.is-done 的 0.72 透明度，
+   否则白字被稀释到浅蓝上、灰字和蓝底几乎同亮度。 */
 .theme-adaptly.ld-page .task-row.is-done {
   background-color: #4357f8;
+  opacity: 1;
 }
 
 .theme-adaptly.ld-page .task-row.is-done .task-title {
@@ -315,7 +318,7 @@ body,
 }
 
 .theme-adaptly.ld-page .task-row.is-done .task-xp {
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .theme-adaptly.ld-page .task-row.is-done .check.is-checked {

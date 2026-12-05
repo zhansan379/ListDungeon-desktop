@@ -9,6 +9,7 @@ const shell = {
   trayQuit: '退出 ListDungeon',
   widgetTitle: 'ListDungeon 待办',
   switcherTitle: '切换任务',
+  reminderOpen: '打开待办',
   flow: '心流',
   break: '休息',
   minimize: '最小化',

@@ -140,7 +140,8 @@ const settings = {
   backgroundReminder: '后台提醒',
   reminderInterval: '每 20 秒检查一次，窗口隐藏也会通知；提醒会停留到手动关闭',
   reminderSound: '提醒时响铃',
-  reminderSoundHint: '关闭后仍会弹出提醒，但保持静音。',
+  reminderSoundHint:
+    '使用系统闹钟铃声，持续到关闭提醒；音量跟随 Windows 音量。',
   shortcutMain: '显示/隐藏主窗口',
   shortcutWidget: '显示/隐藏待办悬浮窗',
   shortcutSwitcher: '全屏切换任务',
