@@ -82,22 +82,31 @@
   display: flex;
   align-items: safe center;
   justify-content: center;
-  padding: var(--ld-space-18);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  padding: var(--ld-space-12);
+  overflow: hidden;
   background-color: rgba(0, 0, 0, 0.42);
 }
 
+/* 弹窗只有一个滚动区：头部与底部固定，中间内容区按剩余高度滚动。 */
 .widget-dialog {
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  max-width: 250px;
-  max-height: calc(100vh - 36px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  max-width: 280px;
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
   padding: var(--ld-space-12) var(--ld-space-14) var(--ld-space-16);
   background-color: var(--wg-dialog);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 0;
+}
+
+.widget-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .widget-dialog-head {

@@ -688,9 +688,6 @@ defineExpose({ openSwitch, requestComplete });
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 220px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .widget-switch-item {

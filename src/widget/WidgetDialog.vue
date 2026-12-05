@@ -46,7 +46,9 @@ useDialogFocus(
           <PixelIcon name="close" :size="12" aria-hidden="true" />
         </button>
       </div>
-      <slot />
+      <div class="widget-dialog-body">
+        <slot />
+      </div>
       <div v-if="$slots.actions" class="widget-dialog-actions">
         <slot name="actions" />
       </div>
