@@ -1246,7 +1246,7 @@ onUnmounted(() => {
   position: relative;
   width: min(860px, 100%);
   height: min(680px, 100%);
-  animation: note-dialog-in 180ms var(--ld-ease-arrive) both;
+  animation: note-dialog-in 180ms var(--ld-ease-arrive);
 }
 
 .note-group-menu {

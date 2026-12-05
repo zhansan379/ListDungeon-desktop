@@ -437,9 +437,10 @@ body,
   background-position: center;
 }
 
-/* 大容器：设置面板、复习卡、弹层 */
+/* 大容器：设置面板、复习卡、弹层。
+   弹窗 Teleport 到 body，body 上挂着 theme-paper，所以不再依赖 .ld-page 祖先。 */
 .theme-paper.settings-page .ld-panel,
-.theme-paper.ld-page .modal {
+.theme-paper .modal {
   border: 6px solid transparent;
   border-image: var(--ld-frame) 6 / 6px stretch;
   border-radius: 0;

@@ -1094,6 +1094,7 @@ onUnmounted(() => {
     :visible="visible"
     :title="background ? t('note.editImage') : t('note.drawTitle')"
     size="xl"
+    :z-index="400"
     @close="emit('close')"
   >
     <div class="draw-dialog">

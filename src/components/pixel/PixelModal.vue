@@ -59,40 +59,44 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div
-    v-if="visible || closing"
-    class="mask"
-    :class="{ 'is-closing': closing }"
-    :style="{ zIndex }"
-    :aria-hidden="closing ? 'true' : undefined"
-    @click="emit('close')"
-  >
+  <!-- 挂到 body：弹窗常从带 transform/overflow 的容器里打开（便签浮层、拖拽卡片等），
+       留在原地会以祖先为包含块被裁剪，遮罩也铺不满窗口。 -->
+  <Teleport to="body">
     <div
-      ref="box"
-      class="modal"
-      :class="[`is-${size}`, { 'is-closing': closing }]"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="title"
-      @click.stop
+      v-if="visible || closing"
+      class="mask"
+      :class="{ 'is-closing': closing }"
+      :style="{ zIndex }"
+      :aria-hidden="closing ? 'true' : undefined"
+      @click="emit('close')"
     >
-      <div class="head">
-        <span class="title">{{ title }}</span>
-        <button
-          v-if="closeable"
-          type="button"
-          class="close"
-          :aria-label="t('common.close')"
-          @click="emit('close')"
-        >
-          <PixelIcon name="close" :size="16" tone="muted" />
-        </button>
-      </div>
-      <div class="body">
-        <slot />
+      <div
+        ref="box"
+        class="modal"
+        :class="[`is-${size}`, { 'is-closing': closing }]"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="title"
+        @click.stop
+      >
+        <div class="head">
+          <span class="title">{{ title }}</span>
+          <button
+            v-if="closeable"
+            type="button"
+            class="close"
+            :aria-label="t('common.close')"
+            @click="emit('close')"
+          >
+            <PixelIcon name="close" :size="16" tone="muted" />
+          </button>
+        </div>
+        <div class="body">
+          <slot />
+        </div>
       </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>
