@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
@@ -350,6 +350,36 @@ describe('WebDAV sync', () => {
       request: server.request,
     });
     expect(result).toEqual({ folderReady: true, fileExists: false });
+  });
+
+  it('syncs without WebCrypto (uni-app App service fallback)', async () => {
+    const server = new FakeServer();
+    const { db: deviceA } = await openTestDb('dev-a');
+    await createTask(deviceA, ctxAt(T0, { deviceId: 'dev-a' }), {
+      title: '无 crypto 环境',
+    });
+
+    vi.stubGlobal('crypto', undefined);
+    try {
+      const result = await syncWithWebDav({
+        db: deviceA,
+        ctx: ctxAt(T0 + 1_000, { deviceId: 'dev-a' }),
+        config: CONFIG,
+        request: server.request,
+      });
+      expect(result.pushed).toBe(true);
+      const remote = server.files.get(buildWebDavFileUrl(CONFIG)) ?? '';
+      expect(remote).toContain('无 crypto 环境');
+
+      await expect(
+        encodeWebDavPayload(
+          await exportBundle(deviceA, ctxAt(T0 + 2_000)),
+          'passphrase',
+        ),
+      ).rejects.toMatchObject({ code: 'SYNC_CRYPTO_UNAVAILABLE' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('syncs over real HTTP with ETag protection', async () => {
