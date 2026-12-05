@@ -14,7 +14,13 @@ ListDungeon 内置一个只监听 `127.0.0.1` 的 HTTP 接口，供 AI 助手读
 
 ## 给 AI 助手
 
-仓库里已经带了配套 skill：
+设置页的 **复制提示词** 会生成一段自包含的提示词，包含接口地址、当前 Token、数据语义、接口清单和安全边界，直接粘贴给 AI 助手即可开始整理数据。
+
+- 适合能在本机执行命令的助手（opencode、codex 等）。
+- 纯网页聊天窗口无法访问 `127.0.0.1`，只能由本机 agent 调用。
+- 提示词里含 Token，等同于本机数据钥匙；不要转发给不需要的人。
+
+仓库里也带了配套 skill：
 
 - 说明：`.opencode/skills/listdungeon-data-api/SKILL.md`
 - 命令行：`.opencode/skills/listdungeon-data-api/scripts/ld-api.mjs`

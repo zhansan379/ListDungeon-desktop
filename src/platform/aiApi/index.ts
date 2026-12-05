@@ -8,3 +8,4 @@ export {
   saveAiApiConfig,
   syncAiApiServer,
 } from './config';
+export { buildAiPrompt } from './prompt';

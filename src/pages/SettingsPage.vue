@@ -17,6 +17,7 @@ import { previewMusic, stopPreviewMusic } from '@/platform/focusAudio';
 import { useMottoStore, type MottoItem } from '@/stores/motto';
 import {
   DEFAULT_AI_API_PORT,
+  buildAiPrompt,
   getAiApiStatus,
   readAiApiConfig,
   regenerateAiApiToken,
@@ -882,13 +883,40 @@ async function applyAiApiPort(): Promise<void> {
   }
 }
 
-async function copyAiApiToken(): Promise<void> {
+async function copyText(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(aiApi.token);
-    showToast(t('settings.aiApiCopied'));
+    await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    showToast(aiApi.token);
+    // WebView2 在少数情况下拒绝 Clipboard API，退回选中文本复制。
   }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+async function copyAiApiPrompt(): Promise<void> {
+  const url = aiApiStatus.value.url ?? `http://127.0.0.1:${aiApi.port}`;
+  const copied = await copyText(buildAiPrompt(url, aiApi.token));
+  showToast(
+    copied ? t('settings.aiApiPromptCopied') : t('settings.aiApiCopyFailed'),
+  );
+}
+
+async function copyAiApiToken(): Promise<void> {
+  const copied = await copyText(aiApi.token);
+  showToast(copied ? t('settings.aiApiCopied') : t('settings.aiApiCopyFailed'));
 }
 
 async function resetAiApiToken(): Promise<void> {
@@ -1444,7 +1472,10 @@ onUnmounted(() => {
             </div>
 
             <div class="panel-actions">
-              <PixelButton size="sm" @click="copyAiApiToken">
+              <PixelButton size="sm" @click="copyAiApiPrompt">
+                {{ t('settings.aiApiCopyPrompt') }}
+              </PixelButton>
+              <PixelButton size="sm" variant="ghost" @click="copyAiApiToken">
                 {{ t('settings.aiApiCopyToken') }}
               </PixelButton>
               <PixelButton
