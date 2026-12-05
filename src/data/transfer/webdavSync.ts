@@ -28,8 +28,8 @@ export const DEFAULT_WEBDAV_SERVER = 'https://dav.jianguoyun.com/dav';
 export const DEFAULT_WEBDAV_FOLDER = 'ListDungeon';
 
 const PBKDF2_ITERATIONS = 210_000;
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const BASE64_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 export interface WebDavConfig {
   /** WebDAV 根地址，例如 https://dav.jianguoyun.com/dav */
@@ -175,26 +175,151 @@ function folderLevels(config: WebDavConfig): string[] {
   return levels;
 }
 
+/**
+ * uni-app App 端的 JS 引擎不保证有 TextEncoder / TextDecoder / btoa，
+ * 在模块顶层 new TextEncoder() 会直接白屏，所以这里全部用纯 JS 实现。
+ */
+function utf8Encode(text: string): Uint8Array {
+  let capacity = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 0x80) capacity += 1;
+    else if (code < 0x800) capacity += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      capacity += 4;
+      index += 1;
+    } else capacity += 3;
+  }
+
+  const bytes = new Uint8Array(capacity);
+  let offset = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    let code = text.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+      const next = text.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+        index += 1;
+      }
+    }
+    if (code < 0x80) {
+      bytes[offset] = code;
+      offset += 1;
+    } else if (code < 0x800) {
+      bytes[offset] = 0xc0 | (code >> 6);
+      bytes[offset + 1] = 0x80 | (code & 0x3f);
+      offset += 2;
+    } else if (code < 0x10000) {
+      bytes[offset] = 0xe0 | (code >> 12);
+      bytes[offset + 1] = 0x80 | ((code >> 6) & 0x3f);
+      bytes[offset + 2] = 0x80 | (code & 0x3f);
+      offset += 3;
+    } else {
+      bytes[offset] = 0xf0 | (code >> 18);
+      bytes[offset + 1] = 0x80 | ((code >> 12) & 0x3f);
+      bytes[offset + 2] = 0x80 | ((code >> 6) & 0x3f);
+      bytes[offset + 3] = 0x80 | (code & 0x3f);
+      offset += 4;
+    }
+  }
+  return offset === bytes.length ? bytes : bytes.subarray(0, offset);
+}
+
+function utf8Decode(bytes: Uint8Array): string {
+  let result = '';
+  let index = 0;
+  while (index < bytes.length) {
+    const first = bytes[index] ?? 0;
+    let code: number;
+    let length: number;
+    if (first < 0x80) {
+      code = first;
+      length = 1;
+    } else if (first < 0xe0) {
+      code = first & 0x1f;
+      length = 2;
+    } else if (first < 0xf0) {
+      code = first & 0x0f;
+      length = 3;
+    } else {
+      code = first & 0x07;
+      length = 4;
+    }
+    if (index + length > bytes.length) break;
+    for (let offset = 1; offset < length; offset += 1) {
+      code = (code << 6) | ((bytes[index + offset] ?? 0) & 0x3f);
+    }
+    index += length;
+    if (code > 0xffff) {
+      const value = code - 0x10000;
+      result += String.fromCharCode(
+        0xd800 + (value >> 10),
+        0xdc00 + (value & 0x3ff),
+      );
+    } else {
+      result += String.fromCharCode(code);
+    }
+  }
+  return result;
+}
+
 function byteLength(text: string): number {
-  return encoder.encode(text).length;
+  let length = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 0x80) length += 1;
+    else if (code < 0x800) length += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      length += 4;
+      index += 1;
+    } else length += 3;
+  }
+  return length;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let index = 0; index < bytes.length; index += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+  let result = '';
+  for (let index = 0; index < bytes.length; index += 3) {
+    const first = bytes[index] ?? 0;
+    const second = index + 1 < bytes.length ? (bytes[index + 1] ?? 0) : 0;
+    const third = index + 2 < bytes.length ? (bytes[index + 2] ?? 0) : 0;
+    result += BASE64_ALPHABET[first >> 2] ?? '';
+    result += BASE64_ALPHABET[((first & 3) << 4) | (second >> 4)] ?? '';
+    result +=
+      index + 1 < bytes.length
+        ? (BASE64_ALPHABET[((second & 15) << 2) | (third >> 6)] ?? '')
+        : '=';
+    result +=
+      index + 2 < bytes.length ? (BASE64_ALPHABET[third & 63] ?? '') : '=';
   }
-  return btoa(binary);
+  return result;
 }
 
 function base64ToBytes(text: string): Uint8Array {
-  const binary = atob(text);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
+  const clean = text.replace(/[^A-Za-z0-9+/=]/g, '');
+  const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+  const bytes = new Uint8Array(
+    Math.max(0, Math.floor(clean.length / 4) * 3 - padding),
+  );
+  let offset = 0;
+  for (let index = 0; index < clean.length; index += 4) {
+    const first = BASE64_ALPHABET.indexOf(clean[index] ?? '');
+    const second = BASE64_ALPHABET.indexOf(clean[index + 1] ?? '');
+    const third = BASE64_ALPHABET.indexOf(clean[index + 2] ?? '');
+    const fourth = BASE64_ALPHABET.indexOf(clean[index + 3] ?? '');
+    if (first < 0 || second < 0) break;
+    bytes[offset] = ((first << 2) | (second >> 4)) & 0xff;
+    offset += 1;
+    if (third >= 0) {
+      bytes[offset] = (((second & 15) << 4) | (third >> 2)) & 0xff;
+      offset += 1;
+    }
+    if (fourth >= 0) {
+      bytes[offset] = (((third & 3) << 6) | fourth) & 0xff;
+      offset += 1;
+    }
   }
-  return bytes;
+  return offset === bytes.length ? bytes : bytes.subarray(0, offset);
 }
 
 function requireSubtle(): SubtleCrypto {
@@ -217,7 +342,7 @@ async function deriveKey(
   const subtle = requireSubtle();
   const material = await subtle.importKey(
     'raw',
-    encoder.encode(passphrase),
+    utf8Encode(passphrase) as BufferSource,
     'PBKDF2',
     false,
     ['deriveKey'],
@@ -257,7 +382,7 @@ export async function encodeWebDavPayload(
   const cipher = await requireSubtle().encrypt(
     { name: 'AES-GCM', iv: iv as BufferSource },
     key,
-    encoder.encode(serializeBundle(bundle)),
+    utf8Encode(serializeBundle(bundle)) as BufferSource,
   );
 
   return JSON.stringify({
@@ -318,7 +443,7 @@ export async function decodeWebDavPayload(
       key,
       data as BufferSource,
     );
-    return parseBundle(decoder.decode(plain));
+    return parseBundle(utf8Decode(new Uint8Array(plain)));
   } catch (error) {
     if (error instanceof SyncError) throw error;
     throw new SyncError('SYNC_DECRYPT_FAILED');
@@ -333,7 +458,10 @@ export async function bundleContentHash(bundle: ExportBundle): Promise<string> {
   const content = JSON.stringify(bundle.data ?? {});
   const subtle = globalThis.crypto?.subtle;
   if (subtle) {
-    const digest = await subtle.digest('SHA-256', encoder.encode(content));
+    const digest = await subtle.digest(
+      'SHA-256',
+      utf8Encode(content) as BufferSource,
+    );
     return Array.from(new Uint8Array(digest))
       .map((byte) => byte.toString(16).padStart(2, '0'))
       .join('');
