@@ -642,6 +642,18 @@ body.is-resizing-pane * {
   transition: transform var(--ld-dur-move) var(--ld-ease-travel);
 }
 
+/*
+ * 拖拽排序期间的 move 类（QuestPage 动态切换）。
+ * TransitionGroup 只有在 move 类带 transform 过渡时才会启用 FLIP；没有过渡就
+ * 不会去改写行上的 inline transform，跟手位移完全交给 useDragReorder。
+ * 用 !important 顶掉行上可能残留的 inline transition（让它或被拖行的邻居会有），
+ * 否则 Vue 用 clone 测过渡时会误判成「可移动」。
+ */
+.task-move-off {
+  transition-property: none !important;
+}
+
+/* 兜底：万一拖拽结束后残留了 move 类，也不要在排序过程中补间。 */
 .task-list.is-reordering .task-move {
   transition: none;
 }

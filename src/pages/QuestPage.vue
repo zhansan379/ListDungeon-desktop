@@ -743,6 +743,12 @@ watch(
           />
 
           <template v-else>
+            <!--
+              拖拽期间必须换掉 move 类：TransitionGroup 的 FLIP 会在每次更新后
+              直接改写行的 inline transform，把 useDragReorder 跟手的位置清掉，
+              表现为拖到下方后自己弹回去。换成一个没有 transform 过渡的类，
+              让 hasCSSTransform() 判定为不可移动，排序动画只由 useDragReorder 负责。
+            -->
             <TransitionGroup
               name="task"
               tag="div"
@@ -750,6 +756,9 @@ watch(
               :class="{
                 'is-reordering': Boolean(draggingId) || Boolean(dragOrder),
               }"
+              :move-class="
+                draggingId || dragOrder ? 'task-move-off' : 'task-move'
+              "
             >
               <QuestTaskRow
                 v-for="task in displayList"
