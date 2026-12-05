@@ -462,13 +462,14 @@ async function importEntities(
     if (local && local.updated_at >= note.updated_at) continue;
     await tx.exec(
       `INSERT OR REPLACE INTO note
-         (id, group_id, content, color, created_at, updated_at, deleted_at)
-       VALUES (?,?,?,?,?,?,?)`,
+         (id, group_id, content, color, sort_order, created_at, updated_at, deleted_at)
+       VALUES (?,?,?,?,?,?,?,?)`,
       [
         note.id,
         note.group_id ?? null,
         String(note.content ?? ''),
         String(note.color ?? 'yellow'),
+        Number(note.sort_order ?? 0),
         Number(note.created_at ?? Date.now()),
         Number(note.updated_at ?? Date.now()),
         note.deleted_at ?? null,

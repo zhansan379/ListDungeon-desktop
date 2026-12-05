@@ -11,6 +11,7 @@ import { useFocusStore } from '@/stores/focus';
 import { useQuestStore } from '@/stores/quest';
 import { useReviewStore } from '@/stores/review';
 import { useSkillStore } from '@/stores/skill';
+import { useNoteStore } from '@/stores/note';
 import { getDatabase } from '@/platform/db';
 import {
   initReminderChannel,
@@ -42,6 +43,7 @@ import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
 import { applyShellTexts } from '@/platform/shellTexts';
 import { useFeatureFlags } from '@/platform/features';
+import { initAiApi } from '@/platform/aiApi';
 
 const theme = useThemeStore();
 const personalization = usePersonalizationStore();
@@ -49,6 +51,7 @@ const focus = useFocusStore();
 const quest = useQuestStore();
 const review = useReviewStore();
 const skill = useSkillStore();
+const note = useNoteStore();
 const router = useRouter();
 const route = useRoute();
 const { t, locale: appLocale } = useI18n();
@@ -262,6 +265,22 @@ watch(
   },
 );
 
+/** 本地 AI 接口改完数据后刷新对应 store，避免界面停留在旧内容。 */
+function onAiDataChanged(event: Event): void {
+  const scope = (event as CustomEvent<{ scope?: string }>).detail?.scope;
+  if (scope === 'notes') {
+    void note.refresh();
+    return;
+  }
+  if (scope === 'skills') {
+    void skill.loadDecks();
+    if (skill.deck) void skill.loadDeck(skill.deck.id);
+    return;
+  }
+  void quest.refresh().catch(() => {});
+  void reloadTaskTags();
+}
+
 onMounted(() => {
   theme.syncChrome();
   void personalization.init();
@@ -271,6 +290,8 @@ onMounted(() => {
   void quest.init();
   void skill.loadDecks();
   void refreshReminders();
+  void initAiApi();
+  window.addEventListener('listdungeon-ai-data-changed', onAiDataChanged);
 
   void listenQuestsChanged('main', () => {
     void quest.refresh().catch(() => {});
@@ -314,6 +335,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener('listdungeon-ai-data-changed', onAiDataChanged);
   unsubscribeReminder?.();
   unsubscribeQuests?.();
   unsubscribeOpenTask?.();

@@ -1,5 +1,7 @@
 use base64::Engine;
 use rusqlite::types::Value as SqlValue;
+
+mod ai_api;
 use rusqlite::Connection;
 use serde_json::{Map, Number, Value};
 use std::collections::HashMap;
@@ -1416,7 +1418,12 @@ pub fn run() {
             }
         })
         .manage(DbState::default())
+        .manage(ai_api::AiApiState::default())
         .invoke_handler(tauri::generate_handler![
+            ai_api::ai_api_start,
+            ai_api::ai_api_stop,
+            ai_api::ai_api_status,
+            ai_api::ai_api_respond,
             db_exec,
             db_all,
             db_get,

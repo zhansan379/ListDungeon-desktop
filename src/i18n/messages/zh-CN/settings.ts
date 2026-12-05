@@ -235,6 +235,15 @@ const settings = {
   syncErrConflict: '远端文件在同步过程中被修改，请再点一次同步。',
   syncErrFolderMissing: '远端文件夹不存在，请先创建文件夹或检查同步配置。',
   syncErrData: '远端文件不是有效的 ListDungeon 数据。',
+  aiApi: 'AI 接口',
+  aiApiEnabled: '开放本地读写接口',
+  aiApiPort: '端口',
+  aiApiToken: 'Token',
+  aiApiCopyToken: '复制 Token',
+  aiApiResetToken: '重置 Token',
+  aiApiCopied: 'Token 已复制。',
+  aiApiPortInvalid: '端口需在 1024–65535 之间。',
+  aiApiStartFailed: '接口启动失败：{error}',
 };
 
 export default settings;

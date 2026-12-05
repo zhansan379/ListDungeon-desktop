@@ -59,6 +59,7 @@ interface DragState {
 const cardMenu = ref<{
   noteId: string;
   groupId: string | null;
+  color: string;
   x: number;
   y: number;
 } | null>(null);
@@ -70,7 +71,9 @@ const groupMenu = ref<{
 } | null>(null);
 const groupDialog = ref<'create' | string | null>(null);
 const groupDraft = ref('');
-const dropTarget = ref<string | null>(null);
+const dragNoteId = ref<string | null>(null);
+const dragPlacement = ref<{ laneKey: string; index: number } | null>(null);
+const focusedLaneKey = ref<string | null>(null);
 const editorOpen = ref(false);
 const boardEl = ref<HTMLElement | null>(null);
 const editorEl = ref<HTMLElement | null>(null);
@@ -81,6 +84,7 @@ let lastDragEnd = 0;
 let pointerX = 0;
 let pointerY = 0;
 let scrollFrame = 0;
+let placementFrame = 0;
 
 useDialogFocus(editorOpen, editorEl, () => {
   editorOpen.value = false;
@@ -115,6 +119,38 @@ const lanes = computed<NoteLane[]>(() => {
   return result;
 });
 
+const visibleLanes = computed(() => {
+  const key = focusedLaneKey.value;
+  if (!key) return lanes.value;
+  return lanes.value.filter((lane) => lane.key === key);
+});
+
+/** 拖动期间把被拖便签临时放进目标槽位，用于实时让位和 FLIP 补间。 */
+const displayLanes = computed(() => {
+  const noteId = dragNoteId.value;
+  const placement = dragPlacement.value;
+  const base = visibleLanes.value;
+  if (!noteId || !placement) return base;
+  const source = lanes.value.find((lane) =>
+    lane.cards.some((card) => card.note.id === noteId),
+  );
+  if (!source) return base;
+  const dragged = source.cards.find((card) => card.note.id === noteId);
+  if (!dragged) return base;
+  return base.map((lane) => {
+    const cards = lane.cards.filter((card) => card.note.id !== noteId);
+    if (lane.key === placement.laneKey) {
+      const index = Math.max(0, Math.min(placement.index, cards.length));
+      cards.splice(index, 0, dragged);
+    }
+    return { ...lane, cards };
+  });
+});
+
+function toggleLaneFocus(key: string): void {
+  focusedLaneKey.value = focusedLaneKey.value === key ? null : key;
+}
+
 function formatTime(value: number): string {
   const date = new Date(value);
   const now = new Date();
@@ -140,13 +176,15 @@ function cardLabel(card: NoteCardView): string {
   return card.preview.images > 0 ? t('note.imagePreview') : t('note.empty');
 }
 
-function openMenu(
-  noteId: string,
-  groupId: string | null,
-  event: MouseEvent,
-): void {
+function openMenu(note: NoteRow, event: MouseEvent): void {
   event.preventDefault();
-  cardMenu.value = { noteId, groupId, x: event.clientX, y: event.clientY };
+  cardMenu.value = {
+    noteId: note.id,
+    groupId: note.group_id,
+    color: note.color,
+    x: event.clientX,
+    y: event.clientY,
+  };
 }
 
 function openGroupMenuAt(id: string, name: string, x: number, y: number): void {
@@ -192,6 +230,11 @@ function onCanvasContent(noteId: string, html: string): void {
 function onCanvasColor(color: string): void {
   if (!store.activeNote) return;
   void store.setColor(store.activeNote.id, store.normalizeColor(color));
+}
+
+function onCardMenuColor(noteId: string, color: string): void {
+  cardMenu.value = null;
+  void store.setColor(noteId, store.normalizeColor(color));
 }
 
 async function removeNoteById(id: string): Promise<boolean> {
@@ -296,6 +339,7 @@ function onCardPointerDown(
 function beginDrag(state: DragState): void {
   const rect = state.element.getBoundingClientRect();
   const ghost = state.element.cloneNode(true) as HTMLElement;
+  ghost.classList.remove('is-active', 'is-dragging-card', 'note-card-move');
   ghost.classList.add('note-card-ghost');
   ghost.setAttribute('aria-hidden', 'true');
   ghost.tabIndex = -1;
@@ -305,7 +349,11 @@ function beginDrag(state: DragState): void {
   ghost.style.height = `${rect.height}px`;
   document.body.appendChild(ghost);
   state.ghost = ghost;
-  state.element.classList.add('is-drag-source');
+  const sourceLane = lanes.value.find((lane) => lane.key === state.fromKey);
+  const sourceIndex =
+    sourceLane?.cards.findIndex((card) => card.note.id === state.noteId) ?? 0;
+  dragNoteId.value = state.noteId;
+  dragPlacement.value = { laneKey: state.fromKey, index: sourceIndex };
   document.body.classList.add('is-note-dragging');
   startBoardAutoScroll();
 }
@@ -324,6 +372,42 @@ function laneKeyAt(x: number, y: number): string | null {
   return lane?.dataset.laneKey ?? null;
 }
 
+/** 插入位置按其余卡片水平中线判断，被拖卡片本身不参与计算。 */
+function dropIndexAt(laneKey: string, x: number): number {
+  const lane = boardEl.value?.querySelector<HTMLElement>(
+    `[data-lane-key="${laneKey}"]`,
+  );
+  const cards = lane
+    ? Array.from(
+        lane.querySelectorAll<HTMLElement>('.note-lane-cards .note-card'),
+      ).filter((card) => card.dataset.noteId !== dragNoteId.value)
+    : [];
+  for (let index = 0; index < cards.length; index += 1) {
+    const rect = cards[index]!.getBoundingClientRect();
+    if (x < rect.left + rect.width / 2) return index;
+  }
+  return cards.length;
+}
+
+function schedulePlacement(): void {
+  if (placementFrame) return;
+  placementFrame = requestAnimationFrame(() => {
+    placementFrame = 0;
+    applyPlacementFromPointer();
+  });
+}
+
+function applyPlacementFromPointer(): void {
+  const state = drag;
+  if (!state?.active) return;
+  const laneKey = laneKeyAt(pointerX, pointerY);
+  if (!laneKey) return;
+  const index = dropIndexAt(laneKey, pointerX);
+  const current = dragPlacement.value;
+  if (current && current.laneKey === laneKey && current.index === index) return;
+  dragPlacement.value = { laneKey, index };
+}
+
 function startBoardAutoScroll(): void {
   stopBoardAutoScroll();
   const step = (): void => {
@@ -339,6 +423,20 @@ function startBoardAutoScroll(): void {
     } else if (pointerY < rect.bottom && pointerY > rect.bottom - 48) {
       board.scrollTop += 12;
     }
+
+    // 单条泳道太长时，靠近左右边缘也自动横向滚动。
+    const laneKey = laneKeyAt(pointerX, pointerY);
+    if (!laneKey) return;
+    const laneCards = board.querySelector<HTMLElement>(
+      `[data-lane-key="${laneKey}"] .note-lane-cards`,
+    );
+    if (!laneCards) return;
+    const laneRect = laneCards.getBoundingClientRect();
+    if (pointerY < laneRect.top || pointerY > laneRect.bottom) return;
+    const before = laneCards.scrollLeft;
+    if (pointerX < laneRect.left + 48) laneCards.scrollLeft -= 12;
+    else if (pointerX > laneRect.right - 48) laneCards.scrollLeft += 12;
+    if (laneCards.scrollLeft !== before) schedulePlacement();
   };
   scrollFrame = requestAnimationFrame(step);
 }
@@ -346,14 +444,16 @@ function startBoardAutoScroll(): void {
 function stopBoardAutoScroll(): void {
   if (scrollFrame) cancelAnimationFrame(scrollFrame);
   scrollFrame = 0;
+  if (placementFrame) cancelAnimationFrame(placementFrame);
+  placementFrame = 0;
 }
 
 function cleanupDrag(state: DragState): void {
   state.ghost?.remove();
   state.ghost = null;
-  state.element.classList.remove('is-drag-source');
   document.body.classList.remove('is-note-dragging');
-  dropTarget.value = null;
+  dragNoteId.value = null;
+  dragPlacement.value = null;
   stopBoardAutoScroll();
   try {
     if (state.element.hasPointerCapture(state.pointerId)) {
@@ -382,31 +482,94 @@ function onWindowPointerMove(event: PointerEvent): void {
 
   event.preventDefault();
   moveGhost(state, event.clientX, event.clientY);
-  const target = laneKeyAt(event.clientX, event.clientY);
-  dropTarget.value = target && target !== state.fromKey ? target : null;
+  schedulePlacement();
+}
+
+function settleGhost(state: DragState): Promise<void> {
+  const ghost = state.ghost;
+  const target = boardEl.value?.querySelector<HTMLElement>(
+    `[data-note-id="${state.noteId}"]`,
+  );
+  if (
+    !ghost ||
+    !target ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return Promise.resolve();
+  }
+  const targetRect = target.getBoundingClientRect();
+  const baseLeft = Number.parseFloat(ghost.style.left) || 0;
+  const baseTop = Number.parseFloat(ghost.style.top) || 0;
+  const toX = targetRect.left - baseLeft;
+  const toY = targetRect.top - baseTop;
+  const from = getComputedStyle(ghost).transform;
+  const animation = ghost.animate(
+    [
+      { transform: from === 'none' ? 'translate3d(0, 0, 0)' : from },
+      { transform: `translate3d(${toX}px, ${toY}px, 0)` },
+    ],
+    {
+      duration: 170,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      fill: 'forwards',
+    },
+  );
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    animation.finished.catch(() => undefined).finally(finish);
+    // 窗口失焦/后台时 WAAPI 可能被节流，兜底避免拖拽状态卡住。
+    setTimeout(finish, 240);
+  });
 }
 
 function onWindowPointerUp(event: PointerEvent): void {
   const state = drag;
   if (!state || event.pointerId !== state.pointerId) return;
+  pointerX = event.clientX;
+  pointerY = event.clientY;
+  applyPlacementFromPointer();
+  const placement = dragPlacement.value;
+  const overLane = laneKeyAt(event.clientX, event.clientY);
+  const targetLane = placement
+    ? lanes.value.find((lane) => lane.key === placement.laneKey)
+    : null;
   drag = null;
-  const active = state.active;
-  const target = dropTarget.value;
-  cleanupDrag(state);
-  if (!active) return;
+  if (!state.active) {
+    cleanupDrag(state);
+    return;
+  }
   lastDragEnd = Date.now();
-  if (!target) return;
-  void store
-    .moveNoteGroup(state.noteId, target === UNGROUPED_KEY ? null : target)
-    .then(async () => {
-      await nextTick();
-      // 被移动的便签按更新时间排到车道最前，顺便把横向滚动拉回可见位置。
-      boardEl.value
-        ?.querySelector<HTMLElement>(
-          `[data-lane-key="${target}"] .note-lane-cards`,
-        )
-        ?.scrollTo({ left: 0 });
-    });
+  if (!placement || !overLane || !targetLane) {
+    cleanupDrag(state);
+    return;
+  }
+  const ids = targetLane.cards
+    .map((card) => card.note.id)
+    .filter((id) => id !== state.noteId);
+  const insertIndex = Math.max(0, Math.min(placement.index, ids.length));
+  ids.splice(insertIndex, 0, state.noteId);
+  const targetKey = targetLane.key;
+
+  void (async () => {
+    await nextTick();
+    await settleGhost(state);
+    if (targetKey !== state.fromKey) {
+      await store.moveNoteGroup(state.noteId, targetLane.id);
+    }
+    await store.reorderNotes(
+      ids.map((id, sortOrder) => ({ id, sort_order: sortOrder })),
+    );
+    cleanupDrag(state);
+    await nextTick();
+    boardEl.value
+      ?.querySelector<HTMLElement>(`[data-note-id="${state.noteId}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  })();
 }
 
 function onWindowPointerCancel(event: PointerEvent): void {
@@ -469,12 +632,16 @@ onMounted(async () => {
     void router.replace({ path: '/notes' });
     return;
   }
-  selectRouteNote();
+  await selectRouteNote();
 });
 
-function selectRouteNote(): void {
+async function selectRouteNote(): Promise<void> {
   const noteId = route.query.note;
   if (typeof noteId !== 'string' || !noteId) return;
+  if (!store.notes.some((note) => note.id === noteId)) {
+    // 从切换器新建便签后，DB 已写入但主窗列表可能还没刷新完。
+    await store.refresh();
+  }
   if (!store.notes.some((note) => note.id === noteId)) return;
   store.selectNote(noteId);
   editorOpen.value = true;
@@ -485,9 +652,18 @@ function selectRouteNote(): void {
 watch(
   () => route.query.note,
   () => {
-    selectRouteNote();
+    void selectRouteNote();
   },
 );
+
+watch(lanes, (list) => {
+  if (
+    focusedLaneKey.value &&
+    !list.some((lane) => lane.key === focusedLaneKey.value)
+  ) {
+    focusedLaneKey.value = null;
+  }
+});
 
 onUnmounted(() => {
   drag = null;
@@ -527,27 +703,31 @@ onUnmounted(() => {
     <div
       ref="boardEl"
       class="notes-board page-scroll"
+      :class="{ 'is-dragging': dragNoteId !== null }"
       @click.self="store.selectNote(null)"
     >
       <p v-if="store.error" class="note-error" role="alert">
         {{ store.error }}
       </p>
-      <div class="notes-grid">
+      <div class="notes-grid" :class="{ 'is-focused': focusedLaneKey }">
         <section
-          v-for="lane in lanes"
+          v-for="lane in displayLanes"
           :key="lane.key"
           class="note-lane"
-          :class="{ 'is-drop-target': dropTarget === lane.key }"
           :data-lane-key="lane.key"
         >
           <header class="note-lane-head">
-            <h2
+            <button
+              type="button"
               class="note-lane-title"
+              :class="{ 'is-focused': focusedLaneKey === lane.key }"
+              :aria-pressed="focusedLaneKey === lane.key"
               :title="lane.name"
+              @click="toggleLaneFocus(lane.key)"
               @contextmenu.prevent="openLaneMenu(lane, $event)"
             >
               {{ lane.name }}
-            </h2>
+            </button>
             <span class="note-lane-rule" aria-hidden="true" />
             <div class="note-lane-tools">
               <button
@@ -575,24 +755,26 @@ onUnmounted(() => {
             </div>
           </header>
 
-          <div class="note-lane-cards">
+          <TransitionGroup tag="div" name="note-card" class="note-lane-cards">
             <button
               v-for="card in lane.cards"
               :key="card.note.id"
               type="button"
               class="note-card"
-              :class="{ 'is-active': card.note.id === store.activeNoteId }"
+              :class="{
+                'is-active': card.note.id === store.activeNoteId,
+                'is-dragging-card': dragNoteId === card.note.id,
+              }"
               :style="cardStyle(card.note)"
               :aria-label="cardLabel(card)"
               :title="cardLabel(card)"
+              :data-note-id="card.note.id"
               draggable="false"
               @pointerdown="onCardPointerDown(card.note, lane.key, $event)"
               @click="onCardClick(card.note)"
               @dblclick="onCardDoubleClick(card.note)"
               @keydown.enter.prevent="onCardEnter(card.note)"
-              @contextmenu.prevent="
-                openMenu(card.note.id, card.note.group_id, $event)
-              "
+              @contextmenu.prevent="openMenu(card.note, $event)"
             >
               <span v-if="card.preview.text" class="note-card-text">
                 {{ card.preview.text }}
@@ -619,6 +801,7 @@ onUnmounted(() => {
 
             <button
               v-if="lane.cards.length === 0"
+              key="__empty"
               type="button"
               class="note-lane-add"
               :aria-label="t('note.laneAdd', { name: lane.name })"
@@ -627,7 +810,7 @@ onUnmounted(() => {
             >
               <PixelIcon name="plus" :size="20" aria-hidden="true" />
             </button>
-          </div>
+          </TransitionGroup>
         </section>
       </div>
     </div>
@@ -658,6 +841,7 @@ onUnmounted(() => {
       :menu="cardMenu"
       :groups="store.groups"
       @close="cardMenu = null"
+      @color="onCardMenuColor"
       @move="moveNote"
       @remove="removeNote"
     />
@@ -757,6 +941,10 @@ onUnmounted(() => {
   align-items: start;
 }
 
+.notes-grid.is-focused {
+  grid-template-columns: 1fr;
+}
+
 .note-lane {
   min-width: 0;
   padding: var(--ld-space-6) var(--ld-space-6) var(--ld-space-10);
@@ -765,11 +953,6 @@ onUnmounted(() => {
   transition:
     background-color var(--ld-dur-feedback) var(--ld-ease-feedback),
     border-color var(--ld-dur-feedback) var(--ld-ease-feedback);
-}
-
-.note-lane.is-drop-target {
-  background-color: var(--ld-accent-soft);
-  border-color: var(--ld-accent);
 }
 
 .note-lane-head {
@@ -784,13 +967,35 @@ onUnmounted(() => {
   flex: none;
   max-width: 60%;
   margin: 0;
+  padding: 0;
   overflow: hidden;
+  font: inherit;
   font-size: var(--ld-fs-body-sm);
   font-weight: 700;
   line-height: 1.4;
   color: var(--ld-ink);
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.note-lane-title:hover {
+  color: var(--ld-accent-dark);
+}
+
+.note-lane-title.is-focused {
+  color: var(--ld-accent-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.note-lane-title:focus-visible {
+  outline: 2px solid var(--ld-accent);
+  outline-offset: 2px;
 }
 
 .note-lane-rule {
@@ -823,8 +1028,7 @@ onUnmounted(() => {
 }
 
 .note-lane:hover .note-lane-tools,
-.note-lane:focus-within .note-lane-tools,
-.note-lane.is-drop-target .note-lane-tools {
+.note-lane:focus-within .note-lane-tools {
   opacity: 1;
 }
 
@@ -887,7 +1091,7 @@ onUnmounted(() => {
   font-size: var(--ld-fs-body-sm);
   text-align: left;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: var(--ld-radius);
+  border-radius: 0;
   box-shadow: 0 2px 6px var(--ld-shadow);
   cursor: grab;
   user-select: none;
@@ -912,8 +1116,30 @@ onUnmounted(() => {
   outline-offset: -2px;
 }
 
-.note-card.is-drag-source {
-  opacity: 0.3;
+.notes-board.is-dragging .note-card:hover {
+  transform: none;
+}
+
+.notes-board.is-dragging .note-card.is-active {
+  box-shadow: 0 2px 6px var(--ld-shadow);
+}
+
+.note-card.is-dragging-card {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.note-card-move {
+  transition: transform 190ms var(--ld-ease-feedback);
+}
+
+.note-card-leave-active {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .note-card-text {
@@ -938,7 +1164,7 @@ onUnmounted(() => {
   min-height: 0;
   object-fit: cover;
   background-color: rgba(255, 253, 247, 0.36);
-  border-radius: 2px;
+  border-radius: 0;
 }
 
 .note-card-image {

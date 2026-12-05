@@ -70,6 +70,8 @@ export interface NoteRow {
   /** 便签正文：仅允许粗体/斜体/下划线/删除线/换行/图片的 HTML */
   content: string;
   color: string;
+  /** 同组内的手动排序，越小越靠前 */
+  sort_order: number;
   created_at: number;
   updated_at: number;
   deleted_at: number | null;

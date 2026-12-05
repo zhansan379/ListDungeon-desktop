@@ -3,13 +3,13 @@ import type { AppDatabase } from '../sqlite/appDatabase';
 import { ulid } from '../../domain/ids';
 import { isNoteColor, type NoteColor } from '../../domain/note';
 
-/** 便签列表：最近编辑的在前。 */
+/** 便签列表：同组内按手动顺序，其次最近编辑在前。 */
 export async function listNotes(db: AppDatabase): Promise<NoteRow[]> {
   return db.read((tx) =>
     tx.all<NoteRow>(
       `SELECT * FROM note
        WHERE deleted_at IS NULL
-       ORDER BY updated_at DESC, created_at DESC, id DESC`,
+       ORDER BY sort_order ASC, updated_at DESC, created_at DESC, id DESC`,
     ),
   );
 }
@@ -34,19 +34,21 @@ export async function createNote(
     group_id: groupId,
     content: '',
     color,
+    sort_order: 0,
     created_at: now,
     updated_at: now,
     deleted_at: null,
   };
   await db.write((tx) =>
     tx.exec(
-      `INSERT INTO note (id, group_id, content, color, created_at, updated_at, deleted_at)
-       VALUES (?,?,?,?,?,?,NULL)`,
+      `INSERT INTO note (id, group_id, content, color, sort_order, created_at, updated_at, deleted_at)
+       VALUES (?,?,?,?,?,?,?,NULL)`,
       [
         row.id,
         row.group_id,
         row.content,
         row.color,
+        row.sort_order,
         row.created_at,
         row.updated_at,
       ],
@@ -88,6 +90,27 @@ export async function updateNote(
   await db.write((tx) =>
     tx.exec(`UPDATE note SET ${fields.join(', ')} WHERE id = ?`, params),
   );
+}
+
+export interface NoteOrderUpdate {
+  id: string;
+  sort_order: number;
+}
+
+/** 只改排序，不动 updated_at，避免拖动后时间戳和最近编辑顺序被改写。 */
+export async function setNoteSortOrders(
+  db: AppDatabase,
+  orders: NoteOrderUpdate[],
+): Promise<void> {
+  if (orders.length === 0) return;
+  await db.write(async (tx) => {
+    for (const item of orders) {
+      await tx.exec('UPDATE note SET sort_order = ? WHERE id = ?', [
+        item.sort_order,
+        item.id,
+      ]);
+    }
+  });
 }
 
 export async function deleteNote(

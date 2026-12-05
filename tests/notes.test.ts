@@ -7,6 +7,7 @@ import {
   listNoteGroups,
   listNotes,
   renameNoteGroup,
+  setNoteSortOrders,
   updateNote,
 } from '../src/data/services/noteService';
 import {
@@ -64,6 +65,27 @@ describe('notes', () => {
     const note = await createNote(db, null, 'pink', T0);
     await deleteNote(db, note.id, T0 + 1_000);
     expect(await listNotes(db)).toHaveLength(0);
+  });
+
+  it('persists manual note order without touching updated_at', async () => {
+    const { db } = await openTestDb();
+    const first = await createNote(db, null, 'yellow', T0);
+    const second = await createNote(db, null, 'green', T0 + 1_000);
+    const third = await createNote(db, null, 'blue', T0 + 2_000);
+
+    await setNoteSortOrders(db, [
+      { id: third.id, sort_order: 0 },
+      { id: first.id, sort_order: 1 },
+      { id: second.id, sort_order: 2 },
+    ]);
+
+    const rows = await listNotes(db);
+    expect(rows.map((note) => note.id)).toEqual([
+      third.id,
+      first.id,
+      second.id,
+    ]);
+    expect(rows.find((note) => note.id === first.id)?.updated_at).toBe(T0);
   });
 
   it('round-trips notes and groups through export/import', async () => {

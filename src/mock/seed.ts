@@ -41,6 +41,22 @@ interface TaskSeed {
   steps?: TaskStepSeed[];
 }
 
+interface NoteGroupSeed {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+interface NoteSeed {
+  id: string;
+  groupId: string | null;
+  color: string;
+  content: string;
+  sortOrder: number;
+  created: { offset: number; hour: number; minute?: number };
+  updated: { offset: number; hour: number; minute?: number };
+}
+
 interface EventSeed {
   eventId: string;
   type: string;
@@ -550,6 +566,202 @@ const TASKS_EN: TaskSeed[] = [
   },
 ];
 
+const NOTE_GROUPS_ZH: NoteGroupSeed[] = [
+  { id: 'mock-note-group-ideas', name: '灵感收集', sortOrder: 0 },
+  { id: 'mock-note-group-work', name: '工作记录', sortOrder: 1 },
+  { id: 'mock-note-group-reading', name: '读书摘抄', sortOrder: 2 },
+];
+
+const NOTE_GROUPS_EN: NoteGroupSeed[] = [
+  { id: 'mock-note-group-ideas', name: 'Idea inbox', sortOrder: 0 },
+  { id: 'mock-note-group-work', name: 'Work log', sortOrder: 1 },
+  { id: 'mock-note-group-reading', name: 'Reading excerpts', sortOrder: 2 },
+];
+
+const NOTES_ZH: NoteSeed[] = [
+  {
+    id: 'mock-note-01',
+    groupId: 'mock-note-group-ideas',
+    color: 'yellow',
+    sortOrder: 0,
+    created: { offset: -5, hour: 9 },
+    updated: { offset: 0, hour: 10, minute: 20 },
+    content:
+      '<b>今天先把边界写清楚</b><div>只记录，不管理。灵感来了先放下，之后再整理。</div><div><u>下一步</u>：给每条灵感补一个「可以立刻做的最小动作」。</div>',
+  },
+  {
+    id: 'mock-note-02',
+    groupId: 'mock-note-group-ideas',
+    color: 'purple',
+    sortOrder: 1,
+    created: { offset: -8, hour: 20 },
+    updated: { offset: -1, hour: 21, minute: 5 },
+    content:
+      '<div><s>不要等到状态好才开始</s></div><div>先完成，再优化。</div><div>今天试了 25 分钟专注 + 5 分钟休息，效率比硬撑一小时高。</div>',
+  },
+  {
+    id: 'mock-note-03',
+    groupId: 'mock-note-group-ideas',
+    color: 'green',
+    sortOrder: 2,
+    created: { offset: -10, hour: 8 },
+    updated: { offset: -3, hour: 8, minute: 40 },
+    content:
+      '<b>读书摘录</b><div>「局部性原理」：程序倾向于重复访问最近用过的数据和附近的地址。</div><div>缓存命中率 = 命中次数 / 总访问次数。</div>',
+  },
+  {
+    id: 'mock-note-04',
+    groupId: 'mock-note-group-work',
+    color: 'blue',
+    sortOrder: 0,
+    created: { offset: -7, hour: 16 },
+    updated: { offset: -2, hour: 17, minute: 10 },
+    content:
+      '<div><b>周会要说的三件事</b></div><div>1. 需求范围已经收敛，先做可用版本。</div><div>2. 下周三前给出联调时间。</div><div>3. 风险：旧数据迁移需要单独排期。</div>',
+  },
+  {
+    id: 'mock-note-05',
+    groupId: 'mock-note-group-work',
+    color: 'orange',
+    sortOrder: 1,
+    created: { offset: -9, hour: 9 },
+    updated: { offset: -4, hour: 9 },
+    content:
+      '<div>排查记录：悬浮窗高度变化后，透明区域仍会拦截点击。</div><div>原因：窗口 setSize 权限缺失，调用静默失败。</div><div><u>结论</u>：capabilities 里补 allow-set-size。</div>',
+  },
+  {
+    id: 'mock-note-06',
+    groupId: 'mock-note-group-reading',
+    color: 'gray',
+    sortOrder: 0,
+    created: { offset: -12, hour: 21 },
+    updated: { offset: -5, hour: 22, minute: 15 },
+    content:
+      '<div><b>《深度工作》</b></div><div>高质量产出 = 时间 × 专注度。</div><div>把注意力当成有限资源，而不是随时可再生的东西。</div>',
+  },
+  {
+    id: 'mock-note-07',
+    groupId: 'mock-note-group-reading',
+    color: 'pink',
+    sortOrder: 1,
+    created: { offset: -15, hour: 19 },
+    updated: { offset: -7, hour: 19, minute: 30 },
+    content:
+      '<div>摘抄：</div><div>「你如何度过一天，就如何度过一生。」</div><div>今天先把最重要的一件事做完，再打开消息。</div>',
+  },
+  {
+    id: 'mock-note-08',
+    groupId: null,
+    color: 'yellow',
+    sortOrder: 0,
+    created: { offset: -1, hour: 8 },
+    updated: { offset: 0, hour: 9, minute: 15 },
+    content:
+      '<div><b>随手记</b></div><div>牛奶、咖啡豆、洗衣液。</div><div>回来路上顺便取快递。</div>',
+  },
+  {
+    id: 'mock-note-09',
+    groupId: null,
+    color: 'blue',
+    sortOrder: 1,
+    created: { offset: -6, hour: 14 },
+    updated: { offset: -6, hour: 14 },
+    content: '',
+  },
+];
+
+const NOTES_EN: NoteSeed[] = [
+  {
+    id: 'mock-note-01',
+    groupId: 'mock-note-group-ideas',
+    color: 'yellow',
+    sortOrder: 0,
+    created: { offset: -5, hour: 9 },
+    updated: { offset: 0, hour: 10, minute: 20 },
+    content:
+      '<b>Write the boundary down first</b><div>Capture, do not manage. Park the idea now and sort it later.</div><div><u>Next</u>: turn each idea into one smallest next action.</div>',
+  },
+  {
+    id: 'mock-note-02',
+    groupId: 'mock-note-group-ideas',
+    color: 'purple',
+    sortOrder: 1,
+    created: { offset: -8, hour: 20 },
+    updated: { offset: -1, hour: 21, minute: 5 },
+    content:
+      '<div><s>Do not wait to feel ready.</s></div><div>Finish first, then improve.</div><div>25 minutes of focus plus a 5-minute break beat an hour of forcing it today.</div>',
+  },
+  {
+    id: 'mock-note-03',
+    groupId: 'mock-note-group-ideas',
+    color: 'green',
+    sortOrder: 2,
+    created: { offset: -10, hour: 8 },
+    updated: { offset: -3, hour: 8, minute: 40 },
+    content:
+      '<b>Reading notes</b><div>Locality: programs tend to reuse recently touched data and nearby addresses.</div><div>Cache hit rate = hits / total accesses.</div>',
+  },
+  {
+    id: 'mock-note-04',
+    groupId: 'mock-note-group-work',
+    color: 'blue',
+    sortOrder: 0,
+    created: { offset: -7, hour: 16 },
+    updated: { offset: -2, hour: 17, minute: 10 },
+    content:
+      '<div><b>Three things for the weekly sync</b></div><div>1. Scope is locked; ship the usable version first.</div><div>2. Give an integration date by next Wednesday.</div><div>3. Risk: old-data migration needs its own slot.</div>',
+  },
+  {
+    id: 'mock-note-05',
+    groupId: 'mock-note-group-work',
+    color: 'orange',
+    sortOrder: 1,
+    created: { offset: -9, hour: 9 },
+    updated: { offset: -4, hour: 9 },
+    content:
+      '<div>Debug log: after the floating widget changes height, transparent areas still swallow clicks.</div><div>Cause: the setSize permission was missing, so the call failed silently.</div><div><u>Fix</u>: add allow-set-size to capabilities.</div>',
+  },
+  {
+    id: 'mock-note-06',
+    groupId: 'mock-note-group-reading',
+    color: 'gray',
+    sortOrder: 0,
+    created: { offset: -12, hour: 21 },
+    updated: { offset: -5, hour: 22, minute: 15 },
+    content:
+      '<div><b>Deep Work</b></div><div>High-quality output = time × focus.</div><div>Treat attention as a finite resource, not something that regenerates on demand.</div>',
+  },
+  {
+    id: 'mock-note-07',
+    groupId: 'mock-note-group-reading',
+    color: 'pink',
+    sortOrder: 1,
+    created: { offset: -15, hour: 19 },
+    updated: { offset: -7, hour: 19, minute: 30 },
+    content:
+      '<div>Quote:</div><div>“How you spend your day is how you spend your life.”</div><div>Do the most important thing first, then open messages.</div>',
+  },
+  {
+    id: 'mock-note-08',
+    groupId: null,
+    color: 'yellow',
+    sortOrder: 0,
+    created: { offset: -1, hour: 8 },
+    updated: { offset: 0, hour: 9, minute: 15 },
+    content:
+      '<div><b>Quick note</b></div><div>Milk, coffee beans, laundry detergent.</div><div>Pick up the parcel on the way back.</div>',
+  },
+  {
+    id: 'mock-note-09',
+    groupId: null,
+    color: 'blue',
+    sortOrder: 1,
+    created: { offset: -6, hour: 14 },
+    updated: { offset: -6, hour: 14 },
+    content: '',
+  },
+];
+
 function isRepeating(rule: string | undefined): boolean {
   return Boolean(rule && rule !== 'none' && rule !== 'custom');
 }
@@ -560,6 +772,9 @@ async function clearMockRows(tx: RawSql): Promise<void> {
     "DELETE FROM task_completion WHERE id LIKE 'mock-%' OR task_id LIKE 'mock-%'",
     "DELETE FROM task WHERE id LIKE 'mock-%'",
     'DELETE FROM task_tag',
+    "DELETE FROM note WHERE id LIKE 'mock-%'",
+    "UPDATE note SET group_id = NULL WHERE group_id LIKE 'mock-note-group-%'",
+    "DELETE FROM note_group WHERE id LIKE 'mock-%'",
     "DELETE FROM memory_state WHERE card_id LIKE 'mock-%'",
     "DELETE FROM review WHERE id LIKE 'mock-%'",
     "DELETE FROM card WHERE id LIKE 'mock-%'",
@@ -774,6 +989,45 @@ async function seedMockData(db: AppDatabase): Promise<void> {
           [completionId, task.id, occurrenceId, completedAt, eventId],
         );
       }
+    }
+
+    // 便签 -----------------------------------------------------------------
+    const noteGroups = locale === 'en-US' ? NOTE_GROUPS_EN : NOTE_GROUPS_ZH;
+    const noteSeeds = locale === 'en-US' ? NOTES_EN : NOTES_ZH;
+    const groupCreatedAt = at(-30, 10).ms;
+    for (const group of noteGroups) {
+      await tx.exec(
+        `INSERT INTO note_group (id, name, sort_order, created_at, updated_at)
+         VALUES (?,?,?,?,?)`,
+        [group.id, group.name, group.sortOrder, groupCreatedAt, groupCreatedAt],
+      );
+    }
+    for (const note of noteSeeds) {
+      const createdAt = at(
+        note.created.offset,
+        note.created.hour,
+        note.created.minute ?? 0,
+      ).ms;
+      const updatedAt = at(
+        note.updated.offset,
+        note.updated.hour,
+        note.updated.minute ?? 0,
+      ).ms;
+      await tx.exec(
+        `INSERT INTO note (
+           id, group_id, content, color, sort_order, created_at, updated_at,
+           deleted_at
+         ) VALUES (?,?,?,?,?,?,?,NULL)`,
+        [
+          note.id,
+          note.groupId,
+          note.content,
+          note.color,
+          note.sortOrder,
+          createdAt,
+          updatedAt,
+        ],
+      );
     }
 
     // 专注记录：让成长页的专注统计与经验来源有内容。

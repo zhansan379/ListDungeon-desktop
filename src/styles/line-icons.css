@@ -172,9 +172,10 @@
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='6.5' height='6.5' rx='1.4'/%3E%3Crect x='13.5' y='4' width='6.5' height='6.5' rx='1.4'/%3E%3Crect x='4' y='13.5' width='6.5' height='6.5' rx='1.4'/%3E%3Crect x='13.5' y='13.5' width='6.5' height='6.5' rx='1.4'/%3E%3C/svg%3E");
 }
 
+/* 便签：纸页右下角翻折（与任务页清单线稿区分开） */
 .theme-adaptly .pxi-note {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='3.5' width='14' height='17' rx='2.5'/%3E%3Cpath d='M8.5 8h7M8.5 11.5h7M8.5 15h4.5'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='3.5' width='14' height='17' rx='2.5'/%3E%3Cpath d='M8.5 8h7M8.5 11.5h7M8.5 15h4.5'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 3h11A1.5 1.5 0 0 1 19 4.5V14l-5.5 6H6.5A1.5 1.5 0 0 1 5 18.5V4.5A1.5 1.5 0 0 1 6.5 3z'/%3E%3Cpath d='M13.5 20v-4.5A1.5 1.5 0 0 1 15 14h4'/%3E%3Cpath d='M8.5 9h7M8.5 12.5h4.5'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 3h11A1.5 1.5 0 0 1 19 4.5V14l-5.5 6H6.5A1.5 1.5 0 0 1 5 18.5V4.5A1.5 1.5 0 0 1 6.5 3z'/%3E%3Cpath d='M13.5 20v-4.5A1.5 1.5 0 0 1 15 14h4'/%3E%3Cpath d='M8.5 9h7M8.5 12.5h4.5'/%3E%3C/svg%3E");
 }
 
 .theme-adaptly .pxi-bold {

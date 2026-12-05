@@ -249,6 +249,15 @@ const settings = {
   syncErrFolderMissing:
     'The remote folder does not exist. Create it or check the sync configuration.',
   syncErrData: 'The remote file is not valid ListDungeon data.',
+  aiApi: 'AI access',
+  aiApiEnabled: 'Enable local read/write API',
+  aiApiPort: 'Port',
+  aiApiToken: 'Token',
+  aiApiCopyToken: 'Copy token',
+  aiApiResetToken: 'Reset token',
+  aiApiCopied: 'Token copied.',
+  aiApiPortInvalid: 'Port must be between 1024 and 65535.',
+  aiApiStartFailed: 'Failed to start the API: {error}',
 };
 
 export default settings;

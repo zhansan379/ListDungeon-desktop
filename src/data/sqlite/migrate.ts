@@ -5,7 +5,7 @@ import { SCHEMA } from './schema';
  * 预发布阶段：不做历史版本兼容。
  * 结构变更时直接改 schema.ts 并 +1；版本不一致的旧库会在 migrate 时丢弃重建。
  */
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 25;
 
 async function readVersion(raw: RawSql): Promise<number> {
   try {
@@ -63,6 +63,19 @@ export async function migrate(raw: RawSql): Promise<void> {
   // 就能升级，不必为了两张新表清掉用户已有的任务/技能/专注数据。
   if (current === 23) {
     await raw.exec(SCHEMA);
+    await writeVersion(raw, SCHEMA_VERSION);
+    return;
+  }
+
+  // v24 -> v25：便签看板需要记住拖动后的顺序，给 note 表补 sort_order。
+  // 旧便签默认为 0，会继续按更新时间倒序展示；不销毁任何已有数据。
+  if (current === 24) {
+    await raw.exec(
+      'ALTER TABLE note ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0',
+    );
+    await raw.exec(
+      'CREATE INDEX IF NOT EXISTS ix_note_group_order ON note(group_id, sort_order)',
+    );
     await writeVersion(raw, SCHEMA_VERSION);
     return;
   }

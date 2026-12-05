@@ -1,15 +1,23 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue';
 import type { NoteGroupRow } from '@/data/rows';
+import { NOTE_COLORS, type NoteColor } from '@/domain/note';
 import { useI18n } from '@/i18n';
 
 const props = defineProps<{
-  menu: { noteId: string; groupId: string | null; x: number; y: number } | null;
+  menu: {
+    noteId: string;
+    groupId: string | null;
+    color: string;
+    x: number;
+    y: number;
+  } | null;
   groups: NoteGroupRow[];
 }>();
 
 const emit = defineEmits<{
   close: [];
+  color: [noteId: string, color: NoteColor];
   move: [noteId: string, groupId: string | null];
   remove: [noteId: string];
 }>();
@@ -59,6 +67,21 @@ watch(
       @mouseleave="emit('close')"
       @contextmenu.prevent
     >
+      <div class="note-card-menu-label">{{ t('note.color') }}</div>
+      <div class="note-card-colors">
+        <button
+          v-for="color in NOTE_COLORS"
+          :key="color.id"
+          type="button"
+          class="note-card-color"
+          :class="{ 'is-active': menu.color === color.id }"
+          :style="{ backgroundColor: color.bg }"
+          :aria-label="t(`note.colorName.${color.id}`)"
+          :title="t(`note.colorName.${color.id}`)"
+          @click="emit('color', menu.noteId, color.id)"
+        />
+      </div>
+      <div class="ctx-divider" />
       <div class="note-card-menu-label">{{ t('note.moveTo') }}</div>
       <button
         type="button"
@@ -99,6 +122,28 @@ watch(
   padding: 4px var(--ld-space-10) 6px;
   font-size: var(--ld-fs-micro);
   color: var(--ld-text-soft);
+}
+
+.note-card-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 var(--ld-space-10) var(--ld-space-8);
+}
+
+.note-card-color {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.note-card-color.is-active {
+  box-shadow:
+    0 0 0 2px var(--ld-surface),
+    0 0 0 4px var(--ld-ink);
 }
 
 .ctx-item.is-current {

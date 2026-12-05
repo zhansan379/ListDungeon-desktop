@@ -42,14 +42,21 @@ watch(
 const listOpen = ref(false);
 const listFilter = ref<NoteGroupFilter>('all');
 const initialized = ref(false);
+const canvasRef = ref<InstanceType<typeof NoteCanvas> | null>(null);
 
 let unsubscribeNotes: (() => void) | null = null;
 let unlistenClose: (() => void) | null = null;
 let windowLabel = '';
 
 const listNotes = computed(() => {
-  if (listFilter.value === 'all') return store.notes;
-  return store.notes.filter((note) => note.group_id === listFilter.value);
+  const sorted = [...store.notes].sort(
+    (a, b) =>
+      b.updated_at - a.updated_at ||
+      b.created_at - a.created_at ||
+      b.id.localeCompare(a.id),
+  );
+  if (listFilter.value === 'all') return sorted;
+  return sorted.filter((note) => note.group_id === listFilter.value);
 });
 
 const listCountAll = computed(() => store.notes.length);
@@ -82,12 +89,21 @@ async function newNote(groupId?: string | null): Promise<void> {
         ? null
         : listFilter.value;
   const note = await store.createNote(target);
-  if (note) listOpen.value = false;
+  if (note) {
+    listOpen.value = false;
+    void focusCanvas();
+  }
 }
 
 function openNote(id: string): void {
   store.selectNote(id);
   listOpen.value = false;
+  void focusCanvas();
+}
+
+async function focusCanvas(): Promise<void> {
+  await nextTick();
+  canvasRef.value?.focusEditorAtEnd();
 }
 
 function onCanvasContent(noteId: string, html: string): void {
@@ -188,6 +204,14 @@ onMounted(async () => {
   });
 
   await revealWindow();
+  await focusCanvas();
+  if (isTauriRuntime()) {
+    // WebView2 偶尔在窗口 setFocus 之后才把键盘焦点交回页面，补一次。
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) void focusCanvas();
+    }, 80);
+  }
 });
 
 onUnmounted(() => {
@@ -210,6 +234,7 @@ onUnmounted(() => {
       <template v-else-if="notesEnabled">
         <NoteCanvas
           v-if="!listOpen && store.activeNote"
+          ref="canvasRef"
           :note="store.activeNote"
           @content="onCanvasContent"
           @flush="store.flush()"
@@ -439,7 +464,7 @@ onUnmounted(() => {
   padding: var(--ld-space-8) var(--ld-space-12);
   margin-bottom: 7px;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: var(--ld-radius);
+  border-radius: 0;
   font: inherit;
   text-align: left;
   cursor: pointer;

@@ -421,6 +421,23 @@ function focusEditor(): void {
   restoreSelection();
 }
 
+/** 打开便签窗后把光标放到正文末尾，直接可以输入。 */
+function focusEditorAtEnd(): void {
+  const el = editorEl.value;
+  if (!el) return;
+  el.focus();
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  savedRange = range.cloneRange();
+}
+
+defineExpose({ focusEditorAtEnd });
+
 function updateActiveState(): void {
   if (!focused.value || !editorEl.value) return;
   try {
@@ -935,7 +952,7 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   min-height: 0;
-  border-radius: var(--ld-radius);
+  border-radius: 0;
   box-shadow: 0 10px 26px var(--ld-shadow);
 }
 
@@ -1019,8 +1036,8 @@ onUnmounted(() => {
   gap: 2px;
   padding: 6px var(--ld-space-10);
   border-top: 1px solid rgba(0, 0, 0, 0.12);
-  border-bottom-left-radius: var(--ld-radius);
-  border-bottom-right-radius: var(--ld-radius);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .note-tool {

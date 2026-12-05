@@ -16,6 +16,19 @@ describe('mock seed', () => {
       );
       expect(Number(tasks?.n ?? 0)).toBeGreaterThan(0);
 
+      const noteGroups = await db.read((tx) =>
+        tx.get<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM note_group WHERE id LIKE 'mock-%'",
+        ),
+      );
+      expect(Number(noteGroups?.n ?? 0)).toBeGreaterThan(0);
+      const notes = await db.read((tx) =>
+        tx.get<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM note WHERE id LIKE 'mock-%'",
+        ),
+      );
+      expect(Number(notes?.n ?? 0)).toBeGreaterThan(0);
+
       // 独立的 Mock 闪卡牌组给成长页柱状图提供历史与预测数据。
       expect((await listDeckSummaries(db, T0)).length).toBeGreaterThan(0);
       const cards = await db.read((tx) =>

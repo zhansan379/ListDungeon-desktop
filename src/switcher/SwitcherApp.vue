@@ -514,7 +514,12 @@ async function loadNotes(): Promise<void> {
       listNotes(db),
       listNoteGroups(db),
     ]);
-    notes.value = rows;
+    notes.value = [...rows].sort(
+      (a, b) =>
+        b.updated_at - a.updated_at ||
+        b.created_at - a.created_at ||
+        b.id.localeCompare(a.id),
+    );
     noteGroups.value = groups;
     if (
       !noteCategoryList.value.some((tab) => tab.key === activeNoteGroup.value)

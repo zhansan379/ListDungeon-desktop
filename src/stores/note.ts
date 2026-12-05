@@ -10,6 +10,7 @@ import {
   listNoteGroups,
   listNotes,
   renameNoteGroup as renameNoteGroupRow,
+  setNoteSortOrders,
   updateNote,
 } from '@/data/services/noteService';
 import { defaultNoteColor, isNoteColor, type NoteColor } from '@/domain/note';
@@ -260,6 +261,33 @@ export const useNoteStore = defineStore('note', () => {
     }
   }
 
+  /** 看板拖动后写入同组顺序；不更新 updated_at 的编辑时间。 */
+  async function reorderNotes(
+    orders: Array<{ id: string; sort_order: number }>,
+  ): Promise<void> {
+    if (orders.length === 0) return;
+    try {
+      await setNoteSortOrders(await ensureDb(), orders);
+      const next = new Map(
+        orders.map((item) => [item.id, item.sort_order] as const),
+      );
+      for (const note of notes.value) {
+        const order = next.get(note.id);
+        if (order !== undefined) note.sort_order = order;
+      }
+      notes.value = [...notes.value].sort(
+        (a, b) =>
+          a.sort_order - b.sort_order ||
+          b.updated_at - a.updated_at ||
+          b.created_at - a.created_at ||
+          b.id.localeCompare(a.id),
+      );
+      await notifyNotesChanged();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
   async function removeNote(id: string): Promise<void> {
     try {
       const timer = timers.get(id);
@@ -342,6 +370,7 @@ export const useNoteStore = defineStore('note', () => {
     createNote,
     setColor,
     moveNoteGroup,
+    reorderNotes,
     removeNote,
     createGroup,
     renameGroup,

@@ -15,6 +15,15 @@ import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
 import { useFeatureFlags } from '@/platform/features';
 import { previewMusic, stopPreviewMusic } from '@/platform/focusAudio';
 import { useMottoStore, type MottoItem } from '@/stores/motto';
+import {
+  DEFAULT_AI_API_PORT,
+  getAiApiStatus,
+  readAiApiConfig,
+  regenerateAiApiToken,
+  saveAiApiConfig,
+  syncAiApiServer,
+  type AiApiRuntimeStatus,
+} from '@/platform/aiApi';
 import { useQuestStore } from '@/stores/quest';
 import { getReviewBudget } from '@/data/services/reviewQueue';
 import { localDate } from '@/domain/time';
@@ -160,6 +169,18 @@ const syncLastAt = ref<number | null>(null);
 const syncLastText = computed(() =>
   syncLastAt.value ? formatDateTime(syncLastAt.value) : t('settings.syncNever'),
 );
+const aiApi = reactive({
+  enabled: false,
+  port: DEFAULT_AI_API_PORT,
+  token: '',
+});
+const aiApiStatus = ref<AiApiRuntimeStatus>({
+  running: false,
+  port: null,
+  url: null,
+  error: '',
+});
+const aiApiBusy = ref(false);
 const plan = reactive({
   newLearned: 0,
   reviewed: 0,
@@ -800,6 +821,87 @@ function onExternalSync(): void {
   void refreshTags();
 }
 
+async function refreshAiApi(): Promise<void> {
+  try {
+    const config = await readAiApiConfig();
+    aiApi.enabled = config.enabled;
+    aiApi.port = config.port;
+    aiApi.token = config.token;
+    aiApiStatus.value = await getAiApiStatus();
+  } catch (error) {
+    aiApiStatus.value = {
+      running: false,
+      port: null,
+      url: null,
+      error: messageOf(error),
+    };
+  }
+}
+
+async function toggleAiApi(): Promise<void> {
+  if (aiApiBusy.value) return;
+  aiApiBusy.value = true;
+  try {
+    const enabled = !aiApi.enabled;
+    await saveAiApiConfig({ enabled });
+    aiApiStatus.value = await syncAiApiServer();
+    aiApi.enabled = enabled;
+  } catch (error) {
+    aiApiStatus.value = {
+      running: false,
+      port: null,
+      url: null,
+      error: messageOf(error),
+    };
+  } finally {
+    aiApiBusy.value = false;
+  }
+}
+
+async function applyAiApiPort(): Promise<void> {
+  const port = Number(aiApi.port);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    showToast(t('settings.aiApiPortInvalid'));
+    void refreshAiApi();
+    return;
+  }
+  if (aiApiBusy.value) return;
+  aiApiBusy.value = true;
+  try {
+    await saveAiApiConfig({ port });
+    if (aiApi.enabled) aiApiStatus.value = await syncAiApiServer();
+  } catch (error) {
+    aiApiStatus.value = {
+      running: false,
+      port: null,
+      url: null,
+      error: messageOf(error),
+    };
+  } finally {
+    aiApiBusy.value = false;
+  }
+}
+
+async function copyAiApiToken(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(aiApi.token);
+    showToast(t('settings.aiApiCopied'));
+  } catch {
+    showToast(aiApi.token);
+  }
+}
+
+async function resetAiApiToken(): Promise<void> {
+  if (aiApiBusy.value) return;
+  aiApiBusy.value = true;
+  try {
+    aiApi.token = await regenerateAiApiToken();
+    if (aiApi.enabled) aiApiStatus.value = await syncAiApiServer();
+  } finally {
+    aiApiBusy.value = false;
+  }
+}
+
 onMounted(() => {
   window.addEventListener('listdungeon-sync-completed', onExternalSync);
   refreshBackupTime();
@@ -810,6 +912,7 @@ onMounted(() => {
   void settingsStore.load();
   void personalization.init();
   void refreshSystem();
+  void refreshAiApi();
 });
 
 onUnmounted(() => {
@@ -1297,6 +1400,66 @@ onUnmounted(() => {
                 <span class="setting-switch-knob" />
               </span>
             </button>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">{{ t('settings.aiApi') }}</div>
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="aiApi.enabled"
+              :disabled="aiApiBusy"
+              @click="toggleAiApi"
+            >
+              <span class="setting-label">{{
+                t('settings.aiApiEnabled')
+              }}</span>
+              <span class="setting-switch" :class="{ 'is-on': aiApi.enabled }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+
+            <div class="data-row">
+              <span class="data-row-label">{{ t('settings.aiApiPort') }}</span>
+              <input
+                v-model.number="aiApi.port"
+                class="tag-input ai-api-port"
+                type="number"
+                min="1024"
+                max="65535"
+                :aria-label="t('settings.aiApiPort')"
+                @change="applyAiApiPort"
+                @keydown.enter.prevent="applyAiApiPort"
+              />
+            </div>
+
+            <div class="data-row">
+              <span class="data-row-label">{{ t('settings.aiApiToken') }}</span>
+              <code class="ai-api-token">{{ aiApi.token }}</code>
+            </div>
+
+            <div v-if="aiApiStatus.url" class="ai-api-url">
+              {{ aiApiStatus.url }}
+            </div>
+
+            <div class="panel-actions">
+              <PixelButton size="sm" @click="copyAiApiToken">
+                {{ t('settings.aiApiCopyToken') }}
+              </PixelButton>
+              <PixelButton
+                size="sm"
+                variant="ghost"
+                :disabled="aiApiBusy"
+                @click="resetAiApiToken"
+              >
+                {{ t('settings.aiApiResetToken') }}
+              </PixelButton>
+            </div>
+
+            <div v-if="aiApiStatus.error" class="setting-error">
+              {{ aiApiStatus.error }}
+            </div>
           </section>
 
           <section class="panel">
@@ -1920,6 +2083,29 @@ onUnmounted(() => {
 
 .panel-actions .link-btn {
   margin-top: 0;
+}
+
+.data-row .ai-api-port {
+  flex: none;
+  width: 96px;
+  text-align: right;
+}
+
+.ai-api-token {
+  min-width: 0;
+  font-family: var(--ld-font-mono, ui-monospace, monospace);
+  font-size: var(--ld-fs-note);
+  color: var(--ld-ink);
+  word-break: break-all;
+  text-align: right;
+}
+
+.ai-api-url {
+  margin-top: var(--ld-space-6);
+  font-family: var(--ld-font-mono, ui-monospace, monospace);
+  font-size: var(--ld-fs-note);
+  color: var(--ld-muted);
+  word-break: break-all;
 }
 
 .setting-row:disabled {
