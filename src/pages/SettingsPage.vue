@@ -1362,24 +1362,25 @@ onUnmounted(() => {
                 >
                   {{ background?.name || t('settings.backgroundDefault') }}
                 </span>
-              </div>
-              <div class="panel-actions media-actions">
-                <PixelButton
-                  size="sm"
-                  :disabled="backgroundBusy"
-                  @click="chooseBackground"
-                >
-                  {{ t('settings.backgroundChoose') }}
-                </PixelButton>
-                <PixelButton
-                  v-if="background"
-                  size="sm"
-                  variant="ghost"
-                  :disabled="backgroundBusy"
-                  @click="clearBackground"
-                >
-                  {{ t('settings.backgroundClear') }}
-                </PixelButton>
+                <div class="media-actions">
+                  <button
+                    type="button"
+                    class="media-action is-primary"
+                    :disabled="backgroundBusy"
+                    @click="chooseBackground"
+                  >
+                    {{ t('settings.backgroundChoose') }}
+                  </button>
+                  <button
+                    v-if="background"
+                    type="button"
+                    class="media-action"
+                    :disabled="backgroundBusy"
+                    @click="clearBackground"
+                  >
+                    {{ t('settings.backgroundClear') }}
+                  </button>
+                </div>
               </div>
               <div class="opacity-row">
                 <span class="setting-label">{{
@@ -1415,31 +1416,34 @@ onUnmounted(() => {
                 >
                   {{ workMusicName || t('settings.musicDefault') }}
                 </span>
-              </div>
-              <div class="media-actions">
-                <PixelButton
-                  size="sm"
-                  :disabled="musicBusy !== ''"
-                  @click="chooseMusic('work')"
-                >
-                  {{ t('settings.musicChoose') }}
-                </PixelButton>
-                <PixelButton
-                  v-if="workMusicName"
-                  size="sm"
-                  variant="ghost"
-                  :disabled="musicBusy !== ''"
-                  @click="clearMusic('work')"
-                >
-                  {{ t('settings.musicClear') }}
-                </PixelButton>
-                <button
-                  type="button"
-                  class="link-btn media-preview"
-                  @click="previewFocusMusic('work')"
-                >
-                  {{ t('settings.musicPreview') }}
-                </button>
+                <div class="media-actions">
+                  <button
+                    type="button"
+                    class="media-action is-primary"
+                    :disabled="musicBusy !== ''"
+                    @click="chooseMusic('work')"
+                  >
+                    {{ t('settings.musicChoose') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="media-action"
+                    @click="previewFocusMusic('work')"
+                  >
+                    {{ t('settings.musicPreview') }}
+                  </button>
+                  <button
+                    v-if="workMusicName"
+                    type="button"
+                    class="media-action"
+                    :title="t('settings.musicClearTitle')"
+                    :aria-label="t('settings.musicClearTitle')"
+                    :disabled="musicBusy !== ''"
+                    @click="clearMusic('work')"
+                  >
+                    {{ t('settings.musicClear') }}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1454,31 +1458,34 @@ onUnmounted(() => {
                 >
                   {{ breakMusicName || t('settings.musicDefault') }}
                 </span>
-              </div>
-              <div class="media-actions">
-                <PixelButton
-                  size="sm"
-                  :disabled="musicBusy !== ''"
-                  @click="chooseMusic('break')"
-                >
-                  {{ t('settings.musicChoose') }}
-                </PixelButton>
-                <PixelButton
-                  v-if="breakMusicName"
-                  size="sm"
-                  variant="ghost"
-                  :disabled="musicBusy !== ''"
-                  @click="clearMusic('break')"
-                >
-                  {{ t('settings.musicClear') }}
-                </PixelButton>
-                <button
-                  type="button"
-                  class="link-btn media-preview"
-                  @click="previewFocusMusic('break')"
-                >
-                  {{ t('settings.musicPreview') }}
-                </button>
+                <div class="media-actions">
+                  <button
+                    type="button"
+                    class="media-action is-primary"
+                    :disabled="musicBusy !== ''"
+                    @click="chooseMusic('break')"
+                  >
+                    {{ t('settings.musicChoose') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="media-action"
+                    @click="previewFocusMusic('break')"
+                  >
+                    {{ t('settings.musicPreview') }}
+                  </button>
+                  <button
+                    v-if="breakMusicName"
+                    type="button"
+                    class="media-action"
+                    :title="t('settings.musicClearTitle')"
+                    :aria-label="t('settings.musicClearTitle')"
+                    :disabled="musicBusy !== ''"
+                    @click="clearMusic('break')"
+                  >
+                    {{ t('settings.musicClear') }}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -2291,30 +2298,55 @@ onUnmounted(() => {
 
 .media-line {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--ld-space-12);
+  align-items: center;
+  gap: var(--ld-space-8);
+  min-height: 26px;
+}
+
+.media-line .setting-label {
+  flex: none;
 }
 
 .media-name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   font-size: var(--ld-fs-caption);
   color: var(--ld-muted);
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .media-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: var(--ld-space-8);
-  margin-top: var(--ld-space-8);
+  gap: 4px;
 }
 
-.media-preview {
-  margin-top: 0;
+.media-action {
+  min-height: 24px;
+  padding: 0 var(--ld-space-8);
+  background-color: var(--ld-panel);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  border-radius: var(--ld-radius);
+  font: inherit;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-ink);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.media-action.is-primary {
+  background-color: var(--ld-accent);
+  border-color: var(--ld-accent);
+  color: var(--ld-on-accent);
+}
+
+.media-action:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 
 .opacity-row {
