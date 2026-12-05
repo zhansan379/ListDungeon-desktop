@@ -58,7 +58,7 @@ FSRS-6 调度，保留 MVP 间隔降级。空格揭晓答案，`1 / 2 / 3` 评�
 
 **本地优先**
 
-Windows 端使用原生 SQLite（WAL），写入采用事件溯源，删除使用 tombstone，撤销通过补偿事件完成；支持 JSON 备份导出与合并导入。开发环境使用独立的 mock 库，不会污染正式数据。
+Windows 端使用原生 SQLite（WAL），写入采用事件溯源，删除使用 tombstone，撤销通过补偿事件完成；支持 JSON 备份导出与合并导入，也可以通过 WebDAV（如坚果云）一键同步。开发环境使用独立的 mock 库，不会污染正式数据。
 
 **双语与主题**
 
@@ -94,6 +94,15 @@ npm run tauri:build -- --bundles nsis
 | 开发 | `%APPDATA%\com.listdungeon.desktop\listdungeon-mock.db` |
 
 不要直接拷贝 `.db` 文件；跨设备请使用设置 → 数据 → 导出 / 导入。
+
+### 云同步（WebDAV）
+
+设置 → 数据 → 云同步 可以填 WebDAV 地址（坚果云默认 `https://dav.jianguoyun.com/dav`）、账号与应用密码，点「立即同步」即可把两台设备的数据合并。
+
+- 同步文件：`ListDungeon/listdungeon-sync.json`
+- 加密：填写加密口令后，远端文件使用 PBKDF2 + AES-GCM 加密；口令不落盘
+- 范围：任务、技能、复习、专注记录；主题、悬浮窗等界面设置仍按设备保存
+- 合并规则：实体按 `updated_at + updated_by` 取新，复习与事件求并集，重复同步不会重复发经验
 
 ## 技术栈
 
