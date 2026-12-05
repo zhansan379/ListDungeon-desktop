@@ -701,6 +701,18 @@ onBeforeUnmount(() => {
   min-height: 1em;
 }
 
+.note-free-body :deep(font[size='2']) {
+  font-size: var(--ld-fs-rich-sm);
+}
+
+.note-free-body :deep(font[size='3']) {
+  font-size: var(--ld-fs-rich-md);
+}
+
+.note-free-body :deep(font[size='5']) {
+  font-size: var(--ld-fs-rich-lg);
+}
+
 .note-free-time {
   position: absolute;
   right: var(--ld-space-10);

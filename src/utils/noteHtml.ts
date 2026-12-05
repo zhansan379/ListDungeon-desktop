@@ -6,6 +6,18 @@
  * 既避免坏 HTML 把编辑器搞乱，也避免粘贴内容里的脚本进入渲染树。
  */
 
+/** 便签正文的三档字号，对应 <font size> 的 2/3/5。 */
+export const NOTE_FONT_SIZES = ['2', '3', '5'] as const;
+
+export type NoteFontSize = (typeof NOTE_FONT_SIZES)[number];
+
+export function isNoteFontSize(value: unknown): value is NoteFontSize {
+  return (
+    typeof value === 'string' &&
+    (NOTE_FONT_SIZES as readonly string[]).includes(value)
+  );
+}
+
 const ALLOWED_TAGS = new Set([
   'B',
   'STRONG',
@@ -15,6 +27,7 @@ const ALLOWED_TAGS = new Set([
   'S',
   'STRIKE',
   'DEL',
+  'FONT',
   'BR',
   'DIV',
   'P',
@@ -70,6 +83,20 @@ function walk(node: Node, target: Node): void {
       image.setAttribute('width', String(width));
     }
     target.appendChild(image);
+    return;
+  }
+
+  if (tag === 'FONT') {
+    const size = element.getAttribute('size');
+    // 只保留编辑器提供的三档字号，颜色/字体名等旧属性一律丢掉。
+    if (!isNoteFontSize(size)) {
+      for (const child of Array.from(element.childNodes)) walk(child, target);
+      return;
+    }
+    const clone = document.createElement('font');
+    clone.setAttribute('size', size);
+    for (const child of Array.from(element.childNodes)) walk(child, clone);
+    target.appendChild(clone);
     return;
   }
 

@@ -143,6 +143,16 @@ watch(
   },
 );
 
+async function closeNoteWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().close();
+  } catch {
+    // 窗口销毁流程由 onCloseRequested 负责，这里失败时忽略。
+  }
+}
+
 async function revealWindow(): Promise<void> {
   if (!isTauriRuntime()) return;
   try {
@@ -241,6 +251,7 @@ onUnmounted(() => {
           @color="onCanvasColor"
           @remove="onCanvasRemove"
           @open-list="listOpen = true"
+          @close="closeNoteWindow"
         />
 
         <div v-else class="note-widget-list">

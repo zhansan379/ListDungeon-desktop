@@ -10,7 +10,11 @@ import {
   fileToNoteImage,
 } from '@/platform/noteImage';
 import { pickImageAsDataUrl } from '@/platform/image';
-import { sanitizeNoteHtml } from '@/utils/noteHtml';
+import {
+  isNoteFontSize,
+  sanitizeNoteHtml,
+  type NoteFontSize,
+} from '@/utils/noteHtml';
 import { useI18n } from '@/i18n';
 
 const props = withDefaults(
@@ -35,6 +39,7 @@ const sheetEl = ref<HTMLElement | null>(null);
 const focused = ref(false);
 const empty = ref(true);
 const paletteOpen = ref(false);
+const sizeOpen = ref(false);
 const drawOpen = ref(false);
 const drawBackground = ref<string | null>(null);
 const editingImage = ref<HTMLImageElement | null>(null);
@@ -54,7 +59,38 @@ const active = ref({
   italic: false,
   underline: false,
   strike: false,
+  size: '3' as NoteFontSize,
 });
+
+const FONT_SIZE_OPTIONS: ReadonlyArray<{
+  size: NoteFontSize;
+  className: string;
+  label: string;
+  shortcut: string;
+  keyshortcuts: string;
+}> = [
+  {
+    size: '2',
+    className: 'sm',
+    label: 'note.fontSizeSmall',
+    shortcut: 'Ctrl+Shift+1',
+    keyshortcuts: 'Control+Shift+1',
+  },
+  {
+    size: '3',
+    className: 'md',
+    label: 'note.fontSizeMedium',
+    shortcut: 'Ctrl+Shift+2',
+    keyshortcuts: 'Control+Shift+2',
+  },
+  {
+    size: '5',
+    className: 'lg',
+    label: 'note.fontSizeLarge',
+    shortcut: 'Ctrl+Shift+3',
+    keyshortcuts: 'Control+Shift+3',
+  },
+];
 
 const MIN_IMAGE_WIDTH = 48;
 const MAX_IMAGE_WIDTH = 4096;
@@ -385,6 +421,7 @@ watch(
       italic: false,
       underline: false,
       strike: false,
+      size: '3',
     };
   },
   { immediate: true },
@@ -438,6 +475,15 @@ function focusEditorAtEnd(): void {
 
 defineExpose({ focusEditorAtEnd });
 
+function currentFontSize(): NoteFontSize {
+  try {
+    const value = document.queryCommandValue('fontSize');
+    return isNoteFontSize(value) ? value : '3';
+  } catch {
+    return '3';
+  }
+}
+
 function updateActiveState(): void {
   if (!focused.value || !editorEl.value) return;
   try {
@@ -446,6 +492,7 @@ function updateActiveState(): void {
       italic: document.queryCommandState('italic'),
       underline: document.queryCommandState('underline'),
       strike: document.queryCommandState('strikeThrough'),
+      size: currentFontSize(),
     };
   } catch {
     // queryCommandState 在极端选区下可能抛错，保持原状态。
@@ -467,6 +514,52 @@ function runCommand(
   document.execCommand('styleWithCSS', false, 'false');
   document.execCommand(command);
   afterCommand();
+}
+
+function applyFontSize(size: NoteFontSize): void {
+  focusEditor();
+  document.execCommand('styleWithCSS', false, 'false');
+  document.execCommand('fontSize', false, size);
+  sizeOpen.value = false;
+  afterCommand();
+}
+
+function insertCurrentTime(): void {
+  const now = new Date();
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
+    now.getDate(),
+  )} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  paletteOpen.value = false;
+  sizeOpen.value = false;
+  menu.value = null;
+  menuImage.value = null;
+  captureSelection();
+  focusEditor();
+  document.execCommand('insertText', false, stamp);
+  afterCommand();
+}
+
+function applyMenuCommand(
+  command: 'bold' | 'italic' | 'underline' | 'strikeThrough',
+): void {
+  closeMenu();
+  runCommand(command);
+}
+
+function applyMenuFontSize(size: NoteFontSize): void {
+  closeMenu();
+  applyFontSize(size);
+}
+
+function toggleSizePalette(): void {
+  paletteOpen.value = false;
+  sizeOpen.value = !sizeOpen.value;
+}
+
+function toggleColorPalette(): void {
+  sizeOpen.value = false;
+  paletteOpen.value = !paletteOpen.value;
 }
 
 function insertHtml(html: string): void {
@@ -492,6 +585,7 @@ function insertImage(src: string): void {
 function openDraw(): void {
   captureSelection();
   paletteOpen.value = false;
+  sizeOpen.value = false;
   editingImage.value = null;
   drawBackground.value = null;
   drawOpen.value = true;
@@ -533,6 +627,7 @@ function onDrawInsert(dataUrl: string): void {
 async function pickImage(): Promise<void> {
   captureSelection();
   paletteOpen.value = false;
+  sizeOpen.value = false;
   const raw = await pickImageAsDataUrl();
   if (!raw) return;
   const src = await compressNoteImage(raw);
@@ -572,6 +667,7 @@ async function onPaste(event: ClipboardEvent): Promise<void> {
 function applyColor(color: NoteColor): void {
   emit('color', color);
   paletteOpen.value = false;
+  sizeOpen.value = false;
   menu.value = null;
   menuImage.value = null;
 }
@@ -579,6 +675,7 @@ function applyColor(color: NoteColor): void {
 function openMenu(event: MouseEvent): void {
   event.preventDefault();
   captureSelection();
+  updateActiveState();
   const target = event.target;
   const image =
     target instanceof HTMLImageElement && editorEl.value?.contains(target)
@@ -588,6 +685,7 @@ function openMenu(event: MouseEvent): void {
   if (image) selectImage(image);
   menu.value = { x: event.clientX, y: event.clientY };
   paletteOpen.value = false;
+  sizeOpen.value = false;
 }
 
 async function placeMenu(): Promise<void> {
@@ -634,11 +732,89 @@ function onGlobalPointer(event: MouseEvent): void {
   menuImage.value = null;
 }
 
+function closeTransientPanels(): boolean {
+  if (sizeOpen.value) {
+    sizeOpen.value = false;
+    return true;
+  }
+  if (paletteOpen.value) {
+    paletteOpen.value = false;
+    return true;
+  }
+  if (menu.value) {
+    closeMenu();
+    return true;
+  }
+  if (drawOpen.value) {
+    closeDraw();
+    return true;
+  }
+  return false;
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
-    menu.value = null;
-    menuImage.value = null;
-    paletteOpen.value = false;
+    if (closeTransientPanels()) return;
+    emit('close');
+    return;
+  }
+  if (!focused.value) return;
+  if (!(event.ctrlKey || event.metaKey)) return;
+  if (event.repeat) return;
+  // 快捷键可能先于 selectionchange 触发，先快照当前选区再执行命令。
+  captureSelection();
+  const key = event.key.toLowerCase();
+
+  if (!event.altKey && !event.shiftKey) {
+    if (event.code === 'KeyB' || key === 'b') {
+      event.preventDefault();
+      runCommand('bold');
+    } else if (event.code === 'KeyI' || key === 'i') {
+      event.preventDefault();
+      runCommand('italic');
+    } else if (event.code === 'KeyU' || key === 'u') {
+      event.preventDefault();
+      runCommand('underline');
+    }
+    return;
+  }
+
+  if (!event.altKey && event.shiftKey) {
+    if (event.code === 'KeyX' || key === 'x') {
+      event.preventDefault();
+      runCommand('strikeThrough');
+    } else if (
+      event.code === 'Digit1' ||
+      event.code === 'Numpad1' ||
+      event.key === '1'
+    ) {
+      event.preventDefault();
+      applyFontSize('2');
+    } else if (
+      event.code === 'Digit2' ||
+      event.code === 'Numpad2' ||
+      event.key === '2'
+    ) {
+      event.preventDefault();
+      applyFontSize('3');
+    } else if (
+      event.code === 'Digit3' ||
+      event.code === 'Numpad3' ||
+      event.key === '3'
+    ) {
+      event.preventDefault();
+      applyFontSize('5');
+    }
+    return;
+  }
+
+  if (
+    event.altKey &&
+    !event.shiftKey &&
+    (event.code === 'KeyD' || key === 'd')
+  ) {
+    event.preventDefault();
+    insertCurrentTime();
   }
 }
 
@@ -765,8 +941,9 @@ onUnmounted(() => {
         class="note-tool"
         :class="{ 'is-active': active.bold }"
         :aria-label="t('note.bold')"
+        aria-keyshortcuts="Control+B"
         :aria-pressed="active.bold"
-        :title="t('note.bold')"
+        :title="t('note.bold') + ' (Ctrl+B)'"
         @mousedown.prevent
         @click="runCommand('bold')"
       >
@@ -777,8 +954,9 @@ onUnmounted(() => {
         class="note-tool"
         :class="{ 'is-active': active.italic }"
         :aria-label="t('note.italic')"
+        aria-keyshortcuts="Control+I"
         :aria-pressed="active.italic"
-        :title="t('note.italic')"
+        :title="t('note.italic') + ' (Ctrl+I)'"
         @mousedown.prevent
         @click="runCommand('italic')"
       >
@@ -789,8 +967,9 @@ onUnmounted(() => {
         class="note-tool"
         :class="{ 'is-active': active.underline }"
         :aria-label="t('note.underline')"
+        aria-keyshortcuts="Control+U"
         :aria-pressed="active.underline"
-        :title="t('note.underline')"
+        :title="t('note.underline') + ' (Ctrl+U)'"
         @mousedown.prevent
         @click="runCommand('underline')"
       >
@@ -801,13 +980,55 @@ onUnmounted(() => {
         class="note-tool"
         :class="{ 'is-active': active.strike }"
         :aria-label="t('note.strike')"
+        aria-keyshortcuts="Control+Shift+X"
         :aria-pressed="active.strike"
-        :title="t('note.strike')"
+        :title="t('note.strike') + ' (Ctrl+Shift+X)'"
         @mousedown.prevent
         @click="runCommand('strikeThrough')"
       >
         <PixelIcon name="strike" :size="18" aria-hidden="true" />
       </button>
+      <div class="note-tool-wrap">
+        <button
+          type="button"
+          class="note-tool"
+          :class="{ 'is-active': sizeOpen }"
+          :aria-label="t('note.fontSize')"
+          :aria-expanded="sizeOpen"
+          aria-haspopup="true"
+          :title="t('note.fontSize')"
+          @mousedown.prevent
+          @click="toggleSizePalette"
+        >
+          <PixelIcon name="text" :size="18" aria-hidden="true" />
+        </button>
+        <div
+          v-if="sizeOpen"
+          class="note-size-palette"
+          @mouseleave="sizeOpen = false"
+        >
+          <button
+            v-for="option in FONT_SIZE_OPTIONS"
+            :key="option.size"
+            type="button"
+            class="note-size-option"
+            :class="{ 'is-active': active.size === option.size }"
+            :aria-label="t(option.label)"
+            :aria-keyshortcuts="option.keyshortcuts"
+            :aria-pressed="active.size === option.size"
+            :title="`${t(option.label)} (${option.shortcut})`"
+            @mousedown.prevent
+            @click="applyFontSize(option.size)"
+          >
+            <span
+              class="note-size-sample"
+              :class="`is-${option.className}`"
+              aria-hidden="true"
+              >A</span
+            >
+          </button>
+        </div>
+      </div>
       <span class="note-tool-divider" aria-hidden="true" />
       <button
         type="button"
@@ -832,12 +1053,23 @@ onUnmounted(() => {
       <button
         type="button"
         class="note-tool"
+        :aria-label="t('note.insertTime')"
+        aria-keyshortcuts="Control+Alt+D"
+        :title="t('note.insertTime') + ' (Ctrl+Alt+D)'"
+        @mousedown.prevent
+        @click="insertCurrentTime"
+      >
+        <PixelIcon name="alarm" :size="18" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        class="note-tool"
         :class="{ 'is-active': paletteOpen }"
         :aria-label="t('note.color')"
         :aria-expanded="paletteOpen"
         :title="t('note.color')"
         @mousedown.prevent
-        @click="paletteOpen = !paletteOpen"
+        @click="toggleColorPalette"
       >
         <PixelIcon name="palette" :size="18" aria-hidden="true" />
       </button>
@@ -847,7 +1079,8 @@ onUnmounted(() => {
         type="button"
         class="note-tool"
         :aria-label="t('common.close')"
-        :title="t('common.close')"
+        aria-keyshortcuts="Escape"
+        :title="t('common.close') + ' (Esc)'"
         @mousedown.prevent
         @click="emit('close')"
       >
@@ -907,6 +1140,82 @@ onUnmounted(() => {
           </button>
         </template>
         <template v-else>
+          <div class="note-ctx-format">
+            <button
+              type="button"
+              class="note-ctx-tool"
+              :class="{ 'is-active': active.bold }"
+              :aria-label="t('note.bold')"
+              aria-keyshortcuts="Control+B"
+              :aria-pressed="active.bold"
+              :title="t('note.bold') + ' (Ctrl+B)'"
+              @mousedown.prevent
+              @click="applyMenuCommand('bold')"
+            >
+              <PixelIcon name="bold" :size="16" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="note-ctx-tool"
+              :class="{ 'is-active': active.italic }"
+              :aria-label="t('note.italic')"
+              aria-keyshortcuts="Control+I"
+              :aria-pressed="active.italic"
+              :title="t('note.italic') + ' (Ctrl+I)'"
+              @mousedown.prevent
+              @click="applyMenuCommand('italic')"
+            >
+              <PixelIcon name="italic" :size="16" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="note-ctx-tool"
+              :class="{ 'is-active': active.underline }"
+              :aria-label="t('note.underline')"
+              aria-keyshortcuts="Control+U"
+              :aria-pressed="active.underline"
+              :title="t('note.underline') + ' (Ctrl+U)'"
+              @mousedown.prevent
+              @click="applyMenuCommand('underline')"
+            >
+              <PixelIcon name="underline" :size="16" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="note-ctx-tool"
+              :class="{ 'is-active': active.strike }"
+              :aria-label="t('note.strike')"
+              aria-keyshortcuts="Control+Shift+X"
+              :aria-pressed="active.strike"
+              :title="t('note.strike') + ' (Ctrl+Shift+X)'"
+              @mousedown.prevent
+              @click="applyMenuCommand('strikeThrough')"
+            >
+              <PixelIcon name="strike" :size="16" aria-hidden="true" />
+            </button>
+            <span class="note-ctx-format-rule" aria-hidden="true" />
+            <button
+              v-for="option in FONT_SIZE_OPTIONS"
+              :key="option.size"
+              type="button"
+              class="note-ctx-size"
+              :class="{ 'is-active': active.size === option.size }"
+              :aria-label="t(option.label)"
+              :aria-keyshortcuts="option.keyshortcuts"
+              :aria-pressed="active.size === option.size"
+              :title="`${t(option.label)} (${option.shortcut})`"
+              @mousedown.prevent
+              @click="applyMenuFontSize(option.size)"
+            >
+              <span
+                class="note-size-sample"
+                :class="`is-${option.className}`"
+                aria-hidden="true"
+                >A</span
+              >
+            </button>
+          </div>
+          <div class="note-ctx-divider" />
           <div class="note-ctx-colors">
             <button
               v-for="color in NOTE_COLORS"
@@ -988,6 +1297,18 @@ onUnmounted(() => {
 .note-editor :deep(div),
 .note-editor :deep(p) {
   min-height: 1em;
+}
+
+.note-editor :deep(font[size='2']) {
+  font-size: var(--ld-fs-rich-sm);
+}
+
+.note-editor :deep(font[size='3']) {
+  font-size: var(--ld-fs-rich-md);
+}
+
+.note-editor :deep(font[size='5']) {
+  font-size: var(--ld-fs-rich-lg);
 }
 
 .note-image-frame {
@@ -1077,6 +1398,65 @@ onUnmounted(() => {
   flex: 1;
 }
 
+.note-tool-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.note-size-palette {
+  position: absolute;
+  bottom: calc(100% + var(--ld-space-6));
+  left: 0;
+  z-index: 20;
+  display: flex;
+  gap: 2px;
+  padding: var(--ld-space-4);
+  background-color: var(--ld-surface);
+  border: 1px solid var(--ld-line);
+  border-radius: var(--ld-radius);
+  box-shadow: 0 8px 22px var(--ld-shadow);
+}
+
+.note-size-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 34px;
+  padding: 0;
+  color: currentColor;
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--ld-radius) / 2);
+  cursor: pointer;
+}
+
+.note-size-option:hover,
+.note-size-option.is-active {
+  background-color: rgba(0, 0, 0, 0.09);
+}
+
+.note-size-option:focus-visible {
+  outline: 2px solid var(--ld-accent);
+  outline-offset: 1px;
+}
+
+.note-size-sample {
+  line-height: 1;
+}
+
+.note-size-sample.is-sm {
+  font-size: var(--ld-fs-body-sm);
+}
+
+.note-size-sample.is-md {
+  font-size: var(--ld-fs-reading);
+}
+
+.note-size-sample.is-lg {
+  font-size: var(--ld-fs-md-1);
+}
+
 .note-palette {
   position: absolute;
   bottom: 44px;
@@ -1115,6 +1495,52 @@ onUnmounted(() => {
   border: 1px solid var(--ld-line);
   border-radius: var(--ld-radius);
   box-shadow: 0 12px 28px var(--ld-shadow);
+}
+
+.note-ctx-format {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px var(--ld-space-8);
+}
+
+.note-ctx-tool,
+.note-ctx-size {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--ld-text);
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--ld-radius) / 2);
+  cursor: pointer;
+}
+
+.note-ctx-tool :deep(.pxi) {
+  background-color: currentColor;
+}
+
+.note-ctx-tool:hover,
+.note-ctx-tool.is-active,
+.note-ctx-size:hover,
+.note-ctx-size.is-active {
+  background-color: var(--ld-hover);
+}
+
+.note-ctx-tool:focus-visible,
+.note-ctx-size:focus-visible {
+  outline: 2px solid var(--ld-accent);
+  outline-offset: 1px;
+}
+
+.note-ctx-format-rule {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background-color: var(--ld-line);
 }
 
 .note-ctx-colors {

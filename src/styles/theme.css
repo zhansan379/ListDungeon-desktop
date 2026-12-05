@@ -124,6 +124,10 @@ body,
   --ld-fs-micro: 11px;
   /* 需要连续阅读的正文（闪卡答案等），比普通正文大一档 */
   --ld-fs-reading: 17px;
+  /* 便签富文本的大中小三档：按所在容器的字号等比缩放 */
+  --ld-fs-rich-sm: 0.85em;
+  --ld-fs-rich-md: 1em;
+  --ld-fs-rich-lg: 1.35em;
   --ld-fs-icon-lg: 22px;
   --ld-fs-icon: 20px;
   --ld-fs-icon-sm: 18px;
