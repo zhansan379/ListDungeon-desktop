@@ -63,6 +63,9 @@ listdungeon-sync.json                            旧版单文件（仅用于首�
 - 远端文件可加密（PBKDF2 + AES-GCM），加密口令不落盘
 - 想彻底重置某台设备的同步状态：删除该设备的 `manifest / snapshot / changes-*`，
   以及本机 `meta` 里的 `sync_peer_state`；下次会重新推一份快照
+- 想彻底重新开始：同时删除旧版 `listdungeon-sync.json` 和 `listdungeon-devices.json`，
+  否则删掉登记表后会再次导入旧快照
+- 重装 App 会生成新的 deviceId，旧的远端文件不会自动删除；确认不需要后手动删掉
 
 ## 冲突语义
 
