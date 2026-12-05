@@ -3,6 +3,12 @@ import { nextOccurrence } from '../../domain/repeat';
 import { parseTaskTags, serializeTaskTags } from '../../domain/taskMeta';
 import { isQuadrant, type Quadrant } from '../../domain/quadrant';
 import { isTaskStarted } from '../../domain/taskSchedule';
+import {
+  isTaskColor,
+  randomTaskColor,
+  TASK_COLOR_IDS,
+  taskColorOf,
+} from '../../domain/taskColor';
 import { localDate } from '../../domain/time';
 import type { Difficulty, LevelInfo } from '../../domain/types';
 import { xpForTask } from '../../domain/xp';
@@ -26,6 +32,31 @@ import { ensureTagRows } from '../services/tagService';
 
 const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
 
+/** 新任务优先选当前用得最少的颜色，数量相同时随机，尽量让相邻任务颜色不同。 */
+async function pickTaskColor(tx: RawSql): Promise<string> {
+  const rows = await tx.all<{ color: string; n: number }>(
+    `SELECT color, COUNT(*) AS n FROM task
+     WHERE deleted_at IS NULL GROUP BY color`,
+  );
+  const counts = new Map<string, number>();
+  for (const id of TASK_COLOR_IDS) counts.set(id, 0);
+  for (const row of rows) {
+    if (isTaskColor(row.color)) counts.set(row.color, Number(row.n) || 0);
+  }
+  let min = Number.POSITIVE_INFINITY;
+  let candidates: string[] = [];
+  for (const [id, count] of counts) {
+    if (count < min) {
+      min = count;
+      candidates = [id];
+    } else if (count === min) {
+      candidates.push(id);
+    }
+  }
+  if (candidates.length === 0) return randomTaskColor();
+  return candidates[Math.floor(Math.random() * candidates.length)] ?? 'c1';
+}
+
 function asDifficulty(value: string): Difficulty {
   if ((DIFFICULTIES as readonly string[]).includes(value)) {
     return value as Difficulty;
@@ -40,6 +71,8 @@ export interface CreateTaskInput {
   tags?: string[];
   /** 四象限；不传或 null 表示未分类 */
   quadrant?: Quadrant | null;
+  /** 任务色；不传时创建时随机分配 */
+  color?: string;
   startAt?: number | null;
   dueAt?: number | null;
   remindAt?: number | null;
@@ -56,10 +89,10 @@ export interface TaskStepInput {
 async function insertTaskRow(tx: RawSql, row: TaskRow): Promise<void> {
   await tx.exec(
     `INSERT INTO task (
-       id, title, note, difficulty, tags, quadrant, start_at, due_at, remind_at,
-       repeat_rule, status, sort_order, created_at, updated_at, updated_by,
-       deleted_at, rev
-     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       id, title, note, difficulty, tags, quadrant, color, start_at, due_at,
+       remind_at, repeat_rule, status, sort_order, created_at, updated_at,
+       updated_by, deleted_at, rev
+     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       row.id,
       row.title,
@@ -67,6 +100,7 @@ async function insertTaskRow(tx: RawSql, row: TaskRow): Promise<void> {
       row.difficulty,
       row.tags,
       row.quadrant,
+      row.color,
       row.start_at,
       row.due_at,
       row.remind_at,
@@ -174,28 +208,33 @@ async function spawnNextTask(
   );
   if (nextStartAt === null) return null;
 
-  // 截止日相对开始日的偏移随期次平移；没有独立截止日就保持为空。
-  const offset = startAt !== null && dueAt !== null ? dueAt - startAt : null;
-  const nextDueAt =
-    startAt === null
-      ? nextStartAt
-      : dueAt === null
-        ? null
-        : nextStartAt + (offset ?? 0);
+  // 截止日表示整条重复的结束日（含当天）：超过它就不再生成下一期；
+  // 只有截止日的旧数据同样把这一天当作结束。
+  if (
+    dueAt !== null &&
+    localDate(nextStartAt, ctx.tz) > localDate(dueAt, ctx.tz)
+  ) {
+    return null;
+  }
 
+  // 结束日不随期次平移；旧数据（没有开始日）继续沿用原来的行为。
+  const nextDueAt = startAt === null ? nextStartAt : dueAt;
+
+  // 提醒跟着开始日平移（旧数据退回截止日）。
+  const remindAnchor = startAt ?? dueAt;
   const remindOffset =
-    task.remind_at !== null && dueAt !== null ? task.remind_at - dueAt : null;
+    task.remind_at !== null && remindAnchor !== null
+      ? task.remind_at - remindAnchor
+      : null;
 
   const row: TaskRow = {
     ...task,
     id: ctx.newId(ctx.now),
     status: 'open',
+    color: taskColorOf(task.color, task.id),
     start_at: nextStartAt,
     due_at: nextDueAt,
-    remind_at:
-      remindOffset !== null && nextDueAt !== null
-        ? nextDueAt + remindOffset
-        : null,
+    remind_at: remindOffset !== null ? nextStartAt + remindOffset : null,
     created_at: ctx.now,
     updated_at: ctx.now,
     updated_by: ctx.deviceId,
@@ -235,6 +274,7 @@ export async function createTask(
     difficulty: input.difficulty ?? 'normal',
     tags: serializeTaskTags(input.tags ?? []),
     quadrant: input.quadrant ?? null,
+    color: isTaskColor(input.color) ? input.color : '',
     start_at: input.startAt ?? null,
     due_at: input.dueAt ?? null,
     remind_at: input.remindAt ?? null,
@@ -249,6 +289,7 @@ export async function createTask(
   };
 
   await db.write(async (tx) => {
+    if (!isTaskColor(row.color)) row.color = await pickTaskColor(tx);
     await insertTaskRow(tx, row);
     await ensureTagRows(tx, input.tags ?? [], ctx.now);
     const steps = input.steps ?? [];

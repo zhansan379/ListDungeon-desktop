@@ -5,11 +5,15 @@ import QuestTaskRow from '@/components/QuestTaskRow.vue';
 import type { TaskListItem } from '@/data/services/taskService';
 import { localDate, shiftLocalDate } from '@/domain/time';
 import {
+  calendarRangeOf,
   calendarStamp,
+  isRangeCalendarTask,
   isRecurringCalendarTask,
   occurrenceMatchesCalendarDate,
+  rangeTaskMatchesDate,
 } from '@/domain/calendarTasks';
 import { festivalOf } from '@/domain/festivals';
+import { taskColorOf } from '@/domain/taskColor';
 import { parseQuadrant } from '@/domain/quadrant';
 import {
   buildMonthGrid,
@@ -57,7 +61,7 @@ const weekdays = computed(() => monthWeekdays());
 
 /** 日历落格日期：已完成按完成日，待办/未来按 截止日 ?? 开始日。 */
 function taskDate(task: TaskListItem): number | null {
-  return calendarStamp(task, props.dateMode, zone);
+  return calendarStamp(task, props.dateMode);
 }
 
 function dateOf(timestamp: number): string {
@@ -101,6 +105,26 @@ const recurringTasks = computed(() =>
     : [],
 );
 
+/** 单次任务跨越多天时画一条连续色块，不按天重复成待办。 */
+const rangeTasks = computed(() =>
+  props.dateMode === 'due'
+    ? props.tasks.filter((task) => isRangeCalendarTask(task, zone))
+    : [],
+);
+
+const rangeTaskIds = computed(
+  () => new Set(rangeTasks.value.map((task) => task.id)),
+);
+
+const rangeBounds = computed(() => {
+  const map = new Map<string, { start: string; end: string }>();
+  for (const task of rangeTasks.value) {
+    const range = calendarRangeOf(task, zone);
+    if (range) map.set(task.id, range);
+  }
+  return map;
+});
+
 /**
  * 某天是否命中重复期次：基准日为「截止日 ?? 开始日」，
  * 有截止日时按时长反推期次开始日，再判断规则；旧数据锚点退回截止日。
@@ -109,19 +133,38 @@ function isOccurrenceOn(task: TaskListItem, date: string): boolean {
   return occurrenceMatchesCalendarDate(task, date, zone);
 }
 
-/** 某天的期次：原本落在当天的任务 + 重复任务投影到当天的期次。 */
+/** 某天的期次：原本落在当天的任务 + 重复投影 + 单次任务的跨日区间。 */
 function tasksOnDate(date: string): TaskListItem[] {
   const base = tasksByDate.value.get(date) ?? [];
-  if (!date || recurringTasks.value.length === 0) return base;
-  const extra = recurringTasks.value.filter((task) =>
-    isOccurrenceOn(task, date),
-  );
-  return extra.length > 0 ? [...base, ...extra] : base;
+  if (!date) return base;
+  const extras: TaskListItem[] = [];
+  for (const task of recurringTasks.value) {
+    if (isOccurrenceOn(task, date)) extras.push(task);
+  }
+  for (const task of rangeTasks.value) {
+    if (rangeTaskMatchesDate(task, date, zone)) extras.push(task);
+  }
+  if (extras.length === 0) return base;
+
+  const result = [...base];
+  const seen = new Set(base.map((task) => task.id));
+  for (const task of extras) {
+    if (seen.has(task.id)) continue;
+    seen.add(task.id);
+    result.push(task);
+  }
+  return result;
 }
 
-/** 任务条按四象限取浅色底，未分类沿用默认样式。 */
-function quadrantClass(value: string | null): string {
-  const quadrant = parseQuadrant(value);
+/** 任务条使用创建时固定的任务色，便于在日历里区分。 */
+function taskColorClass(task: TaskListItem): string {
+  return `task-color-${taskColorOf(task.color, task.id)}`;
+}
+
+/** 任务条左侧的象限色条：红 / 蓝 / 黄 / 灰。 */
+function quadrantBarClass(task: TaskListItem): string {
+  if (!props.showQuadrant) return '';
+  const quadrant = parseQuadrant(task.quadrant);
   return quadrant ? `is-${quadrant}` : '';
 }
 
@@ -167,8 +210,17 @@ function toggleDate(date: string): void {
     : closedDates.value.filter((item) => item !== date);
 }
 
+interface CalendarRangeSegment {
+  task: TaskListItem;
+  showLabel: boolean;
+  isStart: boolean;
+  isEnd: boolean;
+}
+
 interface CalendarDay extends MonthCell {
   tasks: TaskListItem[];
+  ranges: CalendarRangeSegment[];
+  taskCount: number;
   festival: string | null;
 }
 
@@ -176,9 +228,21 @@ const visibleMonth = ref('');
 const selectedDate = ref('');
 
 function monthsWithTasks(): string[] {
-  return [
-    ...new Set([...tasksByDate.value.keys()].map((date) => monthOf(date))),
-  ].sort();
+  const months = new Set(
+    [...tasksByDate.value.keys()].map((date) => monthOf(date)),
+  );
+  // 跨月的单次任务在区间覆盖的每个月都可以翻到。
+  for (const task of rangeTasks.value) {
+    const range = calendarRangeOf(task, zone);
+    if (!range) continue;
+    const end = monthOf(range.end);
+    let month = monthOf(range.start);
+    while (month <= end) {
+      months.add(month);
+      month = shiftMonth(month, 1);
+    }
+  }
+  return [...months].sort();
 }
 
 /** 已完成从最近月份开始；待办/未来从当前月或之后最近的有任务月份开始。 */
@@ -199,12 +263,39 @@ const monthGrid = computed(() =>
 );
 
 const calendarWeeks = computed<CalendarDay[][]>(() => {
-  const weeks = monthGrid.value.weeks.map((week) =>
-    week.map((cell) => ({
-      ...cell,
-      tasks: tasksOnDate(cell.date),
-      festival: festivalOf(cell.date),
-    })),
+  const grid = monthGrid.value;
+  const gridStart = grid.weeks[0]?.[0]?.date ?? '';
+  const lastWeek = grid.weeks[grid.weeks.length - 1] ?? [];
+  const gridEnd = lastWeek[lastWeek.length - 1]?.date ?? '';
+
+  const weeks = grid.weeks.map((week) =>
+    week.map((cell) => {
+      const all = tasksOnDate(cell.date);
+      const ranges: CalendarRangeSegment[] = [];
+      for (const task of rangeTasks.value) {
+        const bounds = rangeBounds.value.get(task.id);
+        if (!bounds || cell.date < bounds.start || cell.date > bounds.end) {
+          continue;
+        }
+        // 区间被月份网格裁掉时，第一段可见色块负责标题和左侧圆角。
+        const visibleStart =
+          bounds.start < gridStart ? gridStart : bounds.start;
+        const visibleEnd = bounds.end > gridEnd ? gridEnd : bounds.end;
+        ranges.push({
+          task,
+          showLabel: cell.date === visibleStart,
+          isStart: cell.date === visibleStart,
+          isEnd: cell.date === visibleEnd,
+        });
+      }
+      return {
+        ...cell,
+        tasks: all.filter((task) => !rangeTaskIds.value.has(task.id)),
+        ranges,
+        taskCount: all.length,
+        festival: festivalOf(cell.date),
+      };
+    }),
   );
 
   // 统计每条任务在本月网格里出现几天：多日重复的排前面，
@@ -371,15 +462,15 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
                 type="button"
                 class="cal-day-num"
                 :aria-label="
-                  cell.tasks.length > 0
+                  cell.taskCount > 0
                     ? props.dateMode === 'due'
                       ? t('quest.history.cellDueAria', {
                           date: cell.date,
-                          count: cell.tasks.length,
+                          count: cell.taskCount,
                         })
                       : t('quest.history.cellDoneAria', {
                           date: cell.date,
-                          count: cell.tasks.length,
+                          count: cell.taskCount,
                         })
                     : cell.date
                 "
@@ -398,12 +489,40 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
               </span>
             </div>
             <button
+              v-for="segment in cell.ranges"
+              :key="`range-${segment.task.id}`"
+              type="button"
+              class="cal-pill cal-range"
+              :class="[
+                taskColorClass(segment.task),
+                {
+                  'is-range-start': segment.isStart,
+                  'is-range-end': segment.isEnd,
+                  'is-selected':
+                    cell.date === selectedDate &&
+                    segment.task.id === selectedId,
+                },
+              ]"
+              :title="segment.task.title"
+              :aria-label="segment.task.title"
+              @click.stop="selectTaskAt(cell, segment.task)"
+            >
+              <span
+                v-if="segment.isStart && quadrantBarClass(segment.task)"
+                class="cal-pill-bar"
+                :class="quadrantBarClass(segment.task)"
+              />
+              <span v-if="segment.showLabel" class="cal-pill-text">
+                {{ segment.task.title }}
+              </span>
+            </button>
+            <button
               v-for="task in cell.tasks"
               :key="task.id"
               type="button"
               class="cal-pill"
               :class="[
-                quadrantClass(task.quadrant),
+                taskColorClass(task),
                 {
                   'is-selected':
                     cell.date === selectedDate && task.id === selectedId,
@@ -412,6 +531,11 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
               :title="task.title"
               @click.stop="selectTaskAt(cell, task)"
             >
+              <span
+                v-if="quadrantBarClass(task)"
+                class="cal-pill-bar"
+                :class="quadrantBarClass(task)"
+              />
               <span class="cal-pill-text">{{ task.title }}</span>
             </button>
           </div>
@@ -647,20 +771,137 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
   box-shadow: inset 0 0 0 1px var(--ld-accent);
 }
 
-.cal-pill.is-q1 {
-  background-color: var(--ld-q1-soft);
+/* 任务条左侧的象限色条：红 / 蓝 / 黄 / 灰 */
+.cal-pill-bar {
+  flex: none;
+  align-self: stretch;
+  width: 3px;
+  min-height: 10px;
+  background-color: var(--ld-q4);
+  border-radius: 1px;
 }
 
-.cal-pill.is-q2 {
-  background-color: var(--ld-q2-soft);
+.cal-pill-bar.is-q1 {
+  background-color: var(--ld-q1);
 }
 
-.cal-pill.is-q3 {
-  background-color: var(--ld-q3-soft);
+.cal-pill-bar.is-q2 {
+  background-color: var(--ld-q2);
 }
 
-.cal-pill.is-q4 {
-  background-color: var(--ld-q4-soft);
+.cal-pill-bar.is-q3 {
+  background-color: var(--ld-q3);
+}
+
+.cal-pill-bar.is-q4 {
+  background-color: var(--ld-q4);
+}
+
+/* 任务色：创建时随机分配，日历里用于区分任务 */
+.cal-pill.task-color-c1 {
+  background-color: var(--ld-task-c1);
+}
+
+.cal-pill.task-color-c2 {
+  background-color: var(--ld-task-c2);
+}
+
+.cal-pill.task-color-c3 {
+  background-color: var(--ld-task-c3);
+}
+
+.cal-pill.task-color-c4 {
+  background-color: var(--ld-task-c4);
+}
+
+.cal-pill.task-color-c5 {
+  background-color: var(--ld-task-c5);
+}
+
+.cal-pill.task-color-c6 {
+  background-color: var(--ld-task-c6);
+}
+
+.cal-pill.task-color-c7 {
+  background-color: var(--ld-task-c7);
+}
+
+.cal-pill.task-color-c8 {
+  background-color: var(--ld-task-c8);
+}
+
+/* 单次跨日任务：同一任务在区间内每天画一段，横向拼成一条连续色块。 */
+.cal-pill.cal-range {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: calc(100% + 12px);
+  min-height: 16px;
+  margin-right: -6px;
+  margin-left: -6px;
+  padding: 1px 3px;
+  border-radius: 0;
+  background-color: var(--ld-accent-soft);
+}
+
+/* 任务色覆盖跨日色块的默认底色；选择器写在 cal-range 之后 */
+.cal-pill.cal-range.task-color-c1 {
+  background-color: var(--ld-task-c1);
+}
+
+.cal-pill.cal-range.task-color-c2 {
+  background-color: var(--ld-task-c2);
+}
+
+.cal-pill.cal-range.task-color-c3 {
+  background-color: var(--ld-task-c3);
+}
+
+.cal-pill.cal-range.task-color-c4 {
+  background-color: var(--ld-task-c4);
+}
+
+.cal-pill.cal-range.task-color-c5 {
+  background-color: var(--ld-task-c5);
+}
+
+.cal-pill.cal-range.task-color-c6 {
+  background-color: var(--ld-task-c6);
+}
+
+.cal-pill.cal-range.task-color-c7 {
+  background-color: var(--ld-task-c7);
+}
+
+.cal-pill.cal-range.task-color-c8 {
+  background-color: var(--ld-task-c8);
+}
+
+.cal-pill.cal-range.is-range-start {
+  width: calc(100% + 9px);
+  margin-right: -6px;
+  margin-left: -3px;
+  padding-left: 6px;
+  border-top-left-radius: 3px;
+  border-bottom-left-radius: 3px;
+}
+
+.cal-pill.cal-range.is-range-end {
+  width: calc(100% + 9px);
+  margin-right: -3px;
+  margin-left: -6px;
+  padding-right: 6px;
+  border-top-right-radius: 3px;
+  border-bottom-right-radius: 3px;
+}
+
+.cal-pill.cal-range:hover {
+  box-shadow: none;
+  filter: brightness(0.96);
+}
+
+.cal-pill.cal-range.is-selected {
+  box-shadow: inset 0 0 0 1px var(--ld-accent-deep);
 }
 
 .cal-pill.is-selected .cal-pill-text {

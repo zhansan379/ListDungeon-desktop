@@ -147,6 +147,9 @@ const quest = {
     noTasks: 'No tasks on this day',
     noAny: 'No tasks yet',
     history: 'Completed archive',
+    repeat: 'Repeat',
+    repeatTag: 'Repeat',
+    repeatCurrentOnly: 'Only the current occurrence can be completed',
   },
   history: {
     title: 'Completed archive',

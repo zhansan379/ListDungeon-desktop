@@ -1,7 +1,7 @@
 import type { RawSql } from '../driver';
 import { SCHEMA_V1 } from './schema';
 
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 async function readVersion(raw: RawSql): Promise<number> {
   try {
@@ -469,6 +469,13 @@ export async function migrate(raw: RawSql): Promise<void> {
        )`,
     );
     await writeVersion(raw, 22);
+  }
+
+  if (current < 23) {
+    // v23：任务色。创建任务时随机分配、之后固定，日历里用于区分任务；
+    // 旧数据留空，由 taskColorOf 按 id 稳定映射，不在这里回填。
+    await addColumnIfMissing(raw, 'task', 'color', "TEXT NOT NULL DEFAULT ''");
+    await writeVersion(raw, 23);
   }
 }
 

@@ -19,7 +19,9 @@ import { openFloatingWidget } from '@/platform/floatingWidget';
 import { parseTaskTags } from '@/domain/taskMeta';
 import { countTaskTags } from '@/domain/tagStats';
 import { useTaskTags } from '@/composables/useTaskTags';
-import { localDateToEpoch } from '@/domain/time';
+import { localDate, localDateToEpoch } from '@/domain/time';
+import { isRepeatingRule } from '@/domain/repeat';
+import { getTimeZone } from '@/platform/device';
 import { QUADRANTS, parseQuadrant, type Quadrant } from '@/domain/quadrant';
 import type { FocusMode } from '@/domain/focus';
 import type { TaskListItem } from '@/data/services/taskService';
@@ -49,8 +51,14 @@ const { active: focusActive } = storeToRefs(focus);
 
 const initialTab = route.query.tab;
 const initialView = route.query.view;
+const initialViewMode: 'list' | 'calendar' =
+  initialView === 'calendar' ? 'calendar' : 'list';
 const tab = ref<'open' | 'future' | 'done'>(
-  initialTab === 'future' || initialTab === 'done' ? initialTab : 'open',
+  initialTab === 'done'
+    ? 'done'
+    : initialTab === 'future' && initialViewMode === 'list'
+      ? 'future'
+      : 'open',
 );
 const tabSegRef = ref<HTMLElement | null>(null);
 useSegmentedThumb(tabSegRef);
@@ -70,18 +78,20 @@ const activeTags = ref<string[]>([]);
 const menu = ref<{ task: TaskListItem; x: number; y: number } | null>(null);
 const focusDialog = ref<TaskListItem | null>(null);
 const boardView = ref(false);
-const viewMode = ref<'list' | 'calendar'>(
-  initialView === 'calendar' ? 'calendar' : 'list',
-);
+const viewMode = ref<'list' | 'calendar'>(initialViewMode);
 const assignQuadrant = ref<Quadrant | null>(null);
 
 // 页签与视图写进 URL，刷新、前进后退和从详情返回都不会丢。
 watch(
   () => [route.query.tab, route.query.view] as const,
   ([nextTab, nextView]) => {
-    const tabValue =
-      nextTab === 'future' || nextTab === 'done' ? nextTab : 'open';
     const viewValue = nextView === 'calendar' ? 'calendar' : 'list';
+    const tabValue =
+      nextTab === 'done'
+        ? 'done'
+        : nextTab === 'future' && viewValue === 'list'
+          ? 'future'
+          : 'open';
     if (tab.value !== tabValue) tab.value = tabValue;
     if (viewMode.value !== viewValue) viewMode.value = viewValue;
   },
@@ -102,23 +112,38 @@ watch([tab, viewMode], ([nextTab, nextView]) => {
   void router.replace({ query: nextQuery });
 });
 
-const tabItems = computed(() => [
-  {
-    key: 'open' as const,
-    label: t('quest.index.pending'),
-    count: openTasks.value.length,
-  },
-  {
-    key: 'future' as const,
-    label: t('quest.index.future'),
-    count: futureTasks.value.length,
-  },
-  {
-    key: 'done' as const,
+/** 日历模式不显示「未来」页签：待完成 = 已开始 + 未来；列表模式仍保留独立页签。 */
+const pendingTasks = computed(() =>
+  quest.tasks.filter((task) => task.status !== 'done'),
+);
+
+const tabItems = computed(() => {
+  const calendarMode = viewMode.value === 'calendar';
+  const items: Array<{
+    key: 'open' | 'future' | 'done';
+    label: string;
+    count: number;
+  }> = [
+    {
+      key: 'open',
+      label: t('quest.index.pending'),
+      count: calendarMode ? pendingTasks.value.length : openTasks.value.length,
+    },
+  ];
+  if (!calendarMode) {
+    items.push({
+      key: 'future',
+      label: t('quest.index.future'),
+      count: futureTasks.value.length,
+    });
+  }
+  items.push({
+    key: 'done',
     label: t('quest.index.done'),
     count: doneTasks.value.length,
-  },
-]);
+  });
+  return items;
+});
 
 const quadrantOptions = computed(() =>
   QUADRANTS.map((item) => ({
@@ -128,9 +153,9 @@ const quadrantOptions = computed(() =>
 );
 
 const baseList = computed<TaskListItem[]>(() => {
-  if (tab.value === 'future') return futureTasks.value;
   if (tab.value === 'done') return doneTasks.value;
-  return openTasks.value;
+  if (tab.value === 'future') return futureTasks.value;
+  return viewMode.value === 'calendar' ? pendingTasks.value : openTasks.value;
 });
 
 function matchesFilters(task: TaskListItem): boolean {
@@ -325,6 +350,11 @@ function selectTab(key: 'open' | 'future' | 'done'): void {
   tab.value = key;
 }
 
+/** 日历模式没有「未来」页签：切换过去时回落到「待完成」。 */
+watch(viewMode, (mode) => {
+  if (mode === 'calendar' && tab.value === 'future') tab.value = 'open';
+});
+
 function toggleBoardView(): void {
   boardView.value = !boardView.value;
   if (boardView.value) {
@@ -387,6 +417,18 @@ async function onDetailChanged(): Promise<void> {
 }
 
 async function toggleTask(task: TaskListItem): Promise<void> {
+  // 日历里投影到未来日期的重复任务只是预览：完成动作仍只作用于当前这一期。
+  const todayDate = localDate(Date.now(), getTimeZone());
+  if (
+    !boardView.value &&
+    viewMode.value === 'calendar' &&
+    tab.value !== 'done' &&
+    isRepeatingRule(task.repeat_rule) &&
+    calendarDate.value > todayDate
+  ) {
+    quest.showToast(t('quest.calendar.repeatCurrentOnly'));
+    return;
+  }
   await quest.toggleTask(task);
 }
 

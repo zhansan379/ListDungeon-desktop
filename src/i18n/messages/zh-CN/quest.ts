@@ -145,6 +145,9 @@ const quest = {
     noTasks: '这一天没有任务',
     noAny: '还没有任务',
     history: '已完成档案',
+    repeat: '重复',
+    repeatTag: '重复',
+    repeatCurrentOnly: '重复任务只能完成当前这一期',
   },
   history: {
     title: '已完成档案',
