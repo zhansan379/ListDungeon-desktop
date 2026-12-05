@@ -3,7 +3,7 @@ import { isTauriRuntime } from './env';
 const NOTE_CHANGED_EVENT = 'listdungeon-notes-changed';
 const NOTE_PING_KEY = 'listdungeon.notesPing';
 
-export type NoteSyncSource = 'main' | 'widget';
+export type NoteSyncSource = 'main' | 'widget' | 'switcher';
 
 let source: NoteSyncSource = 'main';
 
@@ -63,4 +63,37 @@ export async function listenNotesChanged(
   };
   window.addEventListener('storage', listener);
   return () => window.removeEventListener('storage', listener);
+}
+
+const OPEN_NOTE_EVENT = 'listdungeon-open-note';
+
+async function bringMainWindowFront(): Promise<void> {
+  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+  const main = await WebviewWindow.getByLabel('main');
+  if (!main) throw new Error('MAIN_WINDOW_MISSING');
+  await main.unminimize();
+  await main.show();
+  await main.setFocus();
+}
+
+/** 切换器里 Shift+Enter：把便签放到主窗口的便签页打开。 */
+export async function openNoteInMainWindow(noteId: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    window.open(`/#/notes?note=${encodeURIComponent(noteId)}`, '_blank');
+    return;
+  }
+  await bringMainWindowFront();
+  const { emit } = await import('@tauri-apps/api/event');
+  await emit(OPEN_NOTE_EVENT, { noteId });
+}
+
+export async function listenOpenNote(
+  handler: (noteId: string) => void,
+): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<{ noteId?: string }>(OPEN_NOTE_EVENT, (event) => {
+    const noteId = event.payload?.noteId;
+    if (noteId) handler(noteId);
+  });
 }

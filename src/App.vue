@@ -6,6 +6,7 @@ import AppTitleBar from '@/components/AppTitleBar.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import LevelUpDialog from '@/components/LevelUpDialog.vue';
 import { useThemeStore } from '@/stores/theme';
+import { usePersonalizationStore } from '@/stores/personalization';
 import { useFocusStore } from '@/stores/focus';
 import { useQuestStore } from '@/stores/quest';
 import { useReviewStore } from '@/stores/review';
@@ -29,6 +30,7 @@ import {
   listenQuestsChanged,
   notifyQuestsChanged,
 } from '@/platform/questSync';
+import { listenOpenNote } from '@/platform/noteSync';
 import {
   listenFocusCommand,
   type FocusCommandPayload,
@@ -42,6 +44,7 @@ import { applyShellTexts } from '@/platform/shellTexts';
 import { useFeatureFlags } from '@/platform/features';
 
 const theme = useThemeStore();
+const personalization = usePersonalizationStore();
 const focus = useFocusStore();
 const quest = useQuestStore();
 const review = useReviewStore();
@@ -54,6 +57,14 @@ const { notesEnabled } = useFeatureFlags();
 
 const themeClass = computed(() => theme.themeClass);
 const immersive = computed(() => route.path === '/focus');
+const backgroundStyle = computed(() => {
+  const asset = personalization.background;
+  if (!asset) return null;
+  return {
+    backgroundImage: `url("${asset.dataUrl}")`,
+    opacity: String(personalization.backgroundOpacity / 100),
+  };
+});
 
 const pageTitle = computed(() => {
   switch (route.name) {
@@ -160,6 +171,7 @@ function onVisibilityChange(): void {
 let unsubscribeReminder: (() => void) | null = null;
 let unsubscribeQuests: (() => void) | null = null;
 let unsubscribeOpenTask: (() => void) | null = null;
+let unsubscribeOpenNote: (() => void) | null = null;
 let unsubscribeOpenFocus: (() => void) | null = null;
 let unsubscribeFocusCommand: (() => void) | null = null;
 
@@ -252,6 +264,7 @@ watch(
 
 onMounted(() => {
   theme.syncChrome();
+  void personalization.init();
   resetSceneryForLaunch();
   initReminderChannel();
   void focus.init();
@@ -270,6 +283,12 @@ onMounted(() => {
     void router.push({ path: '/quests', query: { task: taskId } });
   }).then((unlisten) => {
     unsubscribeOpenTask = unlisten;
+  });
+
+  void listenOpenNote((noteId) => {
+    void router.push({ path: '/notes', query: { note: noteId } });
+  }).then((unlisten) => {
+    unsubscribeOpenNote = unlisten;
   });
 
   void listenOpenFocus(() => {
@@ -298,6 +317,7 @@ onUnmounted(() => {
   unsubscribeReminder?.();
   unsubscribeQuests?.();
   unsubscribeOpenTask?.();
+  unsubscribeOpenNote?.();
   unsubscribeOpenFocus?.();
   unsubscribeFocusCommand?.();
   document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -313,6 +333,12 @@ onUnmounted(() => {
     class="app-shell ld-page"
     :class="[themeClass, { 'is-focus': immersive }]"
   >
+    <div
+      v-if="backgroundStyle"
+      class="app-custom-bg"
+      :style="backgroundStyle"
+      aria-hidden="true"
+    />
     <AppTitleBar />
     <div class="app-body">
       <AppSidebar />
@@ -352,7 +378,19 @@ onUnmounted(() => {
 
 <style scoped>
 .app-shell {
+  position: relative;
+  isolation: isolate;
   flex-direction: column;
+}
+
+/* 自定义背景铺在壳层底色之上、页面内容之下；侧栏和标题栏仍然保持不透明。 */
+.app-custom-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-position: center;
+  background-size: cover;
+  pointer-events: none;
 }
 
 .app-body {

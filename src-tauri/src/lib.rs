@@ -35,6 +35,7 @@ struct SystemState {
     reminder_title: Mutex<String>,
     reminder_sound: Mutex<bool>,
     reminder_open: Mutex<String>,
+    switcher_mode: Mutex<String>,
 }
 
 impl Default for SystemState {
@@ -47,6 +48,7 @@ impl Default for SystemState {
             reminder_title: Mutex::new("任务提醒".to_string()),
             reminder_sound: Mutex::new(true),
             reminder_open: Mutex::new("打开待办".to_string()),
+            switcher_mode: Mutex::new("tasks".to_string()),
         }
     }
 }
@@ -56,6 +58,7 @@ const REMINDER_EVENT: &str = "listdungeon-reminder-fired";
 const OPEN_TASK_EVENT: &str = "listdungeon-open-task";
 const UPDATE_PROGRESS_EVENT: &str = "listdungeon-update-progress";
 const FOCUS_COMMAND_EVENT: &str = "listdungeon-focus-command";
+const SWITCHER_MODE_EVENT: &str = "listdungeon-switcher-mode";
 const REMINDER_META_KEY: &str = "reminder_notified_v1";
 
 fn to_values(params: Vec<Value>) -> Vec<SqlValue> {
@@ -349,6 +352,12 @@ fn file_read_base64(path: String) -> Result<Value, String> {
         "png" => "image/png",
         "gif" => "image/gif",
         "webp" => "image/webp",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
+        "flac" => "audio/flac",
         _ => "image/jpeg",
     };
     let mut map = Map::new();
@@ -603,9 +612,9 @@ fn toggle_widget_async(app: tauri::AppHandle) {
     });
 }
 
-fn toggle_task_switcher_async(app: tauri::AppHandle) {
+fn toggle_task_switcher_async(app: tauri::AppHandle, mode: &'static str) {
     tauri::async_runtime::spawn(async move {
-        let _ = toggle_task_switcher(app).await;
+        let _ = toggle_task_switcher(app, mode).await;
     });
 }
 
@@ -673,6 +682,10 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
         Some(Modifiers::CONTROL | Modifiers::ALT),
         Code::KeyT,
     );
+    let note_switcher_handler = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT),
+        Code::KeyN,
+    );
     let focus_toggle_handler = Shortcut::new(
         Some(Modifiers::CONTROL | Modifiers::ALT),
         Code::KeyP,
@@ -692,6 +705,10 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
     let task_switcher_register = Shortcut::new(
         Some(Modifiers::CONTROL | Modifiers::ALT),
         Code::KeyT,
+    );
+    let note_switcher_register = Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT),
+        Code::KeyN,
     );
     let focus_toggle_register = Shortcut::new(
         Some(Modifiers::CONTROL | Modifiers::ALT),
@@ -715,7 +732,9 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
                 } else if shortcut == &widget_handler {
                     toggle_widget_async(app.clone());
                 } else if shortcut == &task_switcher_handler {
-                    toggle_task_switcher_async(app.clone());
+                    toggle_task_switcher_async(app.clone(), "tasks");
+                } else if shortcut == &note_switcher_handler {
+                    toggle_task_switcher_async(app.clone(), "notes");
                 } else if shortcut == &focus_toggle_handler {
                     let _ = app.emit_to(
                         MAIN_WINDOW,
@@ -749,6 +768,10 @@ fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
     match app.global_shortcut().register(task_switcher_register) {
         Ok(()) => registered.push("Ctrl+Alt+T".to_string()),
         Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+T 失败: {error}"),
+    }
+    match app.global_shortcut().register(note_switcher_register) {
+        Ok(()) => registered.push("Ctrl+Alt+N".to_string()),
+        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+N 失败: {error}"),
     }
     match app.global_shortcut().register(focus_toggle_register) {
         Ok(()) => registered.push("Ctrl+Alt+P".to_string()),
@@ -1213,18 +1236,67 @@ async fn open_note_widget(app: tauri::AppHandle, label: String) -> Result<bool, 
 
 /// 全屏任务切换器：首次按下全局快捷键时创建，之后只切换显示/隐藏。
 /// 覆盖整个屏幕、无系统边框、不进任务栏；页面自己负责分类和搜索。
+fn normalize_switcher_mode(mode: &str) -> &'static str {
+    if mode == "notes" {
+        "notes"
+    } else {
+        "tasks"
+    }
+}
+
+fn switcher_title(mode: &str) -> &'static str {
+    if mode == "notes" {
+        "便签"
+    } else {
+        "切换任务"
+    }
+}
+
+/// 存储当前模式并通知已存在的切换器窗口；首次创建时前端会再主动读一次。
+fn publish_switcher_mode(app: &tauri::AppHandle, mode: &str) {
+    let mode = normalize_switcher_mode(mode);
+    if let Ok(mut slot) = app.state::<SystemState>().switcher_mode.lock() {
+        *slot = mode.to_string();
+    }
+    let _ = app.emit_to(
+        TASK_SWITCHER_LABEL,
+        SWITCHER_MODE_EVENT,
+        serde_json::json!({ "mode": mode }),
+    );
+}
+
 #[tauri::command]
-async fn toggle_task_switcher(app: tauri::AppHandle) -> Result<bool, String> {
+fn get_switcher_mode(app: tauri::AppHandle) -> String {
+    app.state::<SystemState>()
+        .switcher_mode
+        .lock()
+        .map(|mode| normalize_switcher_mode(&mode).to_string())
+        .unwrap_or_else(|_| "tasks".to_string())
+}
+
+/// 前端用 Ctrl+Tab 切模式时同步状态，保证下次按快捷键能正确判断「切换」还是「隐藏」。
+#[tauri::command]
+fn set_switcher_mode(app: tauri::AppHandle, mode: String) {
+    let mode = normalize_switcher_mode(&mode);
+    if let Ok(mut slot) = app.state::<SystemState>().switcher_mode.lock() {
+        *slot = mode.to_string();
+    }
+}
+
+async fn toggle_task_switcher(app: tauri::AppHandle, mode: &str) -> Result<bool, String> {
+    let mode = normalize_switcher_mode(mode);
     if let Some(window) = app.get_webview_window(TASK_SWITCHER_LABEL) {
         let visible = window
             .is_visible()
             .map_err(|error| format!("SWITCHER_VISIBILITY_FAILED: {error}"))?;
-        if visible {
+        let current = get_switcher_mode(app.clone());
+        if visible && current == mode {
             window
                 .hide()
                 .map_err(|error| format!("SWITCHER_HIDE_FAILED: {error}"))?;
             return Ok(false);
         }
+        let _ = window.set_title(switcher_title(mode));
         window
             .show()
             .map_err(|error| format!("SWITCHER_SHOW_FAILED: {error}"))?;
@@ -1232,15 +1304,17 @@ async fn toggle_task_switcher(app: tauri::AppHandle) -> Result<bool, String> {
         window
             .set_focus()
             .map_err(|error| format!("SWITCHER_FOCUS_FAILED: {error}"))?;
+        publish_switcher_mode(&app, mode);
         return Ok(true);
     }
 
+    publish_switcher_mode(&app, mode);
     let window = tauri::WebviewWindowBuilder::new(
         &app,
         TASK_SWITCHER_LABEL,
         tauri::WebviewUrl::App("switcher.html".into()),
     )
-    .title("切换任务")
+    .title(switcher_title(mode))
     .fullscreen(true)
     .resizable(false)
     .maximizable(false)
@@ -1260,6 +1334,7 @@ async fn toggle_task_switcher(app: tauri::AppHandle) -> Result<bool, String> {
     window
         .set_focus()
         .map_err(|error| format!("SWITCHER_FOCUS_FAILED: {error}"))?;
+    publish_switcher_mode(&app, mode);
     Ok(true)
 }
 
@@ -1354,6 +1429,8 @@ pub fn run() {
             notify_desktop,
             set_ui_texts,
             set_reminder_sound,
+            get_switcher_mode,
+            set_switcher_mode,
             toggle_quest_widget,
             open_note_widget,
             system_info,

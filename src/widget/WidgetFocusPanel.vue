@@ -248,7 +248,11 @@ defineExpose({ openSwitch, requestComplete });
 <template>
   <div
     class="widget-focus"
-    :class="{ 'is-compact': compact, 'is-revealed': !controlsHidden }"
+    :class="{
+      'is-compact': compact,
+      'is-revealed': !controlsHidden,
+      'is-empty': !timer,
+    }"
     data-tauri-drag-region
   >
     <template v-if="timer">
@@ -389,7 +393,7 @@ defineExpose({ openSwitch, requestComplete });
       </button>
       <button
         type="button"
-        class="widget-focus-link"
+        class="widget-choice widget-focus-btn is-ghost"
         @click="emit('openFocus')"
       >
         {{ t('widget.focus.openPage') }}
@@ -504,6 +508,12 @@ defineExpose({ openSwitch, requestComplete });
 
 .widget-focus.is-compact {
   padding: var(--ld-space-10) var(--ld-space-16) var(--ld-space-18);
+}
+
+/* 空态只有三行内容，上下留白按视觉重心收紧，避免整体偏上、底部空荡。 */
+.widget-focus.is-empty {
+  gap: var(--ld-space-10);
+  padding: var(--ld-space-10) var(--ld-space-18) var(--ld-space-14);
 }
 
 .widget-focus-controls {
@@ -669,7 +679,8 @@ defineExpose({ openSwitch, requestComplete });
 
 .widget-focus-empty .widget-focus-btn {
   flex: none;
-  min-width: 168px;
+  width: min(100%, 224px);
+  min-width: 0;
   padding: 0 var(--ld-space-14);
 }
 
@@ -714,8 +725,25 @@ defineExpose({ openSwitch, requestComplete });
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--ld-space-14);
+  gap: var(--ld-space-12);
+  width: 100%;
   text-align: center;
+}
+
+.widget-focus-empty .widget-focus-task {
+  line-height: 1.4;
+}
+
+.widget-focus-btn.is-ghost {
+  background-color: transparent;
+  border-color: var(--wg-line);
+  color: var(--wg-muted);
+}
+
+.widget-focus-btn.is-ghost:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: var(--wg-text);
 }
 
 .widget-focus .widget-error {

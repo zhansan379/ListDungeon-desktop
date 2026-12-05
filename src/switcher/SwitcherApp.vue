@@ -10,6 +10,7 @@ import { isTaskStarted } from '@/domain/taskSchedule';
 import { sortTagCounts, summarizeTaskTags } from '@/domain/tagStats';
 import { reloadTaskTags, useTaskTags } from '@/composables/useTaskTags';
 import { useQuadrantEnabled } from '@/composables/useQuadrantEnabled';
+import { useFeatureFlags } from '@/platform/features';
 import {
   QUADRANTS,
   matchesQuadrantFilter,
@@ -32,6 +33,22 @@ import { makeCommandContext } from '@/platform/appContext';
 import { listenFocusChanged, sendFocusCommand } from '@/platform/focusSync';
 import { showFloatingWidget } from '@/platform/floatingWidget';
 import { listenQuestsChanged, notifyQuestsChanged } from '@/platform/questSync';
+import {
+  listenNotesChanged,
+  notifyNotesChanged,
+  openNoteInMainWindow,
+  setNoteSyncSource,
+} from '@/platform/noteSync';
+import { openNoteWidget } from '@/platform/noteWidget';
+import { defaultNoteColor, noteColorSpec } from '@/domain/note';
+import { notePreviewInfo, type NotePreviewInfo } from '@/utils/noteHtml';
+import {
+  createNote,
+  listNoteGroups,
+  listNotes,
+  updateNote,
+} from '@/data/services/noteService';
+import type { NoteGroupRow, NoteRow } from '@/data/rows';
 import type { ActiveFocusTimer } from '@/domain/focus';
 import { messageOf } from '@/utils/error';
 import { useI18n } from '@/i18n';
@@ -54,9 +71,14 @@ const UNTAGGED_KEY = '@untagged';
 const TAG_PREFIX = 'tag:';
 const QUADRANT_PREFIX = 'quad:';
 const UNCLASSIFIED_QUADRANT_KEY = `${QUADRANT_PREFIX}unclassified`;
+const NOTE_ALL_KEY = '@note-all';
+const NOTE_UNGROUPED_KEY = '@note-ungrouped';
 const CATEGORY_KEY = 'listdungeon.widgetCategory';
 const FOCUS_MINUTES_KEY = 'listdungeon.widgetFocusMinutes';
 const THEME_KEY = 'listdungeon.theme';
+const SWITCHER_MODE_EVENT = 'listdungeon-switcher-mode';
+
+type SwitcherMode = 'tasks' | 'notes';
 
 const QUADRANT_DOTS: Record<Quadrant, string> = {
   q1: 'red',
@@ -79,13 +101,26 @@ const QUADRANT_ACTION_KEYS: Record<Quadrant, string> = {
   q4: 'domain.quadrantQ4Action',
 };
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { labels, showXp } = useUiMode();
+const { notesEnabled } = useFeatureFlags();
 
 const tasks = ref<TaskListItem[]>([]);
 const { tags, colorOf } = useTaskTags();
 const { visible: quadrantVisible } = useQuadrantEnabled();
 const activeTimer = ref<ActiveFocusTimer | null>(null);
+const mode = ref<SwitcherMode>('tasks');
+const notes = ref<NoteRow[]>([]);
+const noteGroups = ref<NoteGroupRow[]>([]);
+const noteQuery = ref('');
+const activeNoteGroup = ref<string>(NOTE_ALL_KEY);
+const noteSelectedIndex = ref(0);
+const noteLoading = ref(false);
+const noteError = ref('');
+const noteNewOpen = ref(false);
+const noteNewTitle = ref('');
+const noteNewInput = ref<HTMLInputElement | null>(null);
+const noteSearchInput = ref<HTMLInputElement | null>(null);
 const query = ref('');
 const activeCategory = ref<string>(ALL_KEY);
 const selectedIndex = ref(0);
@@ -114,6 +149,8 @@ const stepTitleDraft = ref('');
 
 let unlistenFocus: (() => void) | null = null;
 let unlistenQuests: (() => void) | null = null;
+let unlistenNotes: (() => void) | null = null;
+let unlistenMode: (() => void) | null = null;
 
 function readFocusMinutes(): number {
   const value = storage.getNumber(FOCUS_MINUTES_KEY, 25);
@@ -262,8 +299,99 @@ const hintLine = computed(() => {
   const parts = [t('widget.switcher.hintNav')];
   if (quadrantVisible.value) parts.push(t('widget.switcher.hintQuadrants'));
   parts.push(t('widget.switcher.hintKeys'));
+  parts.push(t('widget.switcher.hintMode'));
   return parts.join(' · ');
 });
+
+const noteHintLine = computed(() => t('widget.switcher.noteHint'));
+
+const noteCategoryList = computed<CategoryTab[]>(() => {
+  const ungrouped = notes.value.filter((note) => !note.group_id).length;
+  const groups = noteGroups.value.map((group) => ({
+    key: group.id,
+    label: group.name,
+    count: notes.value.filter((note) => note.group_id === group.id).length,
+  }));
+  return [
+    { key: NOTE_ALL_KEY, label: t('note.all'), count: notes.value.length },
+    {
+      key: NOTE_UNGROUPED_KEY,
+      label: t('common.ungrouped'),
+      count: ungrouped,
+    },
+    ...groups,
+  ];
+});
+
+function noteGroupName(groupId: string | null): string {
+  if (!groupId) return t('common.ungrouped');
+  return (
+    noteGroups.value.find((group) => group.id === groupId)?.name ??
+    t('common.ungrouped')
+  );
+}
+
+const noteCards = computed(() => {
+  const keyword = noteQuery.value.trim().toLowerCase();
+  return notes.value
+    .filter((note) => {
+      if (activeNoteGroup.value === NOTE_ALL_KEY) return true;
+      if (activeNoteGroup.value === NOTE_UNGROUPED_KEY) return !note.group_id;
+      return note.group_id === activeNoteGroup.value;
+    })
+    .map((note) => {
+      const preview = notePreviewInfo(note.content, 160);
+      const groupName = noteGroupName(note.group_id);
+      return { note, preview, groupName };
+    })
+    .filter((card) => {
+      if (!keyword) return true;
+      return (
+        card.preview.text.toLowerCase().includes(keyword) ||
+        card.groupName.toLowerCase().includes(keyword)
+      );
+    });
+});
+
+const safeNoteIndex = computed(() =>
+  Math.min(
+    Math.max(0, noteSelectedIndex.value),
+    Math.max(0, noteCards.value.length - 1),
+  ),
+);
+
+const selectedNoteCard = computed(
+  () => noteCards.value[safeNoteIndex.value] ?? null,
+);
+
+const currentNoteGroupId = computed<string | null>(() =>
+  activeNoteGroup.value.startsWith('@') ? null : activeNoteGroup.value,
+);
+
+const currentNoteGroupName = computed(() =>
+  noteGroupName(currentNoteGroupId.value),
+);
+
+function noteLabel(card: { preview: NotePreviewInfo; note: NoteRow }): string {
+  if (card.preview.text) return card.preview.text;
+  if (card.preview.images > 0) return t('note.imagePreview');
+  return t('note.empty');
+}
+
+function formatNoteTime(value: number): string {
+  const date = new Date(value);
+  const now = new Date();
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  return new Intl.DateTimeFormat(
+    locale.value,
+    sameDay
+      ? { hour: '2-digit', minute: '2-digit' }
+      : { month: 'numeric', day: 'numeric' },
+  ).format(date);
+}
 
 function tagsOf(task: TaskListItem): string[] {
   return parseTaskTags(task.tags);
@@ -368,6 +496,199 @@ async function refresh(selectTaskId?: string): Promise<void> {
     await scrollSelectedIntoView();
     await scrollCategoryIntoView(activeCategory.value);
   }
+}
+
+async function loadNotes(): Promise<void> {
+  if (!notesEnabled.value) {
+    notes.value = [];
+    noteGroups.value = [];
+    noteLoading.value = false;
+    noteError.value = t('note.disabled');
+    return;
+  }
+  noteLoading.value = true;
+  noteError.value = '';
+  try {
+    const db = await getDatabase();
+    const [rows, groups] = await Promise.all([
+      listNotes(db),
+      listNoteGroups(db),
+    ]);
+    notes.value = rows;
+    noteGroups.value = groups;
+    if (
+      !noteCategoryList.value.some((tab) => tab.key === activeNoteGroup.value)
+    ) {
+      activeNoteGroup.value = NOTE_ALL_KEY;
+    }
+    if (noteSelectedIndex.value >= noteCards.value.length) {
+      noteSelectedIndex.value = Math.max(0, noteCards.value.length - 1);
+    }
+  } catch (errorValue) {
+    noteError.value = messageOf(errorValue);
+  } finally {
+    noteLoading.value = false;
+    await scrollNoteSelectedIntoView();
+  }
+}
+
+async function scrollNoteSelectedIntoView(): Promise<void> {
+  await nextTick();
+  document
+    .querySelector('.switcher-note-item.is-selected')
+    ?.scrollIntoView({ block: 'nearest' });
+}
+
+function focusNoteSearch(): void {
+  void nextTick(() => noteSearchInput.value?.focus());
+}
+
+function selectNoteCategory(key: string): void {
+  if (noteNewOpen.value) return;
+  if (key !== activeNoteGroup.value) {
+    activeNoteGroup.value = key;
+    noteSelectedIndex.value = 0;
+    notice.value = '';
+  }
+  focusNoteSearch();
+}
+
+function moveNoteCategory(step: number): void {
+  const tabs = noteCategoryList.value;
+  if (tabs.length === 0) return;
+  const current = tabs.findIndex((tab) => tab.key === activeNoteGroup.value);
+  const next = (current + step + tabs.length) % tabs.length;
+  const tab = tabs[next];
+  if (tab) selectNoteCategory(tab.key);
+}
+
+function moveNoteSelection(step: number): void {
+  const list = noteCards.value;
+  if (list.length === 0) return;
+  noteSelectedIndex.value = Math.min(
+    list.length - 1,
+    Math.max(0, safeNoteIndex.value + step),
+  );
+}
+
+function chooseNoteCard(index: number): void {
+  noteSelectedIndex.value = index;
+  void openSelectedNote(false);
+}
+
+async function switchMode(next: SwitcherMode, syncRust = true): Promise<void> {
+  if (next === mode.value) {
+    if (next === 'notes') focusNoteSearch();
+    else focusSearch();
+    return;
+  }
+  closeEditors();
+  noteNewOpen.value = false;
+  noteNewTitle.value = '';
+  mode.value = next;
+  selectedIndex.value = 0;
+  noteSelectedIndex.value = 0;
+  notice.value = '';
+  noteError.value = '';
+  if (syncRust && isTauriRuntime()) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('set_switcher_mode', { mode: next });
+    } catch {
+      // 浏览器预览或命令不可用时忽略
+    }
+  }
+  if (next === 'notes') {
+    await loadNotes();
+    focusNoteSearch();
+  } else {
+    await refresh();
+    focusSearch();
+  }
+}
+
+async function openSelectedNote(openInMain: boolean): Promise<void> {
+  const card = selectedNoteCard.value;
+  if (!card || busy.value) return;
+  if (!notesEnabled.value) {
+    notice.value = t('note.disabled');
+    return;
+  }
+  busy.value = true;
+  try {
+    await closeOverlay();
+    if (openInMain) await openNoteInMainWindow(card.note.id);
+    else await openNoteWidget({ kind: 'open', noteId: card.note.id });
+  } catch (errorValue) {
+    notice.value = messageOf(errorValue);
+  } finally {
+    busy.value = false;
+  }
+}
+
+function openNewNote(): void {
+  if (busy.value) return;
+  if (!notesEnabled.value) {
+    notice.value = t('note.disabled');
+    return;
+  }
+  closeEditors();
+  noteNewOpen.value = true;
+  noteNewTitle.value = '';
+  notice.value = '';
+  focusInput(() => noteNewInput.value);
+}
+
+function cancelNoteNew(): void {
+  noteNewOpen.value = false;
+  noteNewTitle.value = '';
+  focusNoteSearch();
+}
+
+function escapeNoteText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+async function createNoteFromForm(openInMain: boolean): Promise<void> {
+  if (busy.value) return;
+  if (!notesEnabled.value) {
+    notice.value = t('note.disabled');
+    return;
+  }
+  const firstLine = noteNewTitle.value.trim();
+  if (!firstLine) {
+    notice.value = t('widget.switcher.noteTitleRequired');
+    return;
+  }
+  busy.value = true;
+  try {
+    const db = await getDatabase();
+    const now = Date.now();
+    const row = await createNote(
+      db,
+      currentNoteGroupId.value,
+      defaultNoteColor(),
+      now,
+    );
+    await updateNote(db, row.id, { content: escapeNoteText(firstLine) }, now);
+    await notifyNotesChanged().catch(() => {});
+    noteNewOpen.value = false;
+    noteNewTitle.value = '';
+    await closeOverlay();
+    if (openInMain) await openNoteInMainWindow(row.id);
+    else await openNoteWidget({ kind: 'open', noteId: row.id });
+  } catch (errorValue) {
+    notice.value = messageOf(errorValue);
+  } finally {
+    busy.value = false;
+  }
+}
+
+function onNewNoteEnter(event: KeyboardEvent): void {
+  void createNoteFromForm(event.shiftKey);
 }
 
 async function scrollSelectedIntoView(): Promise<void> {
@@ -739,6 +1060,57 @@ async function completeSelectedTask(): Promise<void> {
 function onKeydown(event: KeyboardEvent): void {
   if (event.isComposing || event.keyCode === 229) return;
   if (event.defaultPrevented) return;
+
+  if (event.ctrlKey && !event.altKey && !event.metaKey && event.key === 'Tab') {
+    event.preventDefault();
+    void switchMode(mode.value === 'tasks' ? 'notes' : 'tasks');
+    return;
+  }
+
+  if (event.key === 'Escape') {
+    if (mode.value === 'tasks' && inlineEditing.value) return;
+    if (mode.value === 'notes' && noteNewOpen.value) return;
+    event.preventDefault();
+    void closeOverlay();
+    return;
+  }
+
+  if (mode.value === 'notes') {
+    if (noteNewOpen.value) return;
+    const key = event.key.toLowerCase();
+    if (event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (key === 'n') {
+        event.preventDefault();
+        openNewNote();
+      }
+      return;
+    }
+    if (event.altKey && !event.ctrlKey && !event.metaKey) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveNoteSelection(event.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      moveNoteCategory(event.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void openSelectedNote(event.shiftKey);
+      return;
+    }
+    if (/^[1-9]$/.test(event.key)) {
+      const tab = noteCategoryList.value[Number(event.key) - 1];
+      if (tab) {
+        event.preventDefault();
+        selectNoteCategory(tab.key);
+      }
+    }
+    return;
+  }
+
   if (inlineEditing.value) return;
 
   const key = event.key.toLowerCase();
@@ -782,11 +1154,6 @@ function onKeydown(event: KeyboardEvent): void {
     startEditTaskTitle();
     return;
   }
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    void closeOverlay();
-    return;
-  }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
     moveSelection(event.key === 'ArrowDown' ? 1 : -1);
@@ -814,20 +1181,46 @@ function onKeydown(event: KeyboardEvent): void {
 
 function onWindowFocus(): void {
   closeEditors();
+  noteNewOpen.value = false;
+  noteNewTitle.value = '';
   armedTaskId.value = null;
   query.value = '';
+  noteQuery.value = '';
   notice.value = '';
-  void refresh().then(focusSearch);
+  noteError.value = '';
+  if (mode.value === 'notes') {
+    void loadNotes().then(focusNoteSearch);
+  } else {
+    void refresh().then(focusSearch);
+  }
 }
 
 function onVisibilityChange(): void {
-  if (document.visibilityState === 'visible') {
+  if (document.visibilityState !== 'visible') return;
+  if (mode.value === 'notes') {
+    void loadNotes().then(focusNoteSearch);
+  } else {
     void refresh().then(focusSearch);
   }
 }
 
 watch(query, () => {
   selectedIndex.value = 0;
+});
+
+watch(noteQuery, () => {
+  noteSelectedIndex.value = 0;
+});
+
+watch(noteCards, (list) => {
+  if (noteSelectedIndex.value >= list.length) {
+    noteSelectedIndex.value = Math.max(0, list.length - 1);
+  }
+  void scrollNoteSelectedIntoView();
+});
+
+watch(safeNoteIndex, () => {
+  void scrollNoteSelectedIntoView();
 });
 
 watch(filteredTasks, (list) => {
@@ -867,22 +1260,48 @@ watch(categoryList, (list) => {
 });
 
 onMounted(async () => {
+  setNoteSyncSource('switcher');
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('focus', onWindowFocus);
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   if (isTauriRuntime()) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const initial = await invoke<string>('get_switcher_mode');
+      mode.value = initial === 'notes' ? 'notes' : 'tasks';
+    } catch {
+      // 浏览器预览没有该命令，默认任务模式
+    }
+    const { listen } = await import('@tauri-apps/api/event');
+    unlistenMode = await listen<{ mode?: string }>(
+      SWITCHER_MODE_EVENT,
+      (event) => {
+        const next = event.payload?.mode === 'notes' ? 'notes' : 'tasks';
+        void switchMode(next, false);
+      },
+    );
     unlistenFocus = await listenFocusChanged(() => {
-      void refresh();
+      if (mode.value === 'tasks') void refresh();
     });
     unlistenQuests = await listenQuestsChanged('switcher', () => {
+      if (mode.value !== 'tasks') return;
       void refresh();
       void reloadTaskTags();
     });
+    unlistenNotes = await listenNotesChanged((source) => {
+      if (source === 'switcher') return;
+      if (mode.value === 'notes') void loadNotes();
+    });
   }
 
-  await refresh();
-  focusSearch();
+  if (mode.value === 'notes') {
+    await loadNotes();
+    focusNoteSearch();
+  } else {
+    await refresh();
+    focusSearch();
+  }
 });
 
 onUnmounted(() => {
@@ -891,8 +1310,12 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange);
   unlistenFocus?.();
   unlistenQuests?.();
+  unlistenNotes?.();
+  unlistenMode?.();
   unlistenFocus = null;
   unlistenQuests = null;
+  unlistenNotes = null;
+  unlistenMode = null;
 });
 </script>
 
@@ -902,15 +1325,26 @@ onUnmounted(() => {
       class="switcher-panel"
       role="dialog"
       aria-modal="true"
-      :aria-label="t('widget.switcher.title')"
+      :aria-label="
+        mode === 'notes' ? t('note.title') : t('widget.switcher.title')
+      "
     >
       <header class="switcher-head">
         <div class="switcher-heading">
           <span class="switcher-mark" aria-hidden="true">
-            <PixelIcon name="quest" :size="18" tone="on-accent" />
+            <PixelIcon
+              :name="mode === 'notes' ? 'note' : 'quest'"
+              :size="18"
+              tone="on-accent"
+            />
           </span>
-          <span class="switcher-title">{{ t('widget.switcher.title') }}</span>
-          <span class="switcher-sub">
+          <span class="switcher-title">{{
+            mode === 'notes' ? t('note.title') : t('widget.switcher.title')
+          }}</span>
+          <span v-if="mode === 'notes'" class="switcher-sub">
+            {{ t('widget.switcher.noteCount', { count: notes.length }) }}
+          </span>
+          <span v-else class="switcher-sub">
             <template v-if="activeTimer">
               {{
                 isBreak ? t('focus.page.onBreak') : t('widget.switcher.current')
@@ -920,20 +1354,49 @@ onUnmounted(() => {
             <template v-else>{{ t('focus.page.noActive') }}</template>
           </span>
         </div>
-        <button
-          type="button"
-          class="switcher-close"
-          :title="t('widget.switcher.closeTitle')"
-          :aria-label="t('widget.switcher.close')"
-          @click="closeOverlay"
-        >
-          <PixelIcon name="close" :size="16" />
-        </button>
+        <div class="switcher-head-actions">
+          <div
+            class="switcher-modes"
+            role="tablist"
+            :aria-label="t('widget.switcher.modes')"
+          >
+            <button
+              type="button"
+              role="tab"
+              class="switcher-mode"
+              :class="{ 'is-active': mode === 'tasks' }"
+              :aria-selected="mode === 'tasks'"
+              @click="switchMode('tasks')"
+            >
+              {{ t('widget.switcher.modeTasks') }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="switcher-mode"
+              :class="{ 'is-active': mode === 'notes' }"
+              :aria-selected="mode === 'notes'"
+              @click="switchMode('notes')"
+            >
+              {{ t('widget.switcher.modeNotes') }}
+            </button>
+          </div>
+          <button
+            type="button"
+            class="switcher-close"
+            :title="t('widget.switcher.closeTitle')"
+            :aria-label="t('widget.switcher.close')"
+            @click="closeOverlay"
+          >
+            <PixelIcon name="close" :size="16" />
+          </button>
+        </div>
       </header>
 
       <div class="switcher-search">
         <PixelIcon name="search" :size="18" tone="soft" />
         <input
+          v-if="mode === 'tasks'"
           ref="searchInput"
           v-model="query"
           type="text"
@@ -942,9 +1405,25 @@ onUnmounted(() => {
           autocomplete="off"
           :aria-label="t('widget.switcher.search')"
         />
-        <span class="switcher-count">{{
-          t('widget.switcher.count', { count: filteredTasks.length })
-        }}</span>
+        <input
+          v-else
+          ref="noteSearchInput"
+          v-model="noteQuery"
+          type="text"
+          :placeholder="t('widget.switcher.searchNotes')"
+          spellcheck="false"
+          autocomplete="off"
+          :aria-label="t('widget.switcher.searchNotes')"
+        />
+        <span class="switcher-count">
+          {{
+            mode === 'notes'
+              ? t('widget.switcher.noteCountShort', {
+                  count: noteCards.length,
+                })
+              : t('widget.switcher.count', { count: filteredTasks.length })
+          }}
+        </span>
       </div>
 
       <div v-if="newTaskOpen" class="switcher-inline switcher-new-task">
@@ -980,8 +1459,43 @@ onUnmounted(() => {
         </button>
       </div>
 
+      <div
+        v-if="mode === 'notes' && noteNewOpen"
+        class="switcher-inline switcher-new-note"
+      >
+        <input
+          ref="noteNewInput"
+          v-model="noteNewTitle"
+          class="switcher-inline-input"
+          type="text"
+          :placeholder="t('widget.switcher.noteFirstLine')"
+          spellcheck="false"
+          autocomplete="off"
+          :aria-label="t('widget.switcher.noteFirstLine')"
+          @keydown.enter.prevent.stop="onNewNoteEnter"
+          @keydown.esc.prevent.stop="cancelNoteNew"
+        />
+        <span class="switcher-tag-chip">{{ currentNoteGroupName }}</span>
+        <button
+          type="button"
+          class="switcher-inline-btn"
+          :disabled="busy"
+          @click="createNoteFromForm(false)"
+        >
+          {{ t('widget.switcher.create') }}
+        </button>
+        <button
+          type="button"
+          class="switcher-inline-btn is-ghost"
+          @click="cancelNoteNew"
+        >
+          {{ t('common.cancel') }}
+        </button>
+      </div>
+
       <div class="switcher-body">
         <nav
+          v-if="mode === 'tasks'"
           class="switcher-categories"
           :aria-label="t('widget.switcher.categories')"
         >
@@ -1052,7 +1566,24 @@ onUnmounted(() => {
           </button>
         </nav>
 
+        <nav v-else class="switcher-categories" :aria-label="t('note.groups')">
+          <button
+            v-for="(tab, index) in noteCategoryList"
+            :key="tab.key"
+            type="button"
+            class="switcher-category"
+            :class="{ 'is-active': tab.key === activeNoteGroup }"
+            :aria-pressed="tab.key === activeNoteGroup"
+            @click="selectNoteCategory(tab.key)"
+          >
+            <span v-if="index < 9" class="switcher-key">{{ index + 1 }}</span>
+            <span class="switcher-category-label">{{ tab.label }}</span>
+            <span class="switcher-category-count">{{ tab.count }}</span>
+          </button>
+        </nav>
+
         <div
+          v-if="mode === 'tasks'"
           class="switcher-list"
           role="listbox"
           :aria-label="labels.taskSection"
@@ -1110,7 +1641,51 @@ onUnmounted(() => {
           </p>
         </div>
 
-        <aside v-if="selectedTask" class="switcher-detail">
+        <div
+          v-else
+          class="switcher-list"
+          role="listbox"
+          :aria-label="t('note.list')"
+        >
+          <button
+            v-for="(card, index) in noteCards"
+            :key="card.note.id"
+            type="button"
+            class="switcher-note-item"
+            :class="{ 'is-selected': index === safeNoteIndex }"
+            role="option"
+            :aria-selected="index === safeNoteIndex"
+            @mouseenter="noteSelectedIndex = index"
+            @click="chooseNoteCard(index)"
+          >
+            <span
+              class="switcher-note-dot"
+              :style="{ backgroundColor: noteColorSpec(card.note.color).bg }"
+              aria-hidden="true"
+            />
+            <span class="switcher-task-main">
+              <span class="switcher-note-title">{{ noteLabel(card) }}</span>
+              <span class="switcher-note-meta">
+                {{ card.groupName }} ·
+                {{ formatNoteTime(card.note.updated_at) }}
+              </span>
+            </span>
+          </button>
+          <p
+            v-if="noteLoading && noteCards.length === 0"
+            class="switcher-empty"
+          >
+            {{ t('widget.task.loading') }}
+          </p>
+          <p
+            v-else-if="!noteLoading && noteCards.length === 0"
+            class="switcher-empty"
+          >
+            {{ noteError || t('widget.switcher.noNotes') }}
+          </p>
+        </div>
+
+        <aside v-if="mode === 'tasks' && selectedTask" class="switcher-detail">
           <div class="switcher-detail-label">
             {{ t('widget.switcher.selected') }}
           </div>
@@ -1295,16 +1870,80 @@ onUnmounted(() => {
             }}</template>
           </button>
         </aside>
+
+        <aside
+          v-else-if="mode === 'notes' && selectedNoteCard"
+          class="switcher-detail"
+        >
+          <div class="switcher-detail-label">
+            {{ t('widget.switcher.selectedNote') }}
+          </div>
+          <div
+            class="switcher-note-preview"
+            :style="{
+              backgroundColor: noteColorSpec(selectedNoteCard.note.color).bg,
+              color: noteColorSpec(selectedNoteCard.note.color).ink,
+            }"
+          >
+            <img
+              v-if="selectedNoteCard.preview.thumb"
+              class="switcher-note-thumb"
+              :src="selectedNoteCard.preview.thumb"
+              alt=""
+              loading="lazy"
+            />
+            <span v-else class="switcher-note-copy">{{
+              noteLabel(selectedNoteCard)
+            }}</span>
+          </div>
+          <div class="switcher-detail-row">
+            <span class="switcher-detail-key">{{ t('note.groups') }}</span>
+            <span>{{ selectedNoteCard.groupName }}</span>
+          </div>
+          <div class="switcher-detail-row">
+            <span class="switcher-detail-key">{{
+              t('widget.switcher.updated')
+            }}</span>
+            <span>{{ formatNoteTime(selectedNoteCard.note.updated_at) }}</span>
+          </div>
+          <button
+            type="button"
+            class="switcher-primary"
+            :disabled="busy"
+            @click="openSelectedNote(false)"
+          >
+            {{ t('widget.switcher.openNoteWidget') }}
+          </button>
+          <button
+            type="button"
+            class="switcher-secondary"
+            :disabled="busy"
+            @click="openSelectedNote(true)"
+          >
+            {{ t('widget.switcher.openNoteMain') }}
+          </button>
+        </aside>
       </div>
 
       <footer class="switcher-foot">
-        <span class="switcher-hint">
+        <span v-if="mode === 'tasks'" class="switcher-hint">
           {{ hintLine }}<br />
           {{ t('widget.switcher.hintEdit') }}
         </span>
-        <span v-if="error" class="switcher-error">{{ error }}</span>
+        <span v-else class="switcher-hint">{{ noteHintLine }}</span>
+        <span v-if="mode === 'tasks' && error" class="switcher-error">{{
+          error
+        }}</span>
+        <span
+          v-else-if="mode === 'notes' && noteError"
+          class="switcher-error"
+          >{{ noteError }}</span
+        >
         <span v-else-if="notice" class="switcher-notice">{{ notice }}</span>
-        <span v-else-if="!activeTimer" class="switcher-note">
+        <span
+          v-else-if="mode === 'tasks' && !activeTimer"
+          class="switcher-note"
+        >
           {{ t('widget.switcher.startNote', { minutes: focusMinutes }) }}
         </span>
       </footer>
@@ -1385,6 +2024,43 @@ onUnmounted(() => {
   color: var(--ld-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.switcher-head-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ld-space-10);
+}
+
+.switcher-modes {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background-color: var(--ld-surface);
+  border: var(--ld-stroke-w) solid var(--ld-line);
+  border-radius: var(--ld-radius);
+}
+
+.switcher-mode {
+  min-height: 26px;
+  padding: 0 var(--ld-space-10);
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--ld-radius) / 2);
+  font: inherit;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-text-soft);
+  cursor: pointer;
+}
+
+.switcher-mode:hover {
+  color: var(--ld-ink);
+}
+
+.switcher-mode.is-active {
+  background-color: var(--ld-accent);
+  color: var(--ld-on-accent);
 }
 
 .switcher-close {
@@ -1703,6 +2379,112 @@ onUnmounted(() => {
   color: var(--ld-on-accent);
   background-color: var(--ld-accent);
   border-radius: 999px;
+}
+
+.switcher-note-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ld-space-10);
+  width: 100%;
+  min-height: 58px;
+  padding: var(--ld-space-8) var(--ld-space-12);
+  background: transparent;
+  border: var(--ld-stroke-w) solid transparent;
+  border-radius: var(--ld-radius);
+  font: inherit;
+  text-align: left;
+  color: var(--ld-ink);
+  cursor: pointer;
+}
+
+.switcher-note-item:hover,
+.switcher-note-item.is-selected {
+  background-color: var(--ld-hover);
+  border-color: var(--ld-line);
+}
+
+.switcher-note-item.is-selected {
+  box-shadow: inset 0 0 0 1px var(--ld-accent);
+}
+
+.switcher-note-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 50%;
+}
+
+.switcher-note-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--ld-fs-body-sm);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ld-ink);
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.switcher-note-meta {
+  display: block;
+  overflow: hidden;
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switcher-note-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  max-height: 220px;
+  padding: var(--ld-space-12);
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: var(--ld-radius);
+}
+
+.switcher-note-thumb {
+  max-width: 100%;
+  max-height: 196px;
+  object-fit: contain;
+}
+
+.switcher-note-copy {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--ld-fs-body-sm);
+  line-height: 1.6;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+}
+
+.switcher-secondary {
+  min-height: 36px;
+  padding: 0 var(--ld-space-14);
+  background-color: transparent;
+  border: var(--ld-stroke-w) solid var(--ld-line);
+  border-radius: var(--ld-radius);
+  font: inherit;
+  font-size: var(--ld-fs-body-sm);
+  color: var(--ld-text-soft);
+  cursor: pointer;
+}
+
+.switcher-secondary:hover {
+  color: var(--ld-ink);
+  border-color: var(--ld-ink);
+}
+
+.switcher-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .switcher-empty {

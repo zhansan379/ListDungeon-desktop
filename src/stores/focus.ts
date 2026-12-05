@@ -39,6 +39,7 @@ import {
 } from '@/platform/focusNotify';
 import { focusSceneFor } from '@/platform/focusScene';
 import {
+  ensureMusicSources,
   pauseMusic,
   playChime,
   playMusic,
@@ -348,7 +349,10 @@ export const useFocusStore = defineStore('focus', () => {
     now.value = startedAt;
     startTicker();
     scheduleNotifications(timer);
-    playMusic('work');
+    if (soundOn.value) await ensureMusicSources();
+    if (active.value?.id === timer.id && active.value.segmentStart !== null) {
+      playMusic('work');
+    }
     await persist();
     broadcastFocusChanged();
     return true;
@@ -383,7 +387,11 @@ export const useFocusStore = defineStore('focus', () => {
     startTicker();
     scheduleNotifications(timer);
     if (soundOn.value) {
-      playMusic(timer.phase === 'break' ? 'break' : 'work');
+      void ensureMusicSources().then(() => {
+        if (active.value && active.value.segmentStart !== null) {
+          playMusic(active.value.phase === 'break' ? 'break' : 'work');
+        }
+      });
     }
     lastSeenPersistedAt = at;
     void persist().then(broadcastFocusChanged);
@@ -577,8 +585,11 @@ export const useFocusStore = defineStore('focus', () => {
     lastSeenPersistedAt = startedAt;
     startTicker();
     scheduleBreakEnd(timer.id, startedAt + plannedMs, timer.taskTitle);
-    playChime('break');
-    playMusic('break');
+    if (soundOn.value) await ensureMusicSources();
+    if (active.value?.id === timer.id && active.value.segmentStart !== null) {
+      playChime('break');
+      playMusic('break');
+    }
     await persist();
     broadcastFocusChanged();
     return true;
@@ -728,7 +739,11 @@ export const useFocusStore = defineStore('focus', () => {
     if (soundOn.value) {
       playChime('break');
       if (active.value && active.value.segmentStart !== null) {
-        playMusic(active.value.phase === 'break' ? 'break' : 'work');
+        void ensureMusicSources().then(() => {
+          if (active.value && active.value.segmentStart !== null) {
+            playMusic(active.value.phase === 'break' ? 'break' : 'work');
+          }
+        });
       }
     }
     return soundOn.value;

@@ -6,9 +6,14 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import PromptDialog from '@/components/PromptDialog.vue';
 import LdToast from '@/components/LdToast.vue';
 import { useThemeStore, THEME_OPTIONS } from '@/stores/theme';
+import {
+  usePersonalizationStore,
+  type FocusMusicKind,
+} from '@/stores/personalization';
 import { useSettingsStore } from '@/stores/settings';
 import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
 import { useFeatureFlags } from '@/platform/features';
+import { previewMusic, stopPreviewMusic } from '@/platform/focusAudio';
 import { useMottoStore, type MottoItem } from '@/stores/motto';
 import { useQuestStore } from '@/stores/quest';
 import { getReviewBudget } from '@/data/services/reviewQueue';
@@ -66,6 +71,7 @@ import {
   SHORTCUT_MAIN,
   SHORTCUT_WIDGET,
   SHORTCUT_TASK_SWITCHER,
+  SHORTCUT_NOTE_SWITCHER,
   SHORTCUT_FOCUS_TOGGLE,
   SHORTCUT_FOCUS_FINISH,
 } from '@/platform/system';
@@ -88,6 +94,7 @@ import { useUiMode } from '@/i18n/uiMode';
 const { t, locale } = useI18n();
 const { isAdventure, setAdventure } = useUiMode();
 const theme = useThemeStore();
+const personalization = usePersonalizationStore();
 const settingsStore = useSettingsStore();
 const questView = useQuestViewPrefsStore();
 const { notesEnabled, setNotesEnabled } = useFeatureFlags();
@@ -102,6 +109,17 @@ const {
   error: settingsError,
   savedHint,
 } = storeToRefs(settingsStore);
+const { background, backgroundOpacity, workMusicName, breakMusicName } =
+  storeToRefs(personalization);
+
+const backgroundBusy = ref(false);
+const backgroundError = ref('');
+const musicBusy = ref<'' | FocusMusicKind>('');
+const musicError = ref('');
+const backgroundOpacityValue = computed({
+  get: () => backgroundOpacity.value,
+  set: (value: number) => personalization.setBackgroundOpacity(value),
+});
 
 const busy = ref<'' | 'export' | 'import' | 'clear'>('');
 const desktopSupported = isDesktopSystemSupported();
@@ -114,6 +132,7 @@ const shortcutRows = computed(() => [
   { label: t('settings.shortcutMain'), keys: SHORTCUT_MAIN },
   { label: t('settings.shortcutWidget'), keys: SHORTCUT_WIDGET },
   { label: t('settings.shortcutSwitcher'), keys: SHORTCUT_TASK_SWITCHER },
+  { label: t('settings.shortcutNoteSwitcher'), keys: SHORTCUT_NOTE_SWITCHER },
   { label: t('settings.shortcutFocusToggle'), keys: SHORTCUT_FOCUS_TOGGLE },
   { label: t('settings.shortcutFocusFinish'), keys: SHORTCUT_FOCUS_FINISH },
 ]);
@@ -640,6 +659,75 @@ function toggleReminderSound(): void {
   void setReminderSound(reminderSound.value);
 }
 
+async function chooseBackground(): Promise<void> {
+  if (backgroundBusy.value) return;
+  backgroundBusy.value = true;
+  backgroundError.value = '';
+  try {
+    if (await personalization.chooseBackground()) {
+      showToast(t('settings.backgroundSaved'));
+    }
+  } catch (errorValue) {
+    backgroundError.value = messageOf(errorValue);
+  } finally {
+    backgroundBusy.value = false;
+  }
+}
+
+async function clearBackground(): Promise<void> {
+  if (backgroundBusy.value) return;
+  backgroundBusy.value = true;
+  backgroundError.value = '';
+  try {
+    await personalization.clearBackground();
+    showToast(t('settings.backgroundCleared'));
+  } catch (errorValue) {
+    backgroundError.value = messageOf(errorValue);
+  } finally {
+    backgroundBusy.value = false;
+  }
+}
+
+async function chooseMusic(kind: FocusMusicKind): Promise<void> {
+  if (musicBusy.value) return;
+  musicBusy.value = kind;
+  musicError.value = '';
+  stopPreviewMusic();
+  try {
+    if (await personalization.chooseFocusMusic(kind)) {
+      showToast(t('settings.musicSaved'));
+    }
+  } catch (errorValue) {
+    musicError.value = messageOf(errorValue);
+  } finally {
+    musicBusy.value = '';
+  }
+}
+
+async function clearMusic(kind: FocusMusicKind): Promise<void> {
+  if (musicBusy.value) return;
+  musicBusy.value = kind;
+  musicError.value = '';
+  stopPreviewMusic();
+  try {
+    await personalization.clearFocusMusic(kind);
+    showToast(t('settings.musicCleared'));
+  } catch (errorValue) {
+    musicError.value = messageOf(errorValue);
+  } finally {
+    musicBusy.value = '';
+  }
+}
+
+async function previewFocusMusic(kind: FocusMusicKind): Promise<void> {
+  musicError.value = '';
+  try {
+    await previewMusic(kind);
+  } catch (errorValue) {
+    musicError.value = messageOf(errorValue);
+  }
+}
+
 function openUpdateEndpoint(): void {
   if (!updateSupported()) {
     updateStatus.value = t('settings.updateDesktopOnly');
@@ -720,11 +808,13 @@ onMounted(() => {
   void refreshPlan();
   void refreshTags();
   void settingsStore.load();
+  void personalization.init();
   void refreshSystem();
 });
 
 onUnmounted(() => {
   window.removeEventListener('listdungeon-sync-completed', onExternalSync);
+  stopPreviewMusic();
 });
 </script>
 
@@ -1260,6 +1350,141 @@ onUnmounted(() => {
                 <span class="setting-switch-knob" />
               </span>
             </button>
+
+            <div class="setting-block">
+              <div class="media-line">
+                <span class="setting-label">{{
+                  t('settings.backgroundImage')
+                }}</span>
+                <span
+                  class="media-name"
+                  :title="background?.name || t('settings.backgroundDefault')"
+                >
+                  {{ background?.name || t('settings.backgroundDefault') }}
+                </span>
+              </div>
+              <div class="panel-actions media-actions">
+                <PixelButton
+                  size="sm"
+                  :disabled="backgroundBusy"
+                  @click="chooseBackground"
+                >
+                  {{ t('settings.backgroundChoose') }}
+                </PixelButton>
+                <PixelButton
+                  v-if="background"
+                  size="sm"
+                  variant="ghost"
+                  :disabled="backgroundBusy"
+                  @click="clearBackground"
+                >
+                  {{ t('settings.backgroundClear') }}
+                </PixelButton>
+              </div>
+              <div class="opacity-row">
+                <span class="setting-label">{{
+                  t('settings.backgroundOpacity')
+                }}</span>
+                <input
+                  v-model.number="backgroundOpacityValue"
+                  class="opacity-range"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  :disabled="!background"
+                  :aria-label="t('settings.backgroundOpacity')"
+                />
+                <span class="opacity-value">{{ backgroundOpacity }}%</span>
+              </div>
+              <div v-if="backgroundError" class="setting-error">
+                {{ backgroundError }}
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">{{ t('settings.focusMusic') }}</div>
+
+            <div class="media-block">
+              <div class="media-line">
+                <span class="setting-label">{{ t('settings.workMusic') }}</span>
+                <span
+                  class="media-name"
+                  :title="workMusicName || t('settings.musicDefault')"
+                >
+                  {{ workMusicName || t('settings.musicDefault') }}
+                </span>
+              </div>
+              <div class="media-actions">
+                <PixelButton
+                  size="sm"
+                  :disabled="musicBusy !== ''"
+                  @click="chooseMusic('work')"
+                >
+                  {{ t('settings.musicChoose') }}
+                </PixelButton>
+                <PixelButton
+                  v-if="workMusicName"
+                  size="sm"
+                  variant="ghost"
+                  :disabled="musicBusy !== ''"
+                  @click="clearMusic('work')"
+                >
+                  {{ t('settings.musicClear') }}
+                </PixelButton>
+                <button
+                  type="button"
+                  class="link-btn media-preview"
+                  @click="previewFocusMusic('work')"
+                >
+                  {{ t('settings.musicPreview') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="media-block">
+              <div class="media-line">
+                <span class="setting-label">{{
+                  t('settings.breakMusic')
+                }}</span>
+                <span
+                  class="media-name"
+                  :title="breakMusicName || t('settings.musicDefault')"
+                >
+                  {{ breakMusicName || t('settings.musicDefault') }}
+                </span>
+              </div>
+              <div class="media-actions">
+                <PixelButton
+                  size="sm"
+                  :disabled="musicBusy !== ''"
+                  @click="chooseMusic('break')"
+                >
+                  {{ t('settings.musicChoose') }}
+                </PixelButton>
+                <PixelButton
+                  v-if="breakMusicName"
+                  size="sm"
+                  variant="ghost"
+                  :disabled="musicBusy !== ''"
+                  @click="clearMusic('break')"
+                >
+                  {{ t('settings.musicClear') }}
+                </PixelButton>
+                <button
+                  type="button"
+                  class="link-btn media-preview"
+                  @click="previewFocusMusic('break')"
+                >
+                  {{ t('settings.musicPreview') }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="musicError" class="setting-error">
+              {{ musicError }}
+            </div>
           </section>
 
           <section class="panel">
@@ -2050,5 +2275,73 @@ onUnmounted(() => {
 
 .motto-delete :deep(.pxi) {
   background-color: currentColor;
+}
+
+/* ---------- 自定义背景与专注音乐 ---------- */
+
+.media-block {
+  padding: var(--ld-space-10) 0;
+  border-top: 1px dashed var(--ld-line);
+}
+
+.panel-title + .media-block {
+  padding-top: 0;
+  border-top: none;
+}
+
+.media-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ld-space-12);
+}
+
+.media-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ld-space-8);
+  margin-top: var(--ld-space-8);
+}
+
+.media-preview {
+  margin-top: 0;
+}
+
+.opacity-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ld-space-10);
+  margin-top: var(--ld-space-10);
+}
+
+.opacity-range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--ld-accent);
+  cursor: pointer;
+}
+
+.opacity-range:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.opacity-value {
+  flex: none;
+  min-width: 34px;
+  font-size: var(--ld-fs-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-muted);
+  text-align: right;
 }
 </style>
