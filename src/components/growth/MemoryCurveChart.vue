@@ -1,19 +1,46 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { MemoryCurve } from '@/domain/memoryCurve';
 import { useI18n } from '@/i18n';
 
 const props = defineProps<{ curve: MemoryCurve }>();
 const { t } = useI18n();
 
-const WIDTH = 640;
-const HEIGHT = 190;
+const HEIGHT = 200;
 const LEFT = 44;
 const RIGHT = 26;
 const TOP = 12;
 const BOTTOM = 26;
-const PLOT_W = WIDTH - LEFT - RIGHT;
+const MIN_WIDTH = 320;
 const PLOT_H = HEIGHT - TOP - BOTTOM;
+
+/**
+ * viewBox 宽度跟随容器实际像素，保证 SVG 内 1 单位 = 1 CSS px。
+ * 固定 viewBox 再拉伸会把 11px 的轴标放大到 15px 左右，和 ECharts 图表字号不一致。
+ */
+const host = ref<HTMLDivElement | null>(null);
+const width = ref(640);
+let observer: ResizeObserver | null = null;
+
+onMounted(() => {
+  const el = host.value;
+  if (!el) return;
+  const sync = () => {
+    const next = Math.max(MIN_WIDTH, Math.round(el.clientWidth));
+    if (next > 0 && next !== width.value) width.value = next;
+  };
+  sync();
+  observer = new ResizeObserver(sync);
+  observer.observe(el);
+});
+
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  observer = null;
+});
+
+const PLOT_W = computed(() => width.value - LEFT - RIGHT);
+const rightEdge = computed(() => width.value - RIGHT);
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -27,7 +54,7 @@ const axisDays = computed(() =>
 );
 
 function xAt(index: number): number {
-  return LEFT + (PLOT_W / Math.max(1, axisDays.value.length - 1)) * index;
+  return LEFT + (PLOT_W.value / Math.max(1, axisDays.value.length - 1)) * index;
 }
 
 function yAt(value: number): number {
@@ -35,7 +62,7 @@ function yAt(value: number): number {
 }
 
 const skeletonPath = computed(
-  () => `M${LEFT} ${yAt(0.5)} L${WIDTH - RIGHT} ${yAt(0.5)}`,
+  () => `M${LEFT} ${yAt(0.5)} L${rightEdge.value} ${yAt(0.5)}`,
 );
 
 const gridLines = computed(() =>
@@ -82,16 +109,16 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <div class="memory-curve">
+  <div ref="host" class="memory-curve">
     <svg
       class="memory-curve-plot"
-      :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
+      :viewBox="`0 0 ${width} ${HEIGHT}`"
       role="img"
       :aria-label="summary"
     >
       <g class="memory-curve-grid" aria-hidden="true">
         <g v-for="line in gridLines" :key="line.value">
-          <line :x1="LEFT" :x2="WIDTH - RIGHT" :y1="line.y" :y2="line.y" />
+          <line :x1="LEFT" :x2="rightEdge" :y1="line.y" :y2="line.y" />
           <text class="memory-curve-axis" :x="LEFT - 6" :y="line.y + 3">
             {{ line.value }}%
           </text>
