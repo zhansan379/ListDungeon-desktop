@@ -30,6 +30,7 @@ import {
 import type { TaskStepRow } from '@/data/rows';
 import { makeCommandContext } from '@/platform/appContext';
 import { listenFocusChanged, sendFocusCommand } from '@/platform/focusSync';
+import { showFloatingWidget } from '@/platform/floatingWidget';
 import { listenQuestsChanged, notifyQuestsChanged } from '@/platform/questSync';
 import type { ActiveFocusTimer } from '@/domain/focus';
 import { messageOf } from '@/utils/error';
@@ -448,6 +449,10 @@ async function choose(task: TaskListItem): Promise<void> {
       });
     }
     await closeOverlay();
+    // Enter 进入专注后顺手弹出桌面专注组件；打开失败不影响已经开始的本轮。
+    await showFloatingWidget('focus').catch((errorValue) => {
+      console.warn('[ListDungeon] 桌面专注组件打开失败', errorValue);
+    });
   } catch (errorValue) {
     notice.value = messageOf(errorValue);
   }

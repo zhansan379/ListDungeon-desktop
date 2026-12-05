@@ -86,6 +86,40 @@ export async function openFloatingWidget(
   return 'shown';
 }
 
+/**
+ * 确保悬浮窗打开并停在指定模式。
+ * 与 openFloatingWidget 的「再按一次收起」不同：已经可见时只切模式并前置，
+ * 用于开始专注后自动弹出桌面专注组件这类单向操作。
+ */
+export async function showFloatingWidget(
+  mode: FloatingWidgetMode,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    storage.set(FLOATING_WIDGET_MODE_KEY, mode);
+    window.open(
+      '/widget.html',
+      'listdungeon-widget',
+      'popup=yes,width=380,height=600',
+    );
+    return;
+  }
+
+  storage.set(FLOATING_WIDGET_MODE_KEY, mode);
+  const { emit } = await import('@tauri-apps/api/event');
+  await emit(WIDGET_MODE_EVENT, { mode });
+
+  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+  const widget = await WebviewWindow.getByLabel('quest-widget');
+  if (!widget) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('toggle_quest_widget');
+    return;
+  }
+
+  await widget.show();
+  await widget.setFocus();
+}
+
 export async function listenFloatingWidgetMode(
   handler: (mode: FloatingWidgetMode) => void,
 ): Promise<() => void> {
