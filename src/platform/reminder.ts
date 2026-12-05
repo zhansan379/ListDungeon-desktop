@@ -16,8 +16,29 @@ export interface ReminderSyncResult {
 }
 
 const NOTIFIED_KEY = 'listdungeon.notifiedReminders';
+const SOUND_KEY = 'listdungeon.reminderSound';
 const NATIVE_EVENT = 'listdungeon-reminder-fired';
 const POLL_MS = 30_000;
+
+/** 提醒时是否播放提示音；默认开启。 */
+export function isReminderSoundEnabled(): boolean {
+  return storage.getJson<boolean>(SOUND_KEY, true);
+}
+
+async function applyReminderSound(enabled: boolean): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_reminder_sound', { sound: enabled });
+  } catch (error) {
+    console.warn('[ListDungeon] 同步提醒声音设置失败', error);
+  }
+}
+
+export async function setReminderSound(enabled: boolean): Promise<void> {
+  storage.setJson(SOUND_KEY, enabled);
+  await applyReminderSound(enabled);
+}
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let targets: ReminderTask[] = [];
@@ -58,7 +79,10 @@ async function ensurePermission(): Promise<boolean> {
 async function showBrowserReminder(task: ReminderTask): Promise<void> {
   const granted = await ensurePermission();
   if (granted) {
-    await sendSystemNotification(currentUiText().reminderTitle, task.title);
+    await sendSystemNotification(currentUiText().reminderTitle, task.title, {
+      sound: isReminderSoundEnabled(),
+      persistent: true,
+    });
   }
   for (const listener of listeners) listener(task);
 }
@@ -144,6 +168,7 @@ export async function syncReminders(
 
 export function initReminderChannel(): void {
   if (isTauri()) {
+    void applyReminderSound(isReminderSoundEnabled());
     void listenNativeReminders();
     return;
   }
@@ -179,6 +204,7 @@ export async function scheduleTestReminder(): Promise<TestReminderResult> {
   const sent = await sendSystemNotification(
     t('platform.notificationTestTitle'),
     t('platform.notificationTestBody'),
+    { sound: isReminderSoundEnabled(), persistent: true },
   );
   return sent
     ? { ok: true, message: t('platform.reminderTestSent') }

@@ -37,6 +37,7 @@ import {
 } from '@/domain/taskMeta';
 import { reloadTaskTags } from '@/composables/useTaskTags';
 import { notifyQuestsChanged } from '@/platform/questSync';
+import { isReminderSoundEnabled, setReminderSound } from '@/platform/reminder';
 import {
   exportBackupFile,
   makeBackupFilename,
@@ -93,6 +94,7 @@ const busy = ref<'' | 'export' | 'import' | 'clear'>('');
 const desktopSupported = isDesktopSystemSupported();
 const autostartEnabled = ref(false);
 const autostartBusy = ref(false);
+const reminderSound = ref(isReminderSoundEnabled());
 const systemVersion = ref(APP_VERSION);
 const shortcuts = ref<string[]>([]);
 const shortcutRows = computed(() => [
@@ -542,6 +544,11 @@ async function toggleAutostart(): Promise<void> {
   if (ok) autostartEnabled.value = next;
   else updateStatus.value = t('settings.autostartFailed');
   autostartBusy.value = false;
+}
+
+function toggleReminderSound(): void {
+  reminderSound.value = !reminderSound.value;
+  void setReminderSound(reminderSound.value);
 }
 
 function openUpdateEndpoint(): void {
@@ -1061,6 +1068,22 @@ onMounted(() => {
               <span>{{ t('settings.backgroundReminder') }}</span>
               <span>{{ t('settings.reminderInterval') }}</span>
             </div>
+
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="reminderSound"
+              @click="toggleReminderSound"
+            >
+              <span class="setting-label">{{
+                t('settings.reminderSound')
+              }}</span>
+              <span class="setting-switch" :class="{ 'is-on': reminderSound }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+            <div class="hint">{{ t('settings.reminderSoundHint') }}</div>
 
             <div class="shortcut-list">
               <div

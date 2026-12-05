@@ -3,7 +3,7 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::Connection;
 use serde_json::{Map, Number, Value};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
@@ -33,6 +33,7 @@ struct SystemState {
     tray_hide: Mutex<Option<MenuItem<tauri::Wry>>>,
     tray_quit: Mutex<Option<MenuItem<tauri::Wry>>>,
     reminder_title: Mutex<String>,
+    reminder_sound: Mutex<bool>,
 }
 
 impl Default for SystemState {
@@ -43,6 +44,7 @@ impl Default for SystemState {
             tray_hide: Mutex::new(None),
             tray_quit: Mutex::new(None),
             reminder_title: Mutex::new("任务提醒".to_string()),
+            reminder_sound: Mutex::new(true),
         }
     }
 }
@@ -306,41 +308,82 @@ fn set_process_app_id(app_id: &str) {
 }
 
 #[cfg(windows)]
-fn register_notification_identity(app_id: &str, display_name: &str) {
+fn register_notification_identity(app_id: &str, display_name: &str, icon: Option<&Path>) {
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
     let path = format!(r"Software\Classes\AppUserModelId\{app_id}");
     if let Ok((key, _)) = hkcu.create_subkey(&path) {
         let _ = key.set_value("DisplayName", &display_name);
-        if let Ok(exe) = std::env::current_exe() {
-            let icon = format!("file:///{}", exe.display().to_string().replace('\\', "/"));
-            let _ = key.set_value("IconUri", &icon);
+        // IconUri 必须是真实图片文件；指向 exe 时 Windows 会退回空白占位图。
+        if let Some(icon) = icon {
+            let uri = format!("file:///{}", icon.display().to_string().replace('\\', "/"));
+            let _ = key.set_value("IconUri", &uri);
         }
     }
+}
+
+/// Toast 的图标必须是绝对路径的图片文件，这里把打包进可执行文件的 PNG 落到缓存目录。
+#[cfg(windows)]
+fn toast_icon_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_cache_dir().ok()?.join("notifications");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return None;
+    }
+    let path = dir.join("listdungeon-toast.png");
+    if !path.exists() {
+        std::fs::write(&path, include_bytes!("../icons/128x128.png")).ok()?;
+    }
+    Some(path)
 }
 
 /// Windows 通知必须带自己的 AppUserModelID，否则 notify-rust 会退回 PowerShell 的
 /// 身份，通知卡片就会显示成「Windows PowerShell」。开发态也注册一次，安装包则由
 /// NSIS 的快捷方式注册同一个 AUMID。
 #[tauri::command]
-fn notify_desktop(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
+fn notify_desktop(
+    app: tauri::AppHandle,
+    title: String,
+    body: String,
+    sound: Option<bool>,
+    persistent: Option<bool>,
+) -> Result<(), String> {
     #[cfg(windows)]
     {
+        use tauri_winrt_notification::{Duration as ToastDuration, IconCrop, Scenario, Sound, Toast};
+
         let app_id = app.config().identifier.clone();
         let display_name = app
             .config()
             .product_name
             .clone()
             .unwrap_or_else(|| "ListDungeon".to_string());
-        register_notification_identity(&app_id, &display_name);
-        tauri_winrt_notification::Toast::new(&app_id)
+        let icon = toast_icon_path(&app);
+        register_notification_identity(&app_id, &display_name, icon.as_deref());
+
+        let mut toast = Toast::new(&app_id)
             .title(&title)
             .text1(&body)
+            .duration(ToastDuration::Long);
+        // reminder 场景会一直停留在屏幕上，直到用户手动关闭。
+        if persistent.unwrap_or(false) {
+            toast = toast.scenario(Scenario::Reminder);
+        }
+        toast = toast.sound(if !sound.unwrap_or(true) {
+            None
+        } else if persistent.unwrap_or(false) {
+            Some(Sound::Reminder)
+        } else {
+            Some(Sound::Default)
+        });
+        if let Some(path) = icon.as_deref() {
+            toast = toast.icon(path, IconCrop::Circular, &display_name);
+        }
+        toast
             .show()
             .map_err(|error| format!("NOTIFY_FAILED: {error}"))
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, title, body);
+        let _ = (app, title, body, sound, persistent);
         Err("NOTIFY_UNSUPPORTED".to_string())
     }
 }
@@ -604,6 +647,8 @@ fn reminder_tick(app: &tauri::AppHandle, conn: &Connection) -> Result<(), String
             app.clone(),
             current_reminder_title(app),
             title.clone(),
+            Some(current_reminder_sound(app)),
+            Some(true),
         );
         let _ = app.emit(
             REMINDER_EVENT,
@@ -729,6 +774,23 @@ fn current_reminder_title(app: &tauri::AppHandle) -> String {
         .lock()
         .map(|title| title.clone())
         .unwrap_or_else(|_| "任务提醒".to_string())
+}
+
+fn current_reminder_sound(app: &tauri::AppHandle) -> bool {
+    app.state::<SystemState>()
+        .reminder_sound
+        .lock()
+        .map(|sound| *sound)
+        .unwrap_or(true)
+}
+
+/// 前端设置页切换「提醒时响铃」时同步给后台提醒线程。
+#[tauri::command]
+fn set_reminder_sound(app: tauri::AppHandle, sound: bool) -> Result<(), String> {
+    if let Ok(mut slot) = app.state::<SystemState>().reminder_sound.lock() {
+        *slot = sound;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -933,7 +995,7 @@ pub fn run() {
                     .clone()
                     .unwrap_or_else(|| "ListDungeon".to_string());
                 set_process_app_id(&app_id);
-                register_notification_identity(&app_id, &display_name);
+                register_notification_identity(&app_id, &display_name, toast_icon_path(app.handle()).as_deref());
             }
 
             if let Err(error) = setup_tray(app) {
@@ -998,6 +1060,7 @@ pub fn run() {
             file_read_base64,
             notify_desktop,
             set_ui_texts,
+            set_reminder_sound,
             toggle_quest_widget,
             system_info,
             check_update,
