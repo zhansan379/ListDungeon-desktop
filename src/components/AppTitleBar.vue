@@ -1,12 +1,74 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import LdToast from '@/components/LdToast.vue';
+import PixelIcon from '@/components/pixel/PixelIcon.vue';
+import { useToast } from '@/composables/useToast';
+import { reloadTaskTags } from '@/composables/useTaskTags';
 import { isTauri } from '@/platform/notification';
+import { notifyQuestsChanged } from '@/platform/questSync';
+import { readWebDavConfig, runWebDavSync } from '@/platform/syncClient';
+import { syncErrorText, syncResultText } from '@/platform/syncMessages';
+import { useQuestStore } from '@/stores/quest';
+import { useSkillStore } from '@/stores/skill';
 import { useI18n } from '@/i18n';
 
 const { t } = useI18n();
+const { toast, showToast } = useToast(2400);
+const quest = useQuestStore();
+const skill = useSkillStore();
 const desktop = isTauri();
 const maximized = ref(false);
+const syncing = ref(false);
+const syncConfigured = ref(false);
 let unlisten: (() => void) | null = null;
+
+const syncLabel = computed(() => {
+  if (syncing.value) return t('shell.syncing');
+  return syncConfigured.value ? t('shell.sync') : t('shell.syncUnconfigured');
+});
+
+function refreshSyncConfigured(): void {
+  const config = readWebDavConfig();
+  syncConfigured.value = Boolean(
+    config.server && config.username && config.password,
+  );
+}
+
+async function syncNow(): Promise<void> {
+  if (!desktop || syncing.value) return;
+  const config = readWebDavConfig();
+  if (!config.server || !config.username || !config.password) {
+    showToast(t('shell.syncConfigureFirst'));
+    return;
+  }
+
+  syncing.value = true;
+  showToast(t('shell.syncing'));
+  try {
+    const result = await runWebDavSync();
+    try {
+      await Promise.all([quest.refresh(), skill.loadDecks(), reloadTaskTags()]);
+    } catch {
+      // 同步已经成功，页面刷新失败不影响结果
+    }
+    void notifyQuestsChanged('settings').catch(() => {});
+    window.dispatchEvent(new Event('listdungeon-sync-completed'));
+    showToast(syncResultText(result));
+  } catch (error) {
+    showToast(
+      t('shell.syncFailed', {
+        error: syncErrorText(error),
+      }),
+    );
+  } finally {
+    syncing.value = false;
+    refreshSyncConfigured();
+  }
+}
+
+function onSyncConfigChanged(): void {
+  refreshSyncConfigured();
+}
 
 async function currentWindow() {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -52,6 +114,12 @@ async function close(): Promise<void> {
 }
 
 onMounted(async () => {
+  refreshSyncConfigured();
+  window.addEventListener('focus', onSyncConfigChanged);
+  window.addEventListener(
+    'listdungeon-sync-config-changed',
+    onSyncConfigChanged,
+  );
   if (!desktop) return;
   try {
     const win = await currentWindow();
@@ -65,6 +133,11 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener('focus', onSyncConfigChanged);
+  window.removeEventListener(
+    'listdungeon-sync-config-changed',
+    onSyncConfigChanged,
+  );
   unlisten?.();
   unlisten = null;
 });
@@ -112,6 +185,28 @@ onUnmounted(() => {
       </button>
       <button
         type="button"
+        class="window-btn titlebar-sync"
+        :class="{ 'is-unconfigured': !syncConfigured, 'is-busy': syncing }"
+        :aria-label="syncLabel"
+        :title="syncLabel"
+        :disabled="syncing"
+        @click.stop="syncNow"
+      >
+        <span class="titlebar-sync-icon">
+          <PixelIcon
+            name="sync"
+            :size="16"
+            :tone="syncConfigured ? 'soft' : 'warn'"
+          />
+          <span
+            v-if="!syncConfigured"
+            class="titlebar-sync-dot"
+            aria-hidden="true"
+          />
+        </span>
+      </button>
+      <button
+        type="button"
         class="window-btn is-close"
         :aria-label="t('shell.close')"
         :title="t('shell.closeToTray')"
@@ -120,6 +215,8 @@ onUnmounted(() => {
         <span class="win-glyph is-close" aria-hidden="true" />
       </button>
     </div>
+
+    <LdToast v-if="toast" :text="toast.text" />
   </header>
 </template>
 
@@ -206,6 +303,47 @@ onUnmounted(() => {
 .window-btn.is-close:active {
   background-color: var(--ld-danger);
   color: var(--ld-on-danger);
+}
+
+.titlebar-sync {
+  position: relative;
+}
+
+.titlebar-sync.is-unconfigured:hover {
+  background-color: var(--ld-hover);
+}
+
+.titlebar-sync:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.titlebar-sync-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.titlebar-sync-dot {
+  position: absolute;
+  top: -1px;
+  right: -3px;
+  width: 5px;
+  height: 5px;
+  background-color: var(--ld-warn);
+  border: 1px solid var(--ld-panel);
+  border-radius: 999px;
+}
+
+.titlebar-sync.is-busy :deep(.pxi) {
+  animation: titlebar-sync-spin 1.1s linear infinite;
+}
+
+@keyframes titlebar-sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .win-glyph {

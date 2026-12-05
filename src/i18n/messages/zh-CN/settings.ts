@@ -215,6 +215,7 @@ const settings = {
   syncErrDecrypt: '加密口令不正确，或文件已损坏。',
   syncErrCrypto: '当前环境不支持加密，请留空口令。',
   syncErrConflict: '远端文件在同步过程中被修改，请再点一次同步。',
+  syncErrFolderMissing: '远端文件夹不存在，请先创建文件夹或检查同步配置。',
   syncErrData: '远端文件不是有效的 ListDungeon 数据。',
 };
 

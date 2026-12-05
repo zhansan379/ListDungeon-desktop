@@ -40,11 +40,23 @@ export function readWebDavConfig(): WebDavConfig {
 export function saveWebDavConfig(config: Partial<WebDavConfig>): WebDavConfig {
   const normalized = normalizeWebDavConfig(config);
   storage.setJson(WEBDAV_SETTINGS_KEY, normalized);
+  notifyConfigChanged();
   return normalized;
 }
 
 export function clearWebDavConfig(): void {
   storage.remove(WEBDAV_SETTINGS_KEY);
+  notifyConfigChanged();
+}
+
+function notifyConfigChanged(): void {
+  try {
+    globalThis.window?.dispatchEvent(
+      new Event('listdungeon-sync-config-changed'),
+    );
+  } catch {
+    // 非窗口环境忽略
+  }
 }
 
 export async function testWebDavConnection(
@@ -56,7 +68,9 @@ export async function testWebDavConnection(
   });
 }
 
-export async function runWebDavSync(): Promise<IncrementalSyncResult> {
+let syncPromise: Promise<IncrementalSyncResult> | null = null;
+
+async function performWebDavSync(): Promise<IncrementalSyncResult> {
   const config = readWebDavConfig();
   const db = await getDatabase();
   return syncIncremental({
@@ -65,6 +79,15 @@ export async function runWebDavSync(): Promise<IncrementalSyncResult> {
     config,
     request: (init) => webdavRequest(init, config),
   });
+}
+
+/** 标题栏和设置页可能同时触发；共享同一个进行中的 Promise。 */
+export function runWebDavSync(): Promise<IncrementalSyncResult> {
+  if (syncPromise) return syncPromise;
+  syncPromise = performWebDavSync().finally(() => {
+    syncPromise = null;
+  });
+  return syncPromise;
 }
 
 export async function loadWebDavSyncState(): Promise<WebDavSyncState> {

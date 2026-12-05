@@ -228,6 +228,8 @@ const settings = {
   syncErrDecrypt: 'Wrong passphrase, or the file is corrupted.',
   syncErrCrypto: 'Encryption is unavailable here. Leave the passphrase empty.',
   syncErrConflict: 'The remote file changed during sync. Press sync again.',
+  syncErrFolderMissing:
+    'The remote folder does not exist. Create it or check the sync configuration.',
   syncErrData: 'The remote file is not valid ListDungeon data.',
 };
 
