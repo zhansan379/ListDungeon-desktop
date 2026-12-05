@@ -292,7 +292,7 @@ async fn webdav_request(
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(45))
+        .timeout(Duration::from_secs(120))
         .build()
         .map_err(|error| format!("WEBDAV_CLIENT_FAILED: {error}"))?;
     let method = reqwest::Method::from_bytes(method.as_bytes())

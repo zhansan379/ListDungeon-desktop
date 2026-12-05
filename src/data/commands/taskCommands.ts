@@ -588,6 +588,7 @@ export async function completeTask(
        ) VALUES (?,?,?,?,NULL,?,NULL)`,
       [completionId, task.id, occurrenceId, ctx.now, eventId],
     );
+    await enqueue(tx, 'entity', `completion:${completionId}`, ctx.now);
 
     await insertEvent(tx, event);
 
@@ -716,6 +717,7 @@ export async function undoTaskComplete(
        WHERE id = ?`,
       [ctx.now, eventId, completion.id],
     );
+    await enqueue(tx, 'entity', `completion:${completion.id}`, ctx.now);
 
     if (completion.spawned_task_id) {
       const spawnedSteps = await tx.all<{ id: string }>(

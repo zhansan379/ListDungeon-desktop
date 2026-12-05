@@ -96,3 +96,15 @@ src/stores  src/components  src/pages       ← 重写的 UI 层
 - 新增 `src/platform/syncClient.ts`：配置读写（`listdungeon.webdav`）与同步入口；设置页「数据」下方新增「云同步」面板，支持测试连接、立即同步、加密口令与上次同步时间。
 - 同步范围与导出包一致；`meta` 设置与 localStorage 界面偏好不参与同步。
 - 测试：`tests/webdavSync.test.ts` 覆盖首次上传、双向合并、重复同步不上传、加密口令、412 冲突重试、真实 HTTP 与连接测试。
+
+### 10.1 增量同步（按设备）
+
+- 旧版单文件仍保留用于迁移；新布局见 `docs/SYNC.md`：
+  `listdungeon-devices.json` + 每设备 `manifest / snapshot / changes-<seq>`。
+- 新增 `src/data/transfer/incrementalSync.ts`：outbox 驱动的增量、每设备 cursor、快照压缩、
+  设备登记表 ETag 重试、旧文件迁移。
+- 写操作补齐 outbox：复习、完成记录、标签创建/改色/改名/删除；标签删除用 `tag_delete` 墓碑。
+- `exportImport.ts` 的 `data` 增加可选 `deletedTaskTag`，`importBundle` 负责删除墓碑标签。
+- 阈值：每 50 条 change 或 2 MB 压缩一次快照；压缩后删除旧 change，落后设备自动改拉快照。
+- 测试：`tests/incrementalSync.test.ts` 覆盖首次快照、增量 change、双向编辑、压缩、旧文件迁移、
+  标签删除传播、复习/完成增量、无变化不上传、连接检测。

@@ -478,11 +478,11 @@ function fnv1a(text: string): string {
   return hash.toString(16).padStart(8, '0');
 }
 
-function isOk(status: number): boolean {
+export function isOk(status: number): boolean {
   return status >= 200 && status < 300;
 }
 
-function httpError(status: number): SyncError {
+export function httpError(status: number): SyncError {
   if (status === 401)
     return new SyncError('SYNC_AUTH_FAILED', undefined, status);
   if (status === 403) return new SyncError('SYNC_FORBIDDEN', undefined, status);
@@ -495,7 +495,7 @@ function httpError(status: number): SyncError {
   return new SyncError('SYNC_HTTP_ERROR', `HTTP ${status}`, status);
 }
 
-async function ensureRemoteFolder(
+export async function ensureRemoteFolder(
   config: WebDavConfig,
   request: WebDavRequest,
 ): Promise<void> {

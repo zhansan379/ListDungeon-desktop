@@ -18,7 +18,7 @@ import type {
 import { rebuildDailyStats } from '../services/statsService';
 import { insertEvent, type CommandContext } from '../commands/common';
 import { REVIEW_INSERT_SQL, reviewInsertParams } from '../commands/reviewSql';
-import { ensureTagRows } from '../services/tagService';
+import { ensureTagRows, markTagDeleted } from '../services/tagService';
 import { parseTaskTags } from '../../domain/taskMeta';
 
 export interface ExportBundle {
@@ -40,6 +40,8 @@ export interface ExportBundle {
     actionEvent: ActionEventRow[];
     focusSession: FocusSessionRow[];
     focusBreak: FocusBreakRow[];
+    /** 增量同步里被删除的标签名；全量快照不需要带 */
+    deletedTaskTag?: string[];
   };
 }
 
@@ -54,46 +56,74 @@ export interface ImportSummary {
 export async function exportBundle(
   db: AppDatabase,
   ctx: CommandContext,
+  options: { includeDeletedTags?: boolean } = {},
 ): Promise<ExportBundle> {
-  return db.read(async (tx) => ({
-    format: 'listdungeon.export' as const,
-    schemaVersion: SCHEMA_VERSION,
-    exportedAt: ctx.now,
-    appVersion: ctx.appVersion,
-    deviceId: ctx.deviceId,
-    data: {
-      task: await tx.all<TaskRow>('SELECT * FROM task ORDER BY created_at ASC'),
-      taskCompletion: await tx.all<TaskCompletionRow>(
-        'SELECT * FROM task_completion ORDER BY completed_at ASC',
-      ),
-      taskStep: await tx.all<TaskStepRow>(
-        'SELECT * FROM task_step ORDER BY task_id ASC, sort_order ASC',
-      ),
-      taskTag: await tx.all<TaskTagRow>(
-        'SELECT * FROM task_tag ORDER BY name ASC',
-      ),
-      deckGroup: await tx.all<DeckGroupRow>(
-        'SELECT * FROM deck_group ORDER BY created_at ASC',
-      ),
-      deck: await tx.all<DeckRow>('SELECT * FROM deck ORDER BY created_at ASC'),
-      card: await tx.all<CardRow>('SELECT * FROM card ORDER BY created_at ASC'),
-      memoryState: await tx.all<MemoryStateRow>(
-        'SELECT * FROM memory_state ORDER BY card_id ASC',
-      ),
-      review: await tx.all<ReviewRow>(
-        'SELECT * FROM review ORDER BY reviewed_at ASC, id ASC',
-      ),
-      actionEvent: await tx.all<ActionEventRow>(
-        'SELECT * FROM action_event ORDER BY occurred_at ASC, event_id ASC',
-      ),
-      focusSession: await tx.all<FocusSessionRow>(
-        'SELECT * FROM focus_session ORDER BY started_at ASC',
-      ),
-      focusBreak: await tx.all<FocusBreakRow>(
-        'SELECT * FROM focus_break ORDER BY started_at ASC',
-      ),
-    },
-  }));
+  return db.read(async (tx) => {
+    const deleted = await tx.get<{ value: string }>(
+      'SELECT value FROM meta WHERE key = ?',
+      ['sync_deleted_tags'],
+    );
+    let deletedTaskTag: string[] = [];
+    if (deleted) {
+      try {
+        const parsed = JSON.parse(deleted.value) as unknown;
+        if (Array.isArray(parsed)) {
+          deletedTaskTag = parsed.filter(
+            (item): item is string => typeof item === 'string',
+          );
+        }
+      } catch {
+        deletedTaskTag = [];
+      }
+    }
+
+    return {
+      format: 'listdungeon.export' as const,
+      schemaVersion: SCHEMA_VERSION,
+      exportedAt: ctx.now,
+      appVersion: ctx.appVersion,
+      deviceId: ctx.deviceId,
+      data: {
+        task: await tx.all<TaskRow>(
+          'SELECT * FROM task ORDER BY created_at ASC',
+        ),
+        taskCompletion: await tx.all<TaskCompletionRow>(
+          'SELECT * FROM task_completion ORDER BY completed_at ASC',
+        ),
+        taskStep: await tx.all<TaskStepRow>(
+          'SELECT * FROM task_step ORDER BY task_id ASC, sort_order ASC',
+        ),
+        taskTag: await tx.all<TaskTagRow>(
+          'SELECT * FROM task_tag ORDER BY name ASC',
+        ),
+        deckGroup: await tx.all<DeckGroupRow>(
+          'SELECT * FROM deck_group ORDER BY created_at ASC',
+        ),
+        deck: await tx.all<DeckRow>(
+          'SELECT * FROM deck ORDER BY created_at ASC',
+        ),
+        card: await tx.all<CardRow>(
+          'SELECT * FROM card ORDER BY created_at ASC',
+        ),
+        memoryState: await tx.all<MemoryStateRow>(
+          'SELECT * FROM memory_state ORDER BY card_id ASC',
+        ),
+        review: await tx.all<ReviewRow>(
+          'SELECT * FROM review ORDER BY reviewed_at ASC, id ASC',
+        ),
+        actionEvent: await tx.all<ActionEventRow>(
+          'SELECT * FROM action_event ORDER BY occurred_at ASC, event_id ASC',
+        ),
+        focusSession: await tx.all<FocusSessionRow>(
+          'SELECT * FROM focus_session ORDER BY started_at ASC',
+        ),
+        focusBreak: await tx.all<FocusBreakRow>(
+          'SELECT * FROM focus_break ORDER BY started_at ASC',
+        ),
+        deletedTaskTag: options.includeDeletedTags ? deletedTaskTag : [],
+      },
+    };
+  });
 }
 
 export function serializeBundle(bundle: ExportBundle): string {
@@ -628,6 +658,13 @@ export async function importBundle(
     );
     const entitiesUpdated = await importEntities(tx, bundle.data);
     await importMemoryStates(tx, bundle.data.memoryState ?? []);
+
+    for (const name of bundle.data.deletedTaskTag ?? []) {
+      const value = String(name ?? '').trim();
+      if (!value) continue;
+      await tx.exec('DELETE FROM task_tag WHERE name = ?', [value]);
+      await markTagDeleted(tx, value);
+    }
 
     await rebuildMemoryStates(tx);
     await rebuildDailyStats(tx);

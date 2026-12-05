@@ -99,8 +99,10 @@ Do not copy `.db` files between devices. Use Settings → Data → Export / Impo
 
 Settings → Data → Cloud sync accepts a WebDAV URL (Jianguoyun: `https://dav.jianguoyun.com/dav`), account and app password. Press **Sync now** to merge both devices.
 
-- Remote file: `ListDungeon/listdungeon-sync.json`
-- Encryption: with a passphrase, the remote file uses PBKDF2 + AES-GCM; the passphrase is never stored
+- Remote layout: `listdungeon-devices.json` plus one `listdungeon-<device id>.manifest.json` / `.snapshot.json` / `.changes-<seq>.json` per device
+- Incremental: only the local outbox is uploaded; every 50 changes or 2 MB is compacted into a snapshot, and peers pull only changes after their cursor
+- Compatibility: the first sync imports the legacy `ListDungeon/listdungeon-sync.json`
+- Encryption: with a passphrase, the remote files use PBKDF2 + AES-GCM; the passphrase is never stored
 - Scope: tasks, skills, reviews and focus records; theme and widget preferences stay per device
 - Merge: entities use `updated_at + updated_by`, reviews and events are unioned, so repeated syncs never grant XP twice
 
