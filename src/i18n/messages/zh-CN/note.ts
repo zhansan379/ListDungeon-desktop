@@ -16,6 +16,7 @@ const note = {
   imageResizeCorner: '拖动右下角调整图片大小',
   draw: '画布',
   drawTitle: '画布',
+  editImage: '在画布中编辑',
   drawHint: '按住鼠标绘制',
   drawInsert: '插入画布',
   toolPen: '画笔',

@@ -32,7 +32,10 @@ const focused = ref(false);
 const empty = ref(true);
 const paletteOpen = ref(false);
 const drawOpen = ref(false);
+const drawBackground = ref<string | null>(null);
+const editingImage = ref<HTMLImageElement | null>(null);
 const menu = ref<{ x: number; y: number } | null>(null);
+const menuImage = ref<HTMLImageElement | null>(null);
 const menuPos = ref({ left: 0, top: 0 });
 const menuPlaced = ref(false);
 const selectedImage = ref<HTMLImageElement | null>(null);
@@ -371,7 +374,7 @@ watch(
     // 切换便签前先把上一页尚未发出去的正文按旧 noteId 落给 store。
     flushPendingContent();
     contentNoteId = id;
-    drawOpen.value = false;
+    closeDraw();
     writeHtml(props.note.content);
     active.value = {
       bold: false,
@@ -468,11 +471,41 @@ function insertImage(src: string): void {
 function openDraw(): void {
   captureSelection();
   paletteOpen.value = false;
+  editingImage.value = null;
+  drawBackground.value = null;
   drawOpen.value = true;
 }
 
-function onDrawInsert(dataUrl: string): void {
+function editImageInCanvas(): void {
+  const image = menuImage.value;
+  if (!image) return;
+  menu.value = null;
+  menuImage.value = null;
+  editingImage.value = image;
+  drawBackground.value = image.src;
+  drawOpen.value = true;
+}
+
+function closeDraw(): void {
   drawOpen.value = false;
+  editingImage.value = null;
+  drawBackground.value = null;
+}
+
+function onDrawInsert(dataUrl: string): void {
+  const target = editingImage.value;
+  drawOpen.value = false;
+  editingImage.value = null;
+  drawBackground.value = null;
+  if (target && target.isConnected) {
+    if (target.src !== dataUrl) {
+      target.src = dataUrl;
+      target.removeAttribute('height');
+      selectImage(target);
+      afterCommand();
+    }
+    return;
+  }
   insertImage(dataUrl);
 }
 
@@ -519,11 +552,19 @@ function applyColor(color: NoteColor): void {
   emit('color', color);
   paletteOpen.value = false;
   menu.value = null;
+  menuImage.value = null;
 }
 
 function openMenu(event: MouseEvent): void {
   event.preventDefault();
   captureSelection();
+  const target = event.target;
+  const image =
+    target instanceof HTMLImageElement && editorEl.value?.contains(target)
+      ? target
+      : null;
+  menuImage.value = image;
+  if (image) selectImage(image);
   menu.value = { x: event.clientX, y: event.clientY };
   paletteOpen.value = false;
 }
@@ -555,6 +596,7 @@ watch(menu, () => {
 
 function closeMenu(): void {
   menu.value = null;
+  menuImage.value = null;
 }
 
 function onSelectionChange(): void {
@@ -568,11 +610,13 @@ function onGlobalPointer(event: MouseEvent): void {
   const target = event.target as HTMLElement | null;
   if (target?.closest('.note-ctx-menu')) return;
   menu.value = null;
+  menuImage.value = null;
 }
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     menu.value = null;
+    menuImage.value = null;
     paletteOpen.value = false;
   }
 }
@@ -584,11 +628,13 @@ function onFocus(): void {
 
 function chooseList(): void {
   menu.value = null;
+  menuImage.value = null;
   emit('openList');
 }
 
 function chooseRemove(): void {
   menu.value = null;
+  menuImage.value = null;
   emit('remove');
 }
 
@@ -817,36 +863,48 @@ onUnmounted(() => {
         @mouseleave="closeMenu"
         @contextmenu.prevent
       >
-        <div class="note-ctx-colors">
+        <template v-if="menuImage">
           <button
-            v-for="color in NOTE_COLORS"
-            :key="color.id"
             type="button"
-            class="note-swatch"
-            :class="{ 'is-active': color.id === note.color }"
-            :style="{ backgroundColor: color.bg }"
-            :aria-label="t(`note.colorName.${color.id}`)"
-            :title="t(`note.colorName.${color.id}`)"
-            @click="applyColor(color.id)"
-          />
-        </div>
-        <div class="note-ctx-divider" />
-        <button type="button" class="note-ctx-item" @click="chooseList">
-          {{ t('note.list') }}
-        </button>
-        <button
-          type="button"
-          class="note-ctx-item is-danger"
-          @click="chooseRemove"
-        >
-          {{ t('note.delete') }}
-        </button>
+            class="note-ctx-item"
+            @click="editImageInCanvas"
+          >
+            {{ t('note.editImage') }}
+          </button>
+        </template>
+        <template v-else>
+          <div class="note-ctx-colors">
+            <button
+              v-for="color in NOTE_COLORS"
+              :key="color.id"
+              type="button"
+              class="note-swatch"
+              :class="{ 'is-active': color.id === note.color }"
+              :style="{ backgroundColor: color.bg }"
+              :aria-label="t(`note.colorName.${color.id}`)"
+              :title="t(`note.colorName.${color.id}`)"
+              @click="applyColor(color.id)"
+            />
+          </div>
+          <div class="note-ctx-divider" />
+          <button type="button" class="note-ctx-item" @click="chooseList">
+            {{ t('note.list') }}
+          </button>
+          <button
+            type="button"
+            class="note-ctx-item is-danger"
+            @click="chooseRemove"
+          >
+            {{ t('note.delete') }}
+          </button>
+        </template>
       </div>
     </Teleport>
 
     <NoteDrawDialog
       :visible="drawOpen"
-      @close="drawOpen = false"
+      :background="drawBackground"
+      @close="closeDraw"
       @insert="onDrawInsert"
     />
   </div>

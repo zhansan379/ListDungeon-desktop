@@ -5,7 +5,7 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import PixelModal from '@/components/pixel/PixelModal.vue';
 import { useI18n } from '@/i18n';
 
-const props = defineProps<{ visible: boolean }>();
+const props = defineProps<{ visible: boolean; background?: string | null }>();
 
 const emit = defineEmits<{
   close: [];
@@ -47,6 +47,7 @@ interface Bounds {
 let canvasWidth = 960;
 let canvasHeight = 540;
 const CROP_PADDING = 12;
+const BACKGROUND_MARGIN = 24;
 const MAX_HISTORY = 40;
 const TEXT_BOX_WIDTH = 260;
 const COLORS = [
@@ -91,6 +92,11 @@ const textEditor = ref<{
 } | null>(null);
 const textDraft = ref('');
 const textAreaEl = ref<HTMLTextAreaElement | null>(null);
+const hasBackground = ref(false);
+
+let baseImage: HTMLImageElement | null = null;
+let baseRect: Bounds | null = null;
+let backgroundToken = 0;
 
 const textEditorStyle = computed(() => {
   const editor = textEditor.value;
@@ -114,6 +120,7 @@ const canUndo = computed(() => undoStack.value.length > 0);
 const canRedo = computed(() => redoStack.value.length > 0);
 const canInsert = computed(
   () =>
+    hasBackground.value ||
     !isEmpty.value ||
     Boolean(textEditor.value && textDraft.value.trim().length > 0),
 );
@@ -233,6 +240,8 @@ function measureTextObject(object: DrawObject): void {
 function setupCanvas(): void {
   const canvas = canvasEl.value;
   if (!canvas) return;
+  const previousWidth = canvasWidth;
+  const previousHeight = canvasHeight;
   const wrap = canvas.parentElement;
   if (wrap && wrap.clientWidth > 0 && wrap.clientHeight > 0) {
     canvasWidth = Math.round(wrap.clientWidth);
@@ -241,7 +250,97 @@ function setupCanvas(): void {
   dpr = Math.min(window.devicePixelRatio || 1, 3);
   canvas.width = Math.round(canvasWidth * dpr);
   canvas.height = Math.round(canvasHeight * dpr);
+  if (canvasWidth !== previousWidth || canvasHeight !== previousHeight) {
+    refitBackground();
+  }
   redraw();
+}
+
+function clearBackground(): void {
+  backgroundToken += 1;
+  baseImage = null;
+  baseRect = null;
+  hasBackground.value = false;
+}
+
+function computeBaseRect(image: HTMLImageElement): Bounds {
+  const availWidth = Math.max(1, canvasWidth - BACKGROUND_MARGIN * 2);
+  const availHeight = Math.max(1, canvasHeight - BACKGROUND_MARGIN * 2);
+  const scale = Math.min(
+    availWidth / image.naturalWidth,
+    availHeight / image.naturalHeight,
+  );
+  const width = image.naturalWidth * scale;
+  const height = image.naturalHeight * scale;
+  return {
+    x: (canvasWidth - width) / 2,
+    y: (canvasHeight - height) / 2,
+    width,
+    height,
+  };
+}
+
+function refitBackground(): void {
+  if (!baseImage || !baseRect) return;
+  const prev = baseRect;
+  const next = computeBaseRect(baseImage);
+  const scale = prev.width > 0 ? next.width / prev.width : 1;
+  baseRect = next;
+  if (
+    scale === 1 &&
+    prev.x === next.x &&
+    prev.y === next.y &&
+    prev.width === next.width &&
+    prev.height === next.height
+  ) {
+    return;
+  }
+  for (const object of objects.value) {
+    for (const point of object.points) {
+      point.x = next.x + (point.x - prev.x) * scale;
+      point.y = next.y + (point.y - prev.y) * scale;
+    }
+    object.width *= scale;
+    if (object.tool === 'text') {
+      object.fontSize = (object.fontSize ?? 20) * scale;
+      object.boxWidth = (object.boxWidth ?? TEXT_BOX_WIDTH) * scale;
+      measureTextObject(object);
+    }
+  }
+  // 坐标空间变了，旧的撤销记录会回到错误位置。
+  undoStack.value = [];
+  redoStack.value = [];
+  selectedIds.value = new Set();
+  marquee.value = null;
+  textEditor.value = null;
+  textDraft.value = '';
+}
+
+function loadBackground(src: string): void {
+  const token = ++backgroundToken;
+  const image = new Image();
+  image.onload = () => {
+    if (token !== backgroundToken) return;
+    if (!image.naturalWidth || !image.naturalHeight) return;
+    baseImage = image;
+    baseRect = computeBaseRect(image);
+    hasBackground.value = true;
+    redraw();
+  };
+  image.src = src;
+}
+
+function mergeBounds(a: Bounds | null, b: Bounds | null): Bounds | null {
+  if (!a) return b;
+  if (!b) return a;
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    width: Math.max(a.x + a.width, b.x + b.width) - x,
+    height: Math.max(a.y + a.height, b.y + b.height) - y,
+  };
 }
 
 function getPoint(event: { clientX: number; clientY: number }): Point {
@@ -612,6 +711,16 @@ function redraw(): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 
+  if (baseImage && baseRect) {
+    ctx.drawImage(
+      baseImage,
+      baseRect.x,
+      baseRect.y,
+      baseRect.width,
+      baseRect.height,
+    );
+  }
+
   for (const object of objects.value) renderObject(ctx, object);
 
   if (tool.value === 'select') drawSelection(ctx);
@@ -826,36 +935,72 @@ function clearCanvas(): void {
 function exportDrawing(): void {
   if (textEditor.value) {
     commitText();
-    if (isEmpty.value) return;
   }
-  if (isEmpty.value) return;
-  const bounds = unionBounds(objects.value);
+  // 只是打开看了一眼、没有添加任何笔画：原样返回，避免无意义的重新编码。
+  if (props.background && objects.value.length === 0) {
+    emit('insert', props.background);
+    return;
+  }
+  const objectBounds = unionBounds(objects.value);
+  const bounds = mergeBounds(baseRect, objectBounds);
   if (!bounds) return;
-  const cropX = Math.max(0, Math.floor(bounds.x - CROP_PADDING));
-  const cropY = Math.max(0, Math.floor(bounds.y - CROP_PADDING));
+  const pad = baseRect ? 0 : CROP_PADDING;
+  const cropX = Math.max(0, Math.floor(bounds.x - pad));
+  const cropY = Math.max(0, Math.floor(bounds.y - pad));
   const cropRight = Math.min(
     canvasWidth,
-    Math.ceil(bounds.x + bounds.width + CROP_PADDING),
+    Math.ceil(bounds.x + bounds.width + pad),
   );
   const cropBottom = Math.min(
     canvasHeight,
-    Math.ceil(bounds.y + bounds.height + CROP_PADDING),
+    Math.ceil(bounds.y + bounds.height + pad),
   );
   const width = Math.max(1, cropRight - cropX);
   const height = Math.max(1, cropBottom - cropY);
+  // 编辑已有图片时，输出分辨率跟随原图，避免把低分辨率图放大成体积很大的假高清。
+  const outputScale = baseRect
+    ? Math.min(
+        3,
+        Math.max(0.5, (baseImage?.naturalWidth ?? 1) / baseRect.width),
+      )
+    : dpr;
 
   const output = document.createElement('canvas');
-  output.width = Math.round(width * dpr);
-  output.height = Math.round(height * dpr);
+  output.width = Math.round(width * outputScale);
+  output.height = Math.round(height * outputScale);
   const ctx = output.getContext('2d');
   if (!ctx) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // JPEG 原图继续用 JPEG，避免照片重新编辑后因 PNG 编码体积暴涨。
+  const sourceMime = /^data:image\/(jpe?g|png|webp|gif);/i.exec(
+    baseImage?.src ?? '',
+  )?.[1];
+  const encodeJpeg = sourceMime === 'jpeg' || sourceMime === 'jpg';
+  if (encodeJpeg) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, output.width, output.height);
+  }
+  ctx.setTransform(outputScale, 0, 0, outputScale, 0, 0);
   ctx.translate(-cropX, -cropY);
+  if (baseImage && baseRect) {
+    ctx.drawImage(
+      baseImage,
+      baseRect.x,
+      baseRect.y,
+      baseRect.width,
+      baseRect.height,
+    );
+  }
   for (const object of objects.value) renderObject(ctx, object);
-  emit('insert', output.toDataURL('image/png'));
+  emit(
+    'insert',
+    encodeJpeg
+      ? output.toDataURL('image/jpeg', 0.9)
+      : output.toDataURL('image/png'),
+  );
 }
 
 function reset(): void {
+  clearBackground();
   objects.value = [];
   selectedIds.value = new Set();
   undoStack.value = [];
@@ -917,10 +1062,14 @@ watch(canvasEl, (canvas) => {
 watch(
   () => props.visible,
   async (visible) => {
-    if (!visible) return;
+    if (!visible) {
+      clearBackground();
+      return;
+    }
     reset();
     await nextTick();
     setupCanvas();
+    if (props.background) loadBackground(props.background);
   },
 );
 
@@ -929,6 +1078,7 @@ onMounted(async () => {
   if (props.visible) {
     await nextTick();
     setupCanvas();
+    if (props.background) loadBackground(props.background);
   }
 });
 
@@ -942,7 +1092,7 @@ onUnmounted(() => {
 <template>
   <PixelModal
     :visible="visible"
-    :title="t('note.drawTitle')"
+    :title="background ? t('note.editImage') : t('note.drawTitle')"
     size="xl"
     @close="emit('close')"
   >
@@ -975,7 +1125,7 @@ onUnmounted(() => {
           @keydown.meta.enter.prevent.stop="commitText"
           @keydown.esc.stop.prevent="cancelText"
         />
-        <div v-if="isEmpty && !textEditor" class="draw-empty">
+        <div v-if="isEmpty && !textEditor && !hasBackground" class="draw-empty">
           {{ t('note.drawHint') }}
         </div>
       </div>

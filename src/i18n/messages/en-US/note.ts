@@ -16,6 +16,7 @@ const note = {
   imageResizeCorner: 'Drag the bottom-right corner to resize the image',
   draw: 'Canvas',
   drawTitle: 'Canvas',
+  editImage: 'Edit in canvas',
   drawHint: 'Hold the mouse to draw',
   drawInsert: 'Insert drawing',
   toolPen: 'Pen',
