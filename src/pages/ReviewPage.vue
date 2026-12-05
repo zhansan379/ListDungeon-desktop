@@ -755,28 +755,34 @@ onUnmounted(() => {
 
 .card-tools {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: var(--ld-space-14);
+  gap: var(--ld-space-8);
   width: 100%;
   max-width: 820px;
   margin: var(--ld-space-12) auto 0;
 }
 
+/* 次要操作做成小实底按钮：透明文字压在自定义背景图上看不清。 */
 .tool-btn {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
-  padding: 2px 4px;
-  background: transparent;
-  border: none;
+  min-height: 28px;
+  padding: 4px var(--ld-space-12);
+  background-color: var(--ld-surface);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  border-radius: var(--ld-radius);
   font-size: var(--ld-fs-micro);
-  color: var(--ld-muted);
+  color: var(--ld-text-soft);
   cursor: pointer;
-  text-decoration: underline;
+  transition:
+    color var(--ld-dur-feedback) var(--ld-ease-feedback),
+    border-color var(--ld-dur-feedback) var(--ld-ease-feedback);
 }
 
 .tool-btn:hover {
   color: var(--ld-ink);
+  border-color: var(--ld-accent);
 }
 
 .review-state {
