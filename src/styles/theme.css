@@ -23,6 +23,8 @@ body,
   --ld-disabled: #a8a094;
   --ld-line: #d8cfc0;
   --ld-track: #e3dccd;
+  /* 自定义背景之上的压暗层：暖棕，把壁纸拉低一档明度并统一色温 */
+  --ld-veil: rgba(72, 56, 36, 0.26);
   --ld-bevel-dark: #d8cfc0;
   /* 交互：hover 底与焦点光晕，避免和「选中」共用一个荧光色 */
   --ld-hover: #ece6d9;
@@ -211,6 +213,8 @@ body,
   --ld-disabled: #b7bad8;
   --ld-line: #e3e0f6;
   --ld-track: #eceafc;
+  /* 自定义背景之上的压暗层：冷蓝紫，把壁纸拉低一档明度并统一色温 */
+  --ld-veil: rgba(42, 48, 104, 0.2);
   --ld-bevel-dark: transparent;
   --ld-bevel-light: transparent;
   --ld-hover: #eef0ff;
@@ -318,6 +322,17 @@ body,
   background-color: #ffffff;
   border-bottom: none;
   border-radius: 16px;
+}
+
+/* 自定义背景：白卡放在浅色壁纸上只靠亮度差会糊掉，用一层浅阴影托起来。 */
+.theme-adaptly.has-custom-bg .task-row,
+.theme-adaptly.has-custom-bg .ld-panel,
+.theme-adaptly.has-custom-bg .panel,
+.theme-adaptly.has-custom-bg .summary-item,
+.theme-adaptly.has-custom-bg .detail-card {
+  box-shadow:
+    0 1px 2px rgba(16, 18, 43, 0.07),
+    0 10px 24px -14px rgba(16, 18, 43, 0.26);
 }
 
 .theme-adaptly.ld-page .task-row.is-dragging {

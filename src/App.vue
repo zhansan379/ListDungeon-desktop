@@ -353,12 +353,21 @@ onUnmounted(() => {
 <template>
   <div
     class="app-shell ld-page"
-    :class="[themeClass, { 'is-focus': immersive }]"
+    :class="[
+      themeClass,
+      { 'is-focus': immersive, 'has-custom-bg': backgroundStyle !== null },
+    ]"
   >
     <div
       v-if="backgroundStyle"
       class="app-custom-bg"
       :style="backgroundStyle"
+      aria-hidden="true"
+    />
+    <div
+      v-if="backgroundStyle"
+      class="app-bg-veil"
+      :style="{ opacity: backgroundStyle.opacity }"
       aria-hidden="true"
     />
     <AppTitleBar />
@@ -405,13 +414,25 @@ onUnmounted(() => {
   flex-direction: column;
 }
 
-/* 自定义背景铺在壳层底色之上、页面内容之下；侧栏和标题栏仍然保持不透明。 */
+/* 自定义背景铺在壳层底色之上、页面内容之下；侧栏和标题栏仍然保持不透明。
+   图片先降饱和、降对比，退成底纹，避免亮部和浅色卡片撞在同一个亮度区间。 */
 .app-custom-bg {
   position: absolute;
   inset: 0;
   z-index: -1;
   background-position: center;
   background-size: cover;
+  filter: saturate(0.82) contrast(0.94);
+  pointer-events: none;
+}
+
+/* 背景之上再压一层主题色暗调（--ld-veil），把整张壁纸拉低半个明度档；
+   和图片共用 opacity，用户调低背景强度时蒙层跟着变淡。 */
+.app-bg-veil {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--ld-veil);
   pointer-events: none;
 }
 
