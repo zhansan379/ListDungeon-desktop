@@ -33,7 +33,6 @@ const {
   finished,
   empty,
   error,
-  deckId,
   remainingSlots,
   limitReached,
   newQuotaReached,
@@ -45,9 +44,14 @@ const {
   budget,
 } = storeToRefs(review);
 
+// 首帧就用路由参数确定筛选，避免先显示上一次选的技能系再跳回「全部」。
+const deckQuery =
+  typeof route.query.deckId === 'string' ? route.query.deckId : '';
+const nameQuery = typeof route.query.name === 'string' ? route.query.name : '';
+
 const showCandidates = ref(false);
 const showHelp = ref(false);
-const selectedDeck = ref(deckId.value ?? '');
+const selectedDeck = ref(deckQuery);
 const cardEl = ref<HTMLElement | null>(null);
 
 // 换卡时回到顶部，避免沿用上一张卡长答案的滚动位置。
@@ -185,14 +189,9 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('focus', onWindowFocus);
   bound = true;
-  void skill.loadDecks().then(() => {
-    const deckQuery =
-      typeof route.query.deckId === 'string' ? route.query.deckId : '';
-    const nameQuery =
-      typeof route.query.name === 'string' ? route.query.name : '';
-    selectedDeck.value = deckQuery;
-    void review.start(deckQuery || undefined, nameQuery);
-  });
+  // 技能系列表只喂下拉框，别让它挡在复习队列前面。
+  void skill.loadDecks();
+  void review.start(deckQuery || undefined, nameQuery);
 });
 
 onUnmounted(() => {
@@ -232,8 +231,23 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <div v-if="loading" class="empty" role="status">
-      {{ t('review.preparing') }}
+    <div
+      v-if="loading && !current"
+      class="review-stage review-loading"
+      role="status"
+    >
+      <span class="boot-status">{{ t('review.preparing') }}</span>
+      <div class="review-progress">
+        <div class="progress-track" />
+      </div>
+      <div class="review-card boot-card" aria-hidden="true">
+        <div class="boot-line is-title" />
+        <div class="boot-line" />
+        <div class="boot-line is-short" />
+      </div>
+      <div class="review-actions" aria-hidden="true">
+        <div class="boot-action" />
+      </div>
     </div>
 
     <div v-else-if="error" class="review-error" role="alert">
@@ -496,6 +510,50 @@ onUnmounted(() => {
   min-height: 0;
   margin-inline: auto;
   padding: var(--ld-space-22) var(--ld-page-gutter) var(--ld-space-28);
+}
+
+/* 首屏骨架与真实卡片同尺寸，避免「空白 → 准备中 → 卡片」的跳动。 */
+.review-loading {
+  position: relative;
+}
+
+.boot-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.boot-card {
+  justify-content: center;
+  gap: var(--ld-space-12);
+  cursor: default;
+}
+
+.boot-line {
+  width: min(520px, 72%);
+  height: 18px;
+  margin-inline: auto;
+  background-color: var(--ld-track);
+}
+
+.boot-line.is-title {
+  width: min(360px, 52%);
+  height: 24px;
+}
+
+.boot-line.is-short {
+  width: min(220px, 34%);
+}
+
+.boot-action {
+  flex: 1;
+  min-height: 46px;
+  background-color: var(--ld-track);
+  border-radius: var(--ld-radius);
 }
 
 .review-progress {

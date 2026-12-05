@@ -209,9 +209,15 @@ export const useReviewStore = defineStore('review', () => {
     started.value = true;
     finished.value = false;
     empty.value = false;
-    revealedCardId.value = '';
-    index.value = 0;
-    queue.value = [];
+    /**
+     * 已经有可见卡片时先留着，等新队列到了再替换。
+     * 一进入页面就清空会先闪一帧空白/上一轮总结，再切成「准备中」。
+     */
+    if (!current.value) {
+      queue.value = [];
+      index.value = 0;
+      revealedCardId.value = '';
+    }
     candidates.value = [];
     stats.value = emptySummary();
     levelUp.value = null;
@@ -239,12 +245,15 @@ export const useReviewStore = defineStore('review', () => {
         today,
         deckId: nextDeckId,
       });
-      queue.value = await getReviewQueue(database, {
+      const nextQueue = await getReviewQueue(database, {
         now,
         today,
         deckId: nextDeckId,
       });
-      empty.value = queue.value.length === 0;
+      queue.value = nextQueue;
+      index.value = 0;
+      // 不主动收起答案：同一张卡重新进入时保留揭晓状态，避免答案闪一下。
+      empty.value = nextQueue.length === 0;
     } catch (errorValue) {
       error.value = messageOf(errorValue);
     } finally {
@@ -253,12 +262,13 @@ export const useReviewStore = defineStore('review', () => {
   }
 
   function reveal(): void {
+    if (loading.value) return;
     if (current.value) revealedCardId.value = current.value.card.id;
   }
 
   function toggleReveal(): void {
     const item = current.value;
-    if (!item) return;
+    if (!item || loading.value) return;
     revealedCardId.value =
       revealedCardId.value === item.card.id ? '' : item.card.id;
   }
@@ -272,7 +282,7 @@ export const useReviewStore = defineStore('review', () => {
   }
 
   function skip(): void {
-    if (!current.value || busy.value) return;
+    if (!current.value || busy.value || loading.value) return;
     stats.value.skipped += 1;
     showToast(currentUiText().skippedToast);
     advance();
@@ -280,7 +290,7 @@ export const useReviewStore = defineStore('review', () => {
 
   async function markKnown(): Promise<void> {
     const item = current.value;
-    if (!item || busy.value) return;
+    if (!item || busy.value || loading.value) return;
     busy.value = true;
     error.value = '';
     try {
@@ -334,7 +344,7 @@ export const useReviewStore = defineStore('review', () => {
 
   async function removeFromStudy(): Promise<void> {
     const item = current.value;
-    if (!item || busy.value) return;
+    if (!item || busy.value || loading.value) return;
     busy.value = true;
     error.value = '';
     try {
@@ -404,7 +414,7 @@ export const useReviewStore = defineStore('review', () => {
 
   async function rate(rating: Rating): Promise<void> {
     const item = current.value;
-    if (!item || busy.value) return;
+    if (!item || busy.value || loading.value) return;
 
     busy.value = true;
     error.value = '';
