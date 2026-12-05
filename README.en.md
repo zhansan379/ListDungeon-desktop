@@ -52,9 +52,13 @@ Tasks, reviews, and focus sessions share one XP and level system. The growth pag
 
 25 / 35 / 45 minutes or a custom countdown, plus a stopwatch mode. Passing the planned time enters flow; breaks are sized from actual focus time. Ambient music, a desktop focus component, break, another round, and task completion are included. The focus component can pause, resume, and switch tasks, and sessions are recorded in per-task slices.
 
+**Notes**
+
+Optional and off by default; enable it in Settings. Minimal sticky notes keep only bold / italic / underline / strikethrough, image upload and paste, note colors, and groups. Notes are ordered by last edit. Besides the in-app Notes page, a separate desktop note window and a "Jot note" button on the focus page make it easy to capture thoughts during or after a focus session.
+
 **Desktop integration**
 
-Tray icon, close-to-tray, launch at startup, global shortcuts (`Ctrl+Alt+L/W/T/P`), a full-screen task switcher, a task widget, Rust background reminders, and Tauri auto-update.
+Tray icon, close-to-tray, launch at startup, global shortcuts (`Ctrl+Alt+L/W/T/P`), a full-screen task switcher, a task widget, a separate desktop note window, Rust background reminders, and Tauri auto-update.
 
 **Local-first**
 

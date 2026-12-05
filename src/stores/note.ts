@@ -1,0 +1,351 @@
+import { computed, ref, shallowRef } from 'vue';
+import { defineStore } from 'pinia';
+import type { NoteGroupRow, NoteRow } from '@/data/rows';
+import type { AppDatabase } from '@/data/sqlite/appDatabase';
+import {
+  createNote as createNoteRow,
+  createNoteGroup as createNoteGroupRow,
+  deleteNote as deleteNoteRow,
+  deleteNoteGroup as deleteNoteGroupRow,
+  listNoteGroups,
+  listNotes,
+  renameNoteGroup as renameNoteGroupRow,
+  updateNote,
+} from '@/data/services/noteService';
+import { defaultNoteColor, isNoteColor, type NoteColor } from '@/domain/note';
+import { getDatabase } from '@/platform/db';
+import { notifyNotesChanged } from '@/platform/noteSync';
+import { storage } from '@/platform/storage';
+import { messageOf } from '@/utils/error';
+
+export const NOTE_LAST_GROUP_KEY = 'listdungeon.noteLastGroup';
+const SAVE_DELAY = 500;
+
+/** 分组筛选：'all' = 全部；null = 未分组；其余为分组 id。 */
+export type NoteGroupFilter = string | null | 'all';
+
+function readLastGroup(): NoteGroupFilter {
+  const raw = storage.get(NOTE_LAST_GROUP_KEY);
+  if (!raw) return 'all';
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed === null) return null;
+    return typeof parsed === 'string' ? parsed : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+export const useNoteStore = defineStore('note', () => {
+  const db = shallowRef<AppDatabase | null>(null);
+  const notes = ref<NoteRow[]>([]);
+  const groups = ref<NoteGroupRow[]>([]);
+  const groupFilter = ref<NoteGroupFilter>(readLastGroup());
+  const activeNoteId = ref<string | null>(null);
+  const loading = ref(false);
+  const error = ref('');
+
+  const pending = new Map<string, string>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  let flushChain: Promise<void> = Promise.resolve();
+
+  async function ensureDb(): Promise<AppDatabase> {
+    if (!db.value) db.value = await getDatabase();
+    return db.value;
+  }
+
+  const activeNote = computed(
+    () => notes.value.find((note) => note.id === activeNoteId.value) ?? null,
+  );
+
+  const filteredNotes = computed(() => {
+    const filter = groupFilter.value;
+    if (filter === 'all') return notes.value;
+    return notes.value.filter((note) => note.group_id === filter);
+  });
+
+  const groupCounts = computed(() => {
+    const counts = new Map<string | null, number>();
+    for (const note of notes.value) {
+      counts.set(note.group_id, (counts.get(note.group_id) ?? 0) + 1);
+    }
+    return counts;
+  });
+
+  function setGroupFilter(value: NoteGroupFilter): void {
+    groupFilter.value = value;
+    storage.set(NOTE_LAST_GROUP_KEY, JSON.stringify(value));
+    if (activeNote.value && groupFilter.value !== 'all') {
+      if (activeNote.value.group_id !== groupFilter.value) {
+        activeNoteId.value = filteredNotes.value[0]?.id ?? null;
+      }
+    }
+  }
+
+  function selectNote(id: string | null): void {
+    activeNoteId.value = id;
+  }
+
+  async function load(preferredNoteId?: string | null): Promise<void> {
+    loading.value = true;
+    error.value = '';
+    try {
+      const database = await ensureDb();
+      const [nextNotes, nextGroups] = await Promise.all([
+        listNotes(database),
+        listNoteGroups(database),
+      ]);
+      notes.value = nextNotes;
+      groups.value = nextGroups;
+      // 另一个窗口删掉当前分组后，回到「全部」，避免停在已不存在的筛选上。
+      const filter = groupFilter.value;
+      if (
+        filter !== 'all' &&
+        filter !== null &&
+        !nextGroups.some((group) => group.id === filter)
+      ) {
+        setGroupFilter('all');
+      }
+
+      const preferred =
+        preferredNoteId && nextNotes.some((note) => note.id === preferredNoteId)
+          ? preferredNoteId
+          : null;
+      if (preferred) {
+        activeNoteId.value = preferred;
+        return;
+      }
+      if (
+        activeNoteId.value &&
+        nextNotes.some((note) => note.id === activeNoteId.value)
+      ) {
+        return;
+      }
+      activeNoteId.value = filteredNotes.value[0]?.id ?? null;
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  /** 外部保存/删除后同步列表，但不打断正在编辑的光标。 */
+  async function refresh(): Promise<void> {
+    const database = await ensureDb();
+    try {
+      const [nextNotes, nextGroups] = await Promise.all([
+        listNotes(database),
+        listNoteGroups(database),
+      ]);
+      notes.value = nextNotes;
+      groups.value = nextGroups;
+      const filter = groupFilter.value;
+      if (
+        filter !== 'all' &&
+        filter !== null &&
+        !nextGroups.some((group) => group.id === filter)
+      ) {
+        setGroupFilter('all');
+      }
+      if (
+        activeNoteId.value &&
+        !nextNotes.some((note) => note.id === activeNoteId.value)
+      ) {
+        activeNoteId.value = filteredNotes.value[0]?.id ?? null;
+      }
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
+  async function flush(): Promise<void> {
+    if (pending.size === 0) return flushChain;
+    const entries = Array.from(pending.entries());
+    pending.clear();
+    flushChain = flushChain.then(async () => {
+      const database = await ensureDb();
+      const now = Date.now();
+      for (const [id, content] of entries) {
+        await updateNote(database, id, { content }, now);
+        const row = notes.value.find((note) => note.id === id);
+        if (row) {
+          // 不覆盖用户继续输入的新内容，只推进时间戳。
+          row.updated_at = now;
+        }
+      }
+      notes.value = [...notes.value].sort(
+        (a, b) => b.updated_at - a.updated_at || b.created_at - a.created_at,
+      );
+      await notifyNotesChanged();
+    });
+    return flushChain;
+  }
+
+  function setContent(id: string, content: string): void {
+    const row = notes.value.find((note) => note.id === id);
+    if (row) row.content = content;
+    pending.set(id, content);
+    const timer = timers.get(id);
+    if (timer) clearTimeout(timer);
+    timers.set(
+      id,
+      setTimeout(() => {
+        timers.delete(id);
+        void flush().catch((errorValue) => {
+          error.value = messageOf(errorValue);
+        });
+      }, SAVE_DELAY),
+    );
+  }
+
+  async function flushNote(id: string): Promise<void> {
+    const timer = timers.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      timers.delete(id);
+    }
+    await flush();
+  }
+
+  async function createNote(
+    groupId: string | null = groupFilter.value === 'all'
+      ? null
+      : groupFilter.value,
+  ): Promise<NoteRow | null> {
+    try {
+      const database = await ensureDb();
+      const row = await createNoteRow(database, groupId, defaultNoteColor());
+      notes.value = [row, ...notes.value];
+      activeNoteId.value = row.id;
+      await notifyNotesChanged();
+      return row;
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+      return null;
+    }
+  }
+
+  async function setColor(id: string, color: NoteColor): Promise<void> {
+    const row = notes.value.find((note) => note.id === id);
+    if (!row || row.color === color) return;
+    row.color = color;
+    try {
+      await updateNote(await ensureDb(), id, { color });
+      await notifyNotesChanged();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
+  async function moveNoteGroup(
+    id: string,
+    groupId: string | null,
+  ): Promise<void> {
+    const row = notes.value.find((note) => note.id === id);
+    if (!row || row.group_id === groupId) return;
+    row.group_id = groupId;
+    // 正在分组筛选里移动当前便签时，跟着切到目标分组，别让编辑区里的便签从列表消失。
+    if (
+      groupFilter.value !== 'all' &&
+      activeNoteId.value === id &&
+      groupFilter.value !== groupId
+    ) {
+      setGroupFilter(groupId);
+    }
+    try {
+      await updateNote(await ensureDb(), id, { group_id: groupId });
+      await notifyNotesChanged();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
+  async function removeNote(id: string): Promise<void> {
+    try {
+      const timer = timers.get(id);
+      if (timer) {
+        clearTimeout(timer);
+        timers.delete(id);
+      }
+      pending.delete(id);
+      await deleteNoteRow(await ensureDb(), id);
+      notes.value = notes.value.filter((note) => note.id !== id);
+      if (activeNoteId.value === id) {
+        activeNoteId.value = filteredNotes.value[0]?.id ?? null;
+      }
+      await notifyNotesChanged();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
+  async function createGroup(name: string): Promise<NoteGroupRow | null> {
+    try {
+      const row = await createNoteGroupRow(await ensureDb(), name);
+      groups.value = [...groups.value, row];
+      groupFilter.value = row.id;
+      storage.set(NOTE_LAST_GROUP_KEY, JSON.stringify(row.id));
+      await notifyNotesChanged();
+      return row;
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+      return null;
+    }
+  }
+
+  async function renameGroup(id: string, name: string): Promise<void> {
+    try {
+      await renameNoteGroupRow(await ensureDb(), id, name);
+      const row = groups.value.find((group) => group.id === id);
+      if (row) row.name = name.trim();
+      await notifyNotesChanged();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
+  async function removeGroup(id: string): Promise<void> {
+    try {
+      await deleteNoteGroupRow(await ensureDb(), id);
+      groups.value = groups.value.filter((group) => group.id !== id);
+      for (const note of notes.value) {
+        if (note.group_id === id) note.group_id = null;
+      }
+      if (groupFilter.value === id) setGroupFilter(null);
+      await notifyNotesChanged();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
+  function normalizeColor(value: string): NoteColor {
+    return isNoteColor(value) ? value : defaultNoteColor();
+  }
+
+  return {
+    notes,
+    groups,
+    groupFilter,
+    activeNoteId,
+    activeNote,
+    filteredNotes,
+    groupCounts,
+    loading,
+    error,
+    load,
+    refresh,
+    flush,
+    flushNote,
+    setContent,
+    selectNote,
+    setGroupFilter,
+    createNote,
+    setColor,
+    moveNoteGroup,
+    removeNote,
+    createGroup,
+    renameGroup,
+    removeGroup,
+    normalizeColor,
+  };
+});

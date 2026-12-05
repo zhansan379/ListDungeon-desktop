@@ -16,6 +16,12 @@ const router = createRouter({
       meta: { title: '冒险任务' },
     },
     {
+      path: '/notes',
+      name: 'notes',
+      component: () => import('@/pages/NotePage.vue'),
+      meta: { title: '便签' },
+    },
+    {
       path: '/skills',
       name: 'skills',
       component: () => import('@/pages/SkillPage.vue'),

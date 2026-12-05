@@ -8,6 +8,7 @@ import LdToast from '@/components/LdToast.vue';
 import { useThemeStore, THEME_OPTIONS } from '@/stores/theme';
 import { useSettingsStore } from '@/stores/settings';
 import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
+import { useFeatureFlags } from '@/platform/features';
 import { useMottoStore, type MottoItem } from '@/stores/motto';
 import { useQuestStore } from '@/stores/quest';
 import { getReviewBudget } from '@/data/services/reviewQueue';
@@ -89,6 +90,7 @@ const { isAdventure, setAdventure } = useUiMode();
 const theme = useThemeStore();
 const settingsStore = useSettingsStore();
 const questView = useQuestViewPrefsStore();
+const { notesEnabled, setNotesEnabled } = useFeatureFlags();
 const mottoStore = useMottoStore();
 const questStore = useQuestStore();
 const { items: mottoItems, customized: mottoCustomized } =
@@ -1199,6 +1201,20 @@ onUnmounted(() => {
               </span>
             </button>
             <div class="hint">{{ t('settings.quadrantHint') }}</div>
+
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="notesEnabled"
+              @click="setNotesEnabled(!notesEnabled)"
+            >
+              <span class="setting-label">{{ t('note.settings') }}</span>
+              <span class="setting-switch" :class="{ 'is-on': notesEnabled }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+            <div class="hint">{{ t('note.settingsHint') }}</div>
           </section>
 
           <section class="panel">

@@ -1,0 +1,15 @@
+html,
+body,
+#note-widget {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background-color: var(--ld-bg);
+  color: var(--ld-text);
+  font-family:
+    'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui,
+    sans-serif;
+}

@@ -55,6 +55,26 @@ export interface TaskStepRow {
   rev: number;
 }
 
+export interface NoteGroupRow {
+  id: string;
+  name: string;
+  sort_order: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface NoteRow {
+  id: string;
+  /** 分组 id；NULL = 未分组 */
+  group_id: string | null;
+  /** 便签正文：仅允许粗体/斜体/下划线/删除线/换行/图片的 HTML */
+  content: string;
+  color: string;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
 export interface DeckGroupRow {
   id: string;
   name: string;

@@ -1060,6 +1060,7 @@ async fn install_update(
 }
 
 const QUEST_WIDGET_LABEL: &str = "quest-widget";
+const NOTE_WIDGET_LABEL: &str = "note-widget";
 const TASK_SWITCHER_LABEL: &str = "task-switcher";
 
 /// 桌面待办悬浮窗：首次点击创建在右上角，之后只切换显示/隐藏。
@@ -1126,6 +1127,87 @@ async fn toggle_quest_widget(app: tauri::AppHandle) -> Result<bool, String> {
     window
         .set_focus()
         .map_err(|error| format!("WIDGET_FOCUS_FAILED: {error}"))?;
+    Ok(true)
+}
+
+/// 桌面便签窗：每次调用创建一个独立 label 的窗口，因此可以同时打开多个。
+/// 每个窗口默认置顶、无系统边框；置顶状态由前端按窗口 label 单独持久化。
+#[tauri::command]
+async fn open_note_widget(app: tauri::AppHandle, label: String) -> Result<bool, String> {
+    let label = label.trim().to_string();
+    let valid = label.starts_with("note-widget-")
+        && label.len() <= 96
+        && label
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !valid {
+        return Err("NOTE_WIDGET_LABEL_INVALID".to_string());
+    }
+
+    if let Some(window) = app.get_webview_window(&label) {
+        window
+            .show()
+            .map_err(|error| format!("NOTE_WIDGET_SHOW_FAILED: {error}"))?;
+        window
+            .set_focus()
+            .map_err(|error| format!("NOTE_WIDGET_FOCUS_FAILED: {error}"))?;
+        return Ok(true);
+    }
+
+    let open_count = app
+        .webview_windows()
+        .keys()
+        .filter(|name| name.starts_with(NOTE_WIDGET_LABEL))
+        .count();
+
+    let window = tauri::WebviewWindowBuilder::new(
+        &app,
+        &label,
+        tauri::WebviewUrl::App("note.html".into()),
+    )
+    .title("ListDungeon 便签")
+    .inner_size(460.0, 620.0)
+    .min_inner_size(320.0, 360.0)
+    .resizable(true)
+    .maximizable(true)
+    .minimizable(true)
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(false)
+    .shadow(false)
+    .background_color(tauri::utils::config::Color(253, 242, 184, 255))
+    .visible(false)
+    .build()
+    .map_err(|error| format!("NOTE_WIDGET_CREATE_FAILED: {error}"))?;
+
+    // 新窗口从右上角往下错开，避免多个便签完全叠在一起。
+    if let Ok(Some(monitor)) = window.primary_monitor() {
+        let scale = monitor.scale_factor();
+        let monitor_size = monitor.size();
+        let monitor_pos = monitor.position();
+        let width = (460.0 * scale) as i32;
+        let margin = (24.0 * scale) as i32;
+        let step = (28.0 * scale) as i32;
+        let index = (open_count % 8) as i32;
+        let x = monitor_pos.x + monitor_size.width as i32 - width - margin - index * step;
+        let y = monitor_pos.y + (58.0 * scale) as i32 + index * step;
+        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+
+    // 窗口先保持隐藏，由前端在便签内容和颜色渲染完成后再 show。
+    // 这里放一个兜底：前端脚本异常时 4 秒后仍然把窗口显示出来。
+    let fallback_app = app.clone();
+    let fallback_label = label.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(4000));
+        if let Some(window) = fallback_app.get_webview_window(&fallback_label) {
+            if !window.is_visible().unwrap_or(true) {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
+    });
+
     Ok(true)
 }
 
@@ -1236,6 +1318,15 @@ pub fn run() {
             tauri_plugin_window_state::Builder::default()
                 // 悬浮窗的位置由前端 localStorage 记忆，避免“上次是隐藏状态”时又被恢复成隐藏
                 .with_denylist(&[QUEST_WIDGET_LABEL, TASK_SWITCHER_LABEL])
+                // 可见性由应用自己控制：便签窗需要先隐藏创建、渲染完成后再 show。
+                // 否则插件会在窗口创建时直接 show，露出未初始化的空白/列表页。
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED
+                        | tauri_plugin_window_state::StateFlags::DECORATIONS
+                        | tauri_plugin_window_state::StateFlags::FULLSCREEN,
+                )
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
@@ -1264,6 +1355,7 @@ pub fn run() {
             set_ui_texts,
             set_reminder_sound,
             toggle_quest_widget,
+            open_note_widget,
             system_info,
             check_update,
             install_update

@@ -1,5 +1,5 @@
 /**
- * 当前数据库结构（schema v23）。
+ * 当前数据库结构（schema v24）。
  *
  * 预发布阶段不做历史版本兼容：结构变更时直接修改本文件并 bump
  * migrate.ts 里的 SCHEMA_VERSION，旧库会在 migrate 时被丢弃重建。
@@ -250,6 +250,26 @@ CREATE TABLE IF NOT EXISTS focus_break (
   rev          INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_focus_break_started ON focus_break(started_at);
+
+CREATE TABLE IF NOT EXISTS note_group (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS note (
+  id         TEXT PRIMARY KEY,
+  group_id   TEXT,
+  content    TEXT NOT NULL DEFAULT '',
+  color      TEXT NOT NULL DEFAULT 'yellow',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS ix_note_group ON note(group_id, updated_at);
+CREATE INDEX IF NOT EXISTS ix_note_updated ON note(updated_at);
 
 CREATE TABLE IF NOT EXISTS outbox (
   id         TEXT PRIMARY KEY,

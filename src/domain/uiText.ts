@@ -15,6 +15,7 @@ export interface UiText {
 
   // 导航
   questsNav: string;
+  notesNav: string;
   skillsNav: string;
   reviewNav: string;
   growthNav: string;
@@ -113,6 +114,7 @@ const PLAIN_ZH: UiText = {
   xpEnabled: false,
 
   questsNav: '任务',
+  notesNav: '便签',
   skillsNav: '卡组',
   reviewNav: '复习',
   growthNav: '成长',
@@ -204,6 +206,7 @@ const PLAIN_EN: UiText = {
   xpEnabled: false,
 
   questsNav: 'Tasks',
+  notesNav: 'Notes',
   skillsNav: 'Decks',
   reviewNav: 'Review',
   growthNav: 'Growth',
@@ -301,6 +304,7 @@ const ADVENTURE_ZH: UiText = {
   xpEnabled: true,
 
   questsNav: '冒险任务',
+  notesNav: '便签',
   skillsNav: '技能书',
   reviewNav: '闪卡训练',
   growthNav: '成长',
@@ -391,6 +395,7 @@ const ADVENTURE_EN: UiText = {
   xpEnabled: true,
 
   questsNav: 'Quests',
+  notesNav: 'Notes',
   skillsNav: 'Skill book',
   reviewNav: 'Training',
   growthNav: 'Growth',

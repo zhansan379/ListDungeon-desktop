@@ -5,7 +5,7 @@ import { SCHEMA } from './schema';
  * 预发布阶段：不做历史版本兼容。
  * 结构变更时直接改 schema.ts 并 +1；版本不一致的旧库会在 migrate 时丢弃重建。
  */
-export const SCHEMA_VERSION = 23;
+export const SCHEMA_VERSION = 24;
 
 async function readVersion(raw: RawSql): Promise<number> {
   try {
@@ -59,7 +59,15 @@ export async function migrate(raw: RawSql): Promise<void> {
   const current = await readVersion(raw);
   if (current === SCHEMA_VERSION) return;
 
-  // 没有正式发行版，旧库一律视为废弃数据：直接重建当前结构。
+  // v23 → v24 只新增便签表，属于纯增量变更：执行一遍 CREATE IF NOT EXISTS
+  // 就能升级，不必为了两张新表清掉用户已有的任务/技能/专注数据。
+  if (current === 23) {
+    await raw.exec(SCHEMA);
+    await writeVersion(raw, SCHEMA_VERSION);
+    return;
+  }
+
+  // 没有正式发行版，其余旧库一律视为废弃数据：直接重建当前结构。
   // 升、降级 App 都按当前 schema 为准，不再逐版本迁移。
   await dropAllTables(raw);
   await raw.exec(SCHEMA);

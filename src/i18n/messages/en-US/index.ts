@@ -6,6 +6,7 @@ import focus from './focus';
 import festivals from './festivals';
 import growth from './growth';
 import mottos from './mottos';
+import note from './note';
 import platform from './platform';
 import quest from './quest';
 import review from './review';
@@ -24,6 +25,7 @@ const enUS: Messages = {
   review,
   growth,
   mottos,
+  note,
   components,
   domain,
   platform,

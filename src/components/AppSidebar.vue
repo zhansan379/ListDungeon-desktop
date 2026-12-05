@@ -9,6 +9,7 @@ import { useQuestStore } from '@/stores/quest';
 import { formatClock, formatCountdown } from '@/domain/focus';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
+import { useFeatureFlags } from '@/platform/features';
 
 const COLLAPSE_KEY = 'listdungeon.sidebarCollapsed';
 
@@ -18,6 +19,7 @@ const quest = useQuestStore();
 const focus = useFocusStore();
 const { t } = useI18n();
 const { labels } = useUiMode();
+const { notesEnabled } = useFeatureFlags();
 
 const { openTasks } = storeToRefs(quest);
 const {
@@ -38,10 +40,40 @@ const navItems = computed(() => [
     icon: 'quest',
     count: openTasks.value.length,
   },
-  { path: '/skills', label: labels.value.skillsNav, icon: 'skill' },
-  { path: '/review', label: labels.value.reviewNav, icon: 'play' },
-  { path: '/growth', label: labels.value.growthNav, icon: 'growth' },
-  { path: '/settings', label: labels.value.settingsNav, icon: 'settings' },
+  ...(notesEnabled.value
+    ? [
+        {
+          path: '/notes',
+          label: labels.value.notesNav,
+          icon: 'note',
+          count: 0,
+        },
+      ]
+    : []),
+  {
+    path: '/skills',
+    label: labels.value.skillsNav,
+    icon: 'skill',
+    count: 0,
+  },
+  {
+    path: '/review',
+    label: labels.value.reviewNav,
+    icon: 'play',
+    count: 0,
+  },
+  {
+    path: '/growth',
+    label: labels.value.growthNav,
+    icon: 'growth',
+    count: 0,
+  },
+  {
+    path: '/settings',
+    label: labels.value.settingsNav,
+    icon: 'settings',
+    count: 0,
+  },
 ]);
 
 function isActive(path: string): boolean {

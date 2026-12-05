@@ -22,6 +22,8 @@ import { getDatabase } from '@/platform/db';
 import { completeFocusTask } from '@/platform/focusTask';
 import { confirmModal } from '@/platform/confirm';
 import { openFloatingWidget } from '@/platform/floatingWidget';
+import { openNoteWidget } from '@/platform/noteWidget';
+import { useFeatureFlags } from '@/platform/features';
 import { messageOf } from '@/utils/error';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
@@ -32,6 +34,7 @@ const router = useRouter();
 const { toast, showToast } = useToast();
 const { t } = useI18n();
 const { labels, showXp } = useUiMode();
+const { notesEnabled } = useFeatureFlags();
 
 const {
   active,
@@ -401,6 +404,14 @@ async function openWidgetFocus(): Promise<void> {
   }
 }
 
+async function captureNote(): Promise<void> {
+  try {
+    await openNoteWidget();
+  } catch (errorValue) {
+    showToast(messageOf(errorValue));
+  }
+}
+
 /** 返回上一页；直接打开 /focus 时退回任务页。计时不结束，侧栏会继续显示。 */
 function leave(): void {
   const canGoBack = Boolean(
@@ -461,6 +472,17 @@ onUnmounted(() => {
       >
         <PixelIcon name="float" :size="13" aria-hidden="true" />
         {{ t('focus.page.widget') }}
+      </button>
+      <button
+        v-if="notesEnabled"
+        type="button"
+        class="focus-widget"
+        :title="t('note.capture')"
+        :aria-label="t('note.capture')"
+        @click="captureNote"
+      >
+        <PixelIcon name="note" :size="13" aria-hidden="true" />
+        {{ t('note.capture') }}
       </button>
       <button
         type="button"

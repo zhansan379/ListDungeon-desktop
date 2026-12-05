@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ListDungeon 便签</title>
+    <style>
+      /* 窗口在 Vue 首次绘制前保持隐藏；这层暖色只用于兜底，避免纯白闪屏。 */
+      html,
+      body {
+        margin: 0;
+        background-color: #fdf2b8;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="note-widget"></div>
+    <script type="module" src="/src/note-widget/main.ts"></script>
+  </body>
+</html>

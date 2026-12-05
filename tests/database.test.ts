@@ -158,6 +158,65 @@ describe('AppDatabase', () => {
     await db.close();
   });
 
+  it('adds the note tables to a v23 database without wiping existing data', async () => {
+    const file = join(
+      tmpdir(),
+      `listdungeon-notes-${Date.now()}-${Math.random()}.db`,
+    );
+
+    const first = new NodeSqlDriver(file);
+    const db = await AppDatabase.open(first, {
+      deviceId: 'dev-v23',
+      appVersion: 'test',
+    });
+    await db.write(async (tx) => {
+      await tx.exec(TASK_INSERT, [
+        'kept-task',
+        '别删我',
+        null,
+        'normal',
+        null,
+        'open',
+        0,
+        1,
+        1,
+        'dev-v23',
+        null,
+        1,
+      ]);
+      await tx.exec('DROP TABLE note');
+      await tx.exec('DROP TABLE note_group');
+      await tx.exec('PRAGMA user_version = 23');
+    });
+    await db.close();
+
+    const reopened = await AppDatabase.open(new NodeSqlDriver(file), {
+      deviceId: 'dev-v23',
+      appVersion: 'test',
+    });
+    const task = await reopened.read((tx) =>
+      tx.get<{ title: string }>('SELECT title FROM task WHERE id = ?', [
+        'kept-task',
+      ]),
+    );
+    expect(task?.title).toBe('别删我');
+    const noteTable = await reopened.read((tx) =>
+      tx.get<{ name: string }>(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'note'`,
+      ),
+    );
+    expect(noteTable?.name).toBe('note');
+    const version = await reopened.read((tx) =>
+      tx.get<{ user_version: number }>('PRAGMA user_version'),
+    );
+    expect(version?.user_version).toBe(SCHEMA_VERSION);
+    await reopened.close();
+
+    rmSync(file, { force: true });
+    rmSync(`${file}-wal`, { force: true });
+    rmSync(`${file}-shm`, { force: true });
+  });
+
   it('rebuilds an outdated database instead of migrating', async () => {
     const driver = new NodeSqlDriver();
     await driver.exec('CREATE TABLE legacy (id TEXT PRIMARY KEY)');

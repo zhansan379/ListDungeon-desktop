@@ -39,6 +39,7 @@ import { reloadTaskTags } from '@/composables/useTaskTags';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
 import { applyShellTexts } from '@/platform/shellTexts';
+import { useFeatureFlags } from '@/platform/features';
 
 const theme = useThemeStore();
 const focus = useFocusStore();
@@ -49,6 +50,7 @@ const router = useRouter();
 const route = useRoute();
 const { t, locale: appLocale } = useI18n();
 const { labels, showXp } = useUiMode();
+const { notesEnabled } = useFeatureFlags();
 
 const themeClass = computed(() => theme.themeClass);
 const immersive = computed(() => route.path === '/focus');
@@ -57,6 +59,8 @@ const pageTitle = computed(() => {
   switch (route.name) {
     case 'quests':
       return labels.value.questsNav;
+    case 'notes':
+      return t('note.title');
     case 'skills':
       return labels.value.skillsNav;
     case 'skill-favorites':
@@ -100,6 +104,13 @@ watch(showXp, (enabled) => {
   if (enabled) return;
   quest.dismissLevelUp();
   review.dismissLevelUp();
+});
+
+// 关闭便签功能后，正停在便签页的窗口退回任务页。
+watch(notesEnabled, (enabled) => {
+  if (!enabled && route.path.startsWith('/notes')) {
+    void router.replace('/quests');
+  }
 });
 
 async function refreshReminders(): Promise<void> {
@@ -306,7 +317,11 @@ onUnmounted(() => {
     <div class="app-body">
       <AppSidebar />
       <main class="app-main">
-        <RouterView />
+        <RouterView v-slot="{ Component }">
+          <KeepAlive include="NotePage">
+            <component :is="Component" />
+          </KeepAlive>
+        </RouterView>
       </main>
     </div>
 

@@ -20,6 +20,7 @@ import {
   serializeBundle,
 } from '../src/data/transfer/exportImport';
 import { DAY, ctxAt, openTestDb, T0 } from './helpers/testDb';
+import { SCHEMA_VERSION } from '../src/data/sqlite/migrate';
 
 async function seed(db: Awaited<ReturnType<typeof openTestDb>>['db']) {
   const task = await createTask(db, ctxAt(), {
@@ -207,7 +208,7 @@ describe('export / import', () => {
     });
 
     const bundle = await exportBundle(source, ctxAt(T0 + DAY));
-    expect(bundle.schemaVersion).toBe(23);
+    expect(bundle.schemaVersion).toBe(SCHEMA_VERSION);
     expect(bundle.data.focusBreak).toHaveLength(1);
 
     const { db: target } = await openTestDb('dev-b');

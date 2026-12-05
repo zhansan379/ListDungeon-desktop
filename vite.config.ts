@@ -26,6 +26,7 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         widget: fileURLToPath(new URL('./widget.html', import.meta.url)),
+        note: fileURLToPath(new URL('./note.html', import.meta.url)),
         switcher: fileURLToPath(new URL('./switcher.html', import.meta.url)),
       },
     },

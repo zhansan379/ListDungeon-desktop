@@ -9,6 +9,8 @@ import type {
   FocusBreakRow,
   FocusSessionRow,
   MemoryStateRow,
+  NoteGroupRow,
+  NoteRow,
   ReviewRow,
   TaskCompletionRow,
   TaskRow,
@@ -40,6 +42,8 @@ export interface ExportBundle {
     actionEvent: ActionEventRow[];
     focusSession: FocusSessionRow[];
     focusBreak: FocusBreakRow[];
+    noteGroup?: NoteGroupRow[];
+    note?: NoteRow[];
     /** 增量同步里被删除的标签名；全量快照不需要带 */
     deletedTaskTag?: string[];
   };
@@ -120,6 +124,12 @@ export async function exportBundle(
         focusBreak: await tx.all<FocusBreakRow>(
           'SELECT * FROM focus_break ORDER BY started_at ASC',
         ),
+        noteGroup: await tx.all<NoteGroupRow>(
+          'SELECT * FROM note_group ORDER BY sort_order ASC',
+        ),
+        note: await tx.all<NoteRow>(
+          'SELECT * FROM note ORDER BY created_at ASC',
+        ),
         deletedTaskTag: options.includeDeletedTags ? deletedTaskTag : [],
       },
     };
@@ -160,6 +170,8 @@ export function parseBundle(json: string): ExportBundle {
     'actionEvent',
     'focusSession',
     'focusBreak',
+    'noteGroup',
+    'note',
   ];
   for (const key of keys) {
     const value = parsed.data[key];
@@ -425,6 +437,46 @@ async function importEntities(
 
   const importedTags = new Set<string>();
 
+  for (const group of data.noteGroup ?? []) {
+    if (!group?.id) continue;
+    await tx.exec(
+      `INSERT OR REPLACE INTO note_group (id, name, sort_order, created_at, updated_at)
+       VALUES (?,?,?,?,?)`,
+      [
+        group.id,
+        String(group.name ?? ''),
+        Number(group.sort_order ?? 0),
+        Number(group.created_at ?? Date.now()),
+        Number(group.updated_at ?? Date.now()),
+      ],
+    );
+    updated += 1;
+  }
+
+  for (const note of data.note ?? []) {
+    if (!note?.id) continue;
+    const local = await tx.get<{ updated_at: number }>(
+      'SELECT updated_at FROM note WHERE id = ?',
+      [note.id],
+    );
+    if (local && local.updated_at >= note.updated_at) continue;
+    await tx.exec(
+      `INSERT OR REPLACE INTO note
+         (id, group_id, content, color, created_at, updated_at, deleted_at)
+       VALUES (?,?,?,?,?,?,?)`,
+      [
+        note.id,
+        note.group_id ?? null,
+        String(note.content ?? ''),
+        String(note.color ?? 'yellow'),
+        Number(note.created_at ?? Date.now()),
+        Number(note.updated_at ?? Date.now()),
+        note.deleted_at ?? null,
+      ],
+    );
+    updated += 1;
+  }
+
   for (const task of data.task ?? []) {
     for (const tag of parseTaskTags(task.tags)) importedTags.add(tag);
     if (await localWins(tx, 'task', task)) continue;
@@ -632,6 +684,8 @@ export async function importBundle(
       await tx.exec('DELETE FROM task_tag');
       await tx.exec('DELETE FROM focus_session');
       await tx.exec('DELETE FROM focus_break');
+      await tx.exec('DELETE FROM note');
+      await tx.exec('DELETE FROM note_group');
       await tx.exec('DELETE FROM outbox');
       await tx.exec('DELETE FROM daily_stat');
     }
