@@ -162,7 +162,7 @@ const quest = {
     emptyDue: '没有带日期的任务',
     emptyDueFiltered: '没有符合条件的带日期任务',
     emptyDoneFiltered: '没有符合条件的完成记录',
-    emptyHintDue: '给任务添加截止日期后，会出现在这里。',
+    emptyHintDue: '给任务添加开始或截止日期后，会出现在这里。',
     emptyHintDone: '完成一项任务后，会在这里按日期归档。',
     emptyHintDoneAdventure: '完成一条冒险任务后，会在这里按日期归档。',
     prevMonth: '上个月',

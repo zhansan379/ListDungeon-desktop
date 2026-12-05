@@ -164,7 +164,7 @@ const quest = {
     emptyDue: 'No scheduled tasks',
     emptyDueFiltered: 'No matching scheduled tasks',
     emptyDoneFiltered: 'No matching completed records',
-    emptyHintDue: 'Add a due date to a task and it will show up here.',
+    emptyHintDue: 'Add a start or due date to a task and it will show up here.',
     emptyHintDone: 'Complete a task and it will be archived here by date.',
     emptyHintDoneAdventure:
       'Complete a quest and it will be archived here by date.',

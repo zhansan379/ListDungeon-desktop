@@ -3,13 +3,12 @@ import { computed, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import QuestTaskRow from '@/components/QuestTaskRow.vue';
 import type { TaskListItem } from '@/data/services/taskService';
+import { localDate, shiftLocalDate } from '@/domain/time';
 import {
-  DAY_MS,
-  localDate,
-  localDateToEpochInZone,
-  shiftLocalDate,
-} from '@/domain/time';
-import { isRepeatingRule, occursOn } from '@/domain/repeat';
+  calendarStamp,
+  isRecurringCalendarTask,
+  occurrenceMatchesCalendarDate,
+} from '@/domain/calendarTasks';
 import { festivalOf } from '@/domain/festivals';
 import { parseQuadrant } from '@/domain/quadrant';
 import {
@@ -56,13 +55,9 @@ const zone = getTimeZone();
 const today = localDate(Date.now(), zone);
 const weekdays = computed(() => monthWeekdays());
 
-function completedAt(task: TaskListItem): number {
-  return task.completed_at ?? task.updated_at;
-}
-
-/** 日历落格日期：已完成按完成日，待办/未来按截止日；没有截止日期的任务不进日历。 */
+/** 日历落格日期：已完成按完成日，待办/未来按 截止日 ?? 开始日。 */
 function taskDate(task: TaskListItem): number | null {
-  return props.dateMode === 'due' ? task.due_at : completedAt(task);
+  return calendarStamp(task, props.dateMode, zone);
 }
 
 function dateOf(timestamp: number): string {
@@ -102,34 +97,16 @@ const tasksByDate = computed(() => {
 /** 重复任务：从开始日期往后投影，日历里每个命中日期都显示一次。 */
 const recurringTasks = computed(() =>
   props.dateMode === 'due'
-    ? props.tasks.filter(
-        (task) => task.due_at !== null && isRepeatingRule(task.repeat_rule),
-      )
+    ? props.tasks.filter((task) => isRecurringCalendarTask(task))
     : [],
 );
 
 /**
- * 本期截止日是否命中重复规则：先按开始日推出期次，再平移开始→截止的偏移。
- * 旧数据没有开始日期时，锚点退回截止日。
+ * 某天是否命中重复期次：基准日为「截止日 ?? 开始日」，
+ * 有截止日时按时长反推期次开始日，再判断规则；旧数据锚点退回截止日。
  */
-function isOccurrenceDueOn(task: TaskListItem, date: string): boolean {
-  if (task.due_at === null) return false;
-  const anchor = task.start_at ?? task.due_at;
-  const anchorDay = localDate(anchor, zone);
-  const dueDay = localDate(task.due_at, zone);
-  if (dueDay === date) return false;
-  const offsetDays = Math.round(
-    (localDateToEpochInZone(dueDay, zone, 12) -
-      localDateToEpochInZone(anchorDay, zone, 12)) /
-      DAY_MS,
-  );
-  const startDate = shiftLocalDate(date, -offsetDays);
-  return occursOn(
-    task.repeat_rule,
-    anchor,
-    localDateToEpochInZone(startDate, zone, 12),
-    zone,
-  );
+function isOccurrenceOn(task: TaskListItem, date: string): boolean {
+  return occurrenceMatchesCalendarDate(task, date, zone);
 }
 
 /** 某天的期次：原本落在当天的任务 + 重复任务投影到当天的期次。 */
@@ -137,7 +114,7 @@ function tasksOnDate(date: string): TaskListItem[] {
   const base = tasksByDate.value.get(date) ?? [];
   if (!date || recurringTasks.value.length === 0) return base;
   const extra = recurringTasks.value.filter((task) =>
-    isOccurrenceDueOn(task, date),
+    isOccurrenceOn(task, date),
   );
   return extra.length > 0 ? [...base, ...extra] : base;
 }
@@ -210,6 +187,8 @@ function initialMonth(): string {
   if (months.length === 0) return '';
   if (props.dateMode === 'completed') return months[months.length - 1] ?? '';
   const current = today.slice(0, 7);
+  // 重复投影可能让“本月”有期次，但基准日仍在过去，优先按今天判断。
+  if (tasksOnDate(today).length > 0) return current;
   return (
     months.find((month) => month >= current) ?? months[months.length - 1] ?? ''
   );
