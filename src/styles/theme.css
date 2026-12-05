@@ -335,6 +335,11 @@ body,
     0 10px 24px -14px rgba(16, 18, 43, 0.26);
 }
 
+/* 活跃日历是卡片里的内容区，不再叠一层投影，否则卡片内部会出现黑色阴影。 */
+.theme-adaptly.has-custom-bg .cal-panel {
+  box-shadow: none;
+}
+
 .theme-adaptly.ld-page .task-row.is-dragging {
   background-color: #ffffff;
   box-shadow: var(--ld-drag-shadow);
