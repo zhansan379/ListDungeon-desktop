@@ -3,6 +3,7 @@ import type { TaskListItem } from '@/data/services/taskService';
 import type { LevelInfo } from '@/domain/types';
 import type {
   CardRow,
+  DeckRow,
   MemoryStateRow,
   NoteGroupRow,
   NoteRow,
@@ -55,6 +56,16 @@ export interface NoteDto {
   updatedAt: number;
 }
 
+export interface ChapterDto {
+  id: string;
+  name: string;
+  parentId: string | null;
+  groupId: string | null;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface DeckDto {
   id: string;
   name: string;
@@ -70,7 +81,7 @@ export interface DeckDto {
   masteredCount: number;
   deckXP: number;
   level: LevelInfo;
-  chapters: DeckDto[];
+  chapters: ChapterDto[];
 }
 
 export interface MemoryDto {
@@ -174,8 +185,7 @@ export function noteToDto(note: NoteRow): NoteDto {
 }
 
 function deckBase(
-  deck: DeckSummary['deck'],
-  chapters: DeckDto[] = [],
+  deck: DeckRow,
 ): Omit<
   DeckDto,
   'cardCount' | 'dueCount' | 'newCount' | 'masteredCount' | 'deckXP' | 'level'
@@ -189,8 +199,53 @@ function deckBase(
     sortOrder: deck.sort_order,
     createdAt: deck.created_at,
     updatedAt: deck.updated_at,
-    chapters,
+    chapters: [],
   };
+}
+
+export function chapterToDto(deck: DeckRow): ChapterDto {
+  return {
+    id: deck.id,
+    name: deck.name,
+    parentId: deck.parent_id,
+    groupId: deck.group_id,
+    sortOrder: deck.sort_order,
+    createdAt: deck.created_at,
+    updatedAt: deck.updated_at,
+  };
+}
+
+export interface DeckStats {
+  cardCount: number;
+  dueCount: number;
+  newCount: number;
+  masteredCount: number;
+  deckXP: number;
+  level: LevelInfo;
+}
+
+/** 从技能系详情里的卡片状态实时统计，避免章节只有 0 这种误导值。 */
+export function deckStatsFromCards(
+  cards: readonly CardWithState[],
+  deckXP: number,
+  level: LevelInfo,
+  now = Date.now(),
+): DeckStats {
+  const stats: DeckStats = {
+    cardCount: cards.length,
+    dueCount: 0,
+    newCount: 0,
+    masteredCount: 0,
+    deckXP,
+    level,
+  };
+  for (const { state } of cards) {
+    if (state.in_study_pool !== 1) continue;
+    if (state.due_at !== null && state.due_at <= now) stats.dueCount += 1;
+    if (state.review_count === 0 && state.due_at === null) stats.newCount += 1;
+    if (state.last_interval_days >= 30) stats.masteredCount += 1;
+  }
+  return stats;
 }
 
 export function deckSummaryToDto(summary: DeckSummary): DeckDto {
@@ -202,43 +257,19 @@ export function deckSummaryToDto(summary: DeckSummary): DeckDto {
     masteredCount: summary.masteredCount,
     deckXP: summary.deckXP,
     level: summary.deckLevel,
-    chapters: summary.chapters.map((chapter) => ({
-      ...deckBase(chapter),
-      cardCount: 0,
-      dueCount: 0,
-      newCount: 0,
-      masteredCount: 0,
-      deckXP: 0,
-      level: {
-        level: 0,
-        currentLevelXP: 0,
-        needXP: 0,
-        totalValidXP: 0,
-        isMax: false,
-      },
-      chapters: [],
-    })),
+    chapters: summary.chapters.map(chapterToDto),
   };
 }
 
-export function deckRowToDto(
-  deck: DeckSummary['deck'],
-  chapters: DeckDto[],
+export function deckToDto(
+  deck: DeckRow,
+  chapters: readonly DeckRow[],
+  stats: DeckStats,
 ): DeckDto {
   return {
-    ...deckBase(deck, chapters),
-    cardCount: 0,
-    dueCount: 0,
-    newCount: 0,
-    masteredCount: 0,
-    deckXP: 0,
-    level: {
-      level: 0,
-      currentLevelXP: 0,
-      needXP: 0,
-      totalValidXP: 0,
-      isMax: false,
-    },
+    ...deckBase(deck),
+    ...stats,
+    chapters: chapters.map(chapterToDto),
   };
 }
 

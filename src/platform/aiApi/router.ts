@@ -70,8 +70,9 @@ import { messageOf } from '@/utils/error';
 import {
   cardRowToDto,
   cardToDto,
-  deckRowToDto,
+  deckStatsFromCards,
   deckSummaryToDto,
+  deckToDto,
   noteToDto,
   noteGroupToDto,
   taskToDto,
@@ -963,8 +964,15 @@ async function handleSkills(
       groupId,
     });
     const detail = await getDeckDetail(db, row.id);
+    if (!detail) {
+      throw new ApiProblem(404, 'DECK_NOT_FOUND', `技能系不存在: ${row.id}`);
+    }
     return ok({
-      deck: detail ? deckRowToDto(detail.deck, []) : deckRowToDto(row, []),
+      deck: deckToDto(
+        detail.deck,
+        detail.chapters,
+        deckStatsFromCards(detail.cards, detail.deckXP, detail.deckLevel),
+      ),
     });
   }
 
@@ -978,12 +986,11 @@ async function handleSkills(
       }
       const withCards = parseQuery(req).get('cards') !== '0';
       return ok({
-        deck: deckRowToDto(
+        deck: deckToDto(
           detail.deck,
-          detail.chapters.map((chapter) => deckRowToDto(chapter, [])),
+          detail.chapters,
+          deckStatsFromCards(detail.cards, detail.deckXP, detail.deckLevel),
         ),
-        deckXP: detail.deckXP,
-        level: detail.deckLevel,
         cards: withCards
           ? detail.cards.map((item) => cardToDto(item, tz))
           : undefined,
@@ -992,8 +999,18 @@ async function handleSkills(
     if (req.method === 'PATCH') {
       const body = parseBody(req);
       const name = stringField(body, 'name', { required: true, max: 80 }) ?? '';
-      const row = await updateDeck(db, makeCommandContext(), { deckId, name });
-      return ok({ deck: deckRowToDto(row, []) });
+      await updateDeck(db, makeCommandContext(), { deckId, name });
+      const detail = await getDeckDetail(db, deckId);
+      if (!detail) {
+        throw new ApiProblem(404, 'DECK_NOT_FOUND', `技能系不存在: ${deckId}`);
+      }
+      return ok({
+        deck: deckToDto(
+          detail.deck,
+          detail.chapters,
+          deckStatsFromCards(detail.cards, detail.deckXP, detail.deckLevel),
+        ),
+      });
     }
     if (req.method === 'DELETE') {
       const removed = await deleteDeck(db, makeCommandContext(), deckId);
