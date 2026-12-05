@@ -1,6 +1,7 @@
 import type { RawSql } from '../driver';
 import type { TaskTagRow } from '../rows';
 import type { AppDatabase } from '../sqlite/appDatabase';
+import { enqueue } from '../commands/common';
 import {
   isTaskTagColor,
   normalizeTaskTagName,
@@ -19,7 +20,47 @@ export interface TaskTagView {
   lastUsedAt: number;
 }
 
+const DELETED_TAGS_KEY = 'sync_deleted_tags';
+
+async function readDeletedTags(tx: RawSql): Promise<string[]> {
+  const row = await tx.get<{ value: string }>(
+    'SELECT value FROM meta WHERE key = ?',
+    [DELETED_TAGS_KEY],
+  );
+  if (!row) return [];
+  try {
+    const parsed = JSON.parse(row.value) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === 'string');
+  } catch {
+    return [];
+  }
+}
+
+/** 记录标签删除墓碑，让后续快照也能传播删除。 */
+export async function markTagDeleted(tx: RawSql, name: string): Promise<void> {
+  const list = await readDeletedTags(tx);
+  if (list.includes(name)) return;
+  list.push(name);
+  await tx.exec(
+    `INSERT INTO meta(key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    [DELETED_TAGS_KEY, JSON.stringify(list)],
+  );
+}
+
 /** 新任务/改标签时把标签登记成独立定义，之后即使任务删光标签也还在。 */
+async function cancelTagDelete(tx: RawSql, name: string): Promise<void> {
+  await tx.exec('DELETE FROM outbox WHERE id = ?', [`tag_delete:${name}`]);
+  const list = await readDeletedTags(tx);
+  if (!list.includes(name)) return;
+  const next = list.filter((item) => item !== name);
+  await tx.exec('UPDATE meta SET value = ? WHERE key = ?', [
+    JSON.stringify(next),
+    DELETED_TAGS_KEY,
+  ]);
+}
+
 export async function ensureTagRows(
   tx: RawSql,
   names: readonly string[],
@@ -35,6 +76,10 @@ export async function ensureTagRows(
        VALUES (?, '', ?, ?)`,
       [name, now, now],
     );
+    const result = await tx.get<{ c: number }>('SELECT changes() AS c');
+    if (Number(result?.c ?? 0) > 0) {
+      await cancelTagDelete(tx, name);
+    }
   }
 }
 
@@ -124,6 +169,8 @@ export async function createTaskTag(
          updated_at = excluded.updated_at`,
       [value, color ?? '', now, now],
     );
+    await enqueue(tx, 'entity', `task_tag:${value}`, now);
+    await cancelTagDelete(tx, value);
   });
 }
 
@@ -157,6 +204,7 @@ export async function renameTaskTag(
         'UPDATE task SET tags = ?, updated_at = ?, rev = rev + 1 WHERE id = ?',
         [next, now, task.id],
       );
+      await enqueue(tx, 'entity', `task:${task.id}`, now);
     }
 
     const sourceRow = await tx.get<TaskTagRow>(
@@ -169,6 +217,10 @@ export async function renameTaskTag(
     );
     if (targetRow) {
       await tx.exec('DELETE FROM task_tag WHERE name = ?', [source]);
+      await enqueue(tx, 'entity', `task_tag:${target}`, Date.now());
+      await enqueue(tx, 'tag_delete', source, Date.now());
+      await markTagDeleted(tx, source);
+      await cancelTagDelete(tx, target);
       return;
     }
     if (sourceRow) {
@@ -176,9 +228,15 @@ export async function renameTaskTag(
         'UPDATE task_tag SET name = ?, updated_at = ? WHERE name = ?',
         [target, Date.now(), source],
       );
+      await enqueue(tx, 'entity', `task_tag:${target}`, Date.now());
+      await enqueue(tx, 'tag_delete', source, Date.now());
+      await markTagDeleted(tx, source);
+      await cancelTagDelete(tx, target);
       return;
     }
     await ensureTagRows(tx, [target], Date.now());
+    await enqueue(tx, 'entity', `task_tag:${target}`, Date.now());
+    await cancelTagDelete(tx, target);
   });
 }
 
@@ -210,8 +268,11 @@ export async function deleteTaskTag(
           task.id,
         ],
       );
+      await enqueue(tx, 'entity', `task:${task.id}`, now);
     }
     await tx.exec('DELETE FROM task_tag WHERE name = ?', [value]);
+    await enqueue(tx, 'tag_delete', value, Date.now());
+    await markTagDeleted(tx, value);
     return affected;
   });
 }
@@ -231,5 +292,7 @@ export async function setTaskTagColor(
        ON CONFLICT(name) DO UPDATE SET color = excluded.color, updated_at = excluded.updated_at`,
       [value, color, now, now],
     );
+    await enqueue(tx, 'entity', `task_tag:${value}`, now);
+    await cancelTagDelete(tx, value);
   });
 }

@@ -99,7 +99,9 @@ npm run tauri:build -- --bundles nsis
 
 设置 → 数据 → 云同步 可以填 WebDAV 地址（坚果云默认 `https://dav.jianguoyun.com/dav`）、账号与应用密码，点「立即同步」即可把两台设备的数据合并。
 
-- 同步文件：`ListDungeon/listdungeon-sync.json`
+- 远端布局：`listdungeon-devices.json` 设备登记表 + 每台设备一个 `listdungeon-<设备 id>.manifest.json` / `.snapshot.json` / `.changes-<序号>.json`
+- 增量：只上传 outbox 里尚未同步的改动；每 50 条变更或 2 MB 压缩一次快照，其它设备只拉 cursor 之后的 change
+- 兼容：首次同步会先导入旧版的 `ListDungeon/listdungeon-sync.json`
 - 加密：填写加密口令后，远端文件使用 PBKDF2 + AES-GCM 加密；口令不落盘
 - 范围：任务、技能、复习、专注记录；主题、悬浮窗等界面设置仍按设备保存
 - 合并规则：实体按 `updated_at + updated_by` 取新，复习与事件求并集，重复同步不会重复发经验

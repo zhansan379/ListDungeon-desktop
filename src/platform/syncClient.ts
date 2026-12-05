@@ -3,12 +3,14 @@ import {
   DEFAULT_WEBDAV_SERVER,
   normalizeWebDavConfig,
   readWebDavSyncState,
-  syncWithWebDav,
-  testWebDav,
   type WebDavConfig,
-  type WebDavSyncResult,
   type WebDavSyncState,
 } from '@/data/transfer/webdavSync';
+import {
+  syncIncremental,
+  testIncrementalWebDav,
+  type IncrementalSyncResult,
+} from '@/data/transfer/incrementalSync';
 import { makeCommandContext } from './appContext';
 import { getDatabase } from './db';
 import { storage } from './storage';
@@ -48,16 +50,16 @@ export function clearWebDavConfig(): void {
 export async function testWebDavConnection(
   config: WebDavConfig,
 ): Promise<{ folderReady: boolean; fileExists: boolean }> {
-  return testWebDav({
+  return testIncrementalWebDav({
     config,
     request: (init) => webdavRequest(init, config),
   });
 }
 
-export async function runWebDavSync(): Promise<WebDavSyncResult> {
+export async function runWebDavSync(): Promise<IncrementalSyncResult> {
   const config = readWebDavConfig();
   const db = await getDatabase();
-  return syncWithWebDav({
+  return syncIncremental({
     db,
     ctx: makeCommandContext(),
     config,

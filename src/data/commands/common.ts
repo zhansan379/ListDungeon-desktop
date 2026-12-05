@@ -93,12 +93,16 @@ export async function insertEvent(
 
 export async function enqueue(
   tx: RawSql,
-  kind: 'event' | 'entity',
+  kind: 'event' | 'entity' | 'tag_delete',
   refId: string,
   now: number,
 ): Promise<void> {
   await tx.exec(
-    `INSERT OR IGNORE INTO outbox(id, kind, ref_id, created_at) VALUES (?,?,?,?)`,
+    `INSERT INTO outbox(id, kind, ref_id, created_at) VALUES (?,?,?,?)
+     ON CONFLICT(id) DO UPDATE SET
+       created_at = excluded.created_at,
+       attempts = 0,
+       last_error = NULL`,
     [`${kind}:${refId}`, kind, refId, now],
   );
 }
