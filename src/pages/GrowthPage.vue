@@ -218,8 +218,8 @@ onMounted(() => {
                 {{ t('growth.studyRhythm') }}
                 <span class="panel-hint">{{ t('growth.last30') }}</span>
               </div>
-              <StudyChart v-if="hasStudy" :days="data.study" :today="today" />
-              <div v-else class="growth-empty">
+              <StudyChart :days="data.study" :today="today" />
+              <div v-if="!hasStudy" class="growth-empty">
                 <span>{{ labels.emptyStudyRecords }}</span>
                 <PixelButton variant="ghost" size="sm" @click="go('/skills')">
                   {{ labels.goDeckLibrary }}
@@ -240,11 +240,8 @@ onMounted(() => {
                   }}
                 </span>
               </div>
-              <MemoryCurveChart
-                v-if="memoryCurve.points.length > 0"
-                :curve="memoryCurve"
-              />
-              <div v-else class="growth-empty">
+              <MemoryCurveChart :curve="memoryCurve" />
+              <div v-if="memoryCurve.points.length === 0" class="growth-empty">
                 <span>{{ t('growth.curveEmpty') }}</span>
                 <PixelButton variant="ghost" size="sm" @click="go('/review')">
                   {{ t('growth.goReview') }}

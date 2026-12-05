@@ -338,9 +338,16 @@ function latestDateInMonth(month: string): string {
   return latest;
 }
 
+/** 待办日历即使没有任务也保留日历本体，空态只作为日历下方的说明。 */
+const showEmptyCalendar = computed(
+  () => props.mode === 'calendar' && props.dateMode === 'due',
+);
+
 function defaultDateForMonth(month: string): string {
   if (monthOf(today) === month && tasksOnDate(today).length > 0) return today;
-  return latestDateInMonth(month);
+  const latest = latestDateInMonth(month);
+  if (latest) return latest;
+  return showEmptyCalendar.value && monthOf(today) === month ? today : '';
 }
 
 function moveMonth(delta: number): void {
@@ -373,6 +380,12 @@ watch(
   () => {
     const months = monthsWithTasks();
     if (months.length === 0) {
+      // 待办日历无数据时停在当前月并选中今天，方便直接往当天快速添加。
+      if (showEmptyCalendar.value) {
+        if (!visibleMonth.value) visibleMonth.value = today.slice(0, 7);
+        if (!selectedDate.value) selectedDate.value = today;
+        return;
+      }
       visibleMonth.value = '';
       selectedDate.value = '';
       return;
@@ -418,7 +431,10 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
 
 <template>
   <div class="quest-archive">
-    <div v-if="tasksByDate.size === 0" class="archive-empty">
+    <div
+      v-if="tasksByDate.size === 0 && !showEmptyCalendar"
+      class="archive-empty"
+    >
       <div class="archive-empty-title">{{ emptyTitle }}</div>
       <div v-if="!props.filtered">{{ emptyHint }}</div>
     </div>
@@ -550,7 +566,12 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
         </div>
       </div>
 
-      <div v-if="selectedTasks.length > 0" class="archive-selected">
+      <div v-if="tasksByDate.size === 0" class="archive-empty is-inline">
+        <div class="archive-empty-title">{{ emptyTitle }}</div>
+        <div v-if="!props.filtered">{{ emptyHint }}</div>
+      </div>
+
+      <div v-else-if="selectedTasks.length > 0" class="archive-selected">
         <div class="archive-group-head">
           <span class="archive-date">{{ dateLabel(selectedDate) }}</span>
           <span class="archive-count">{{ selectedTasks.length }}</span>
@@ -627,6 +648,11 @@ function onRowMenu(task: TaskListItem, event: MouseEvent): void {
 .archive-empty-title {
   font-size: var(--ld-fs-body);
   color: var(--ld-text-soft);
+}
+
+/* 日历下方保留空态说明，不再用空白页替换整块日历。 */
+.archive-empty.is-inline {
+  padding: 16px 12px 8px;
 }
 
 .archive-calendar {
