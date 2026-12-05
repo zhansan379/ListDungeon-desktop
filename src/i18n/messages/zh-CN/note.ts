@@ -50,6 +50,8 @@ const note = {
   groupDeleteTitle: '删除分组「{name}」？',
   groupDeleteBody: '组内便签会移到「未分组」，不会被删除。',
   groupNamePlaceholder: '分组名称',
+  laneAdd: '在「{name}」中新建便签',
+  laneMenu: '分组操作',
   moveTo: '移动到',
   disabled: '便签已在设置中关闭。',
   settings: '便签',

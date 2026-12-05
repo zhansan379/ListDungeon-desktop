@@ -13,13 +13,17 @@ import { pickImageAsDataUrl } from '@/platform/image';
 import { sanitizeNoteHtml } from '@/utils/noteHtml';
 import { useI18n } from '@/i18n';
 
-const props = defineProps<{ note: NoteRow }>();
+const props = withDefaults(
+  defineProps<{ note: NoteRow; closable?: boolean }>(),
+  { closable: false },
+);
 
 const emit = defineEmits<{
   content: [noteId: string, html: string];
   flush: [];
   color: [color: NoteColor];
   openList: [];
+  close: [];
   remove: [];
 }>();
 
@@ -695,6 +699,7 @@ onUnmounted(() => {
       contenteditable="true"
       role="textbox"
       aria-multiline="true"
+      data-autofocus
       :aria-label="t('note.editorLabel')"
       :data-placeholder="t('note.placeholder')"
       spellcheck="false"
@@ -821,6 +826,18 @@ onUnmounted(() => {
       </button>
       <span class="note-tool-spacer" />
       <button
+        v-if="closable"
+        type="button"
+        class="note-tool"
+        :aria-label="t('common.close')"
+        :title="t('common.close')"
+        @mousedown.prevent
+        @click="emit('close')"
+      >
+        <PixelIcon name="close" :size="18" aria-hidden="true" />
+      </button>
+      <button
+        v-else
         type="button"
         class="note-tool"
         :aria-label="t('note.list')"

@@ -50,6 +50,8 @@ const note = {
   groupDeleteTitle: 'Delete group "{name}"?',
   groupDeleteBody: 'Notes in it move to Ungrouped; they are not deleted.',
   groupNamePlaceholder: 'Group name',
+  laneAdd: 'New note in {name}',
+  laneMenu: 'Group actions',
   moveTo: 'Move to',
   disabled: 'Notes are turned off in Settings.',
   settings: 'Notes',
