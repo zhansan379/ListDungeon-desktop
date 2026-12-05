@@ -35,6 +35,8 @@ export async function resizeFloatingWidget(height: number): Promise<void> {
     win.outerPosition(),
     currentMonitor(),
   ]);
+  // capabilities 必须包含 core:window:allow-set-size：缺权限时这里静默失败，
+  // 窗口保持任务列表高度，透明区域会继续拦截下方点击。
   await win.setSize(new LogicalSize(FLOATING_WIDGET_WIDTH, target));
   if (!monitor) return;
   const bottom = monitor.workArea.position.y + monitor.workArea.size.height;
