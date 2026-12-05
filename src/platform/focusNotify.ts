@@ -1,4 +1,5 @@
 import { isTauri, sendSystemNotification } from './notification';
+import { t } from '@/i18n';
 
 /** 专注相关通知：桌面端用系统通知兜底；计时本身仍由 store 驱动。 */
 const scheduled = new Map<string, { at: number; cancel: () => void }>();
@@ -50,8 +51,8 @@ export function scheduleRestReminder(
   schedule({
     id: `focus-rest-${timerId}`,
     at,
-    title: '可以休息了',
-    body: `「${title.slice(0, 40)}」已完成计划时长`,
+    title: t('focus.notify.canRest'),
+    body: t('focus.notify.restBody', { title: title.slice(0, 40) }),
   });
 }
 
@@ -68,8 +69,8 @@ export function scheduleBreakEnd(
   schedule({
     id: `focus-break-${timerId}`,
     at,
-    title: '休息结束',
-    body: `「${title.slice(0, 40)}」休息好了，回来继续吧`,
+    title: t('focus.notify.restEnded'),
+    body: t('focus.notify.restEndedBody', { title: title.slice(0, 40) }),
   });
 }
 

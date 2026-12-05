@@ -6,6 +6,11 @@ import { parseTaskTags } from '@/domain/taskMeta';
 import { useTaskTags } from '@/composables/useTaskTags';
 import { parseQuadrant } from '@/domain/quadrant';
 import { formatDayLabel, xpOfDifficulty } from '@/ui/display';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
+
+const { t } = useI18n();
+const { showXp } = useUiMode();
 
 const props = withDefaults(
   defineProps<{
@@ -84,14 +89,32 @@ function onMenu(event: MouseEvent): void {
     @click="onRowClick"
     @contextmenu.prevent="onMenu"
   >
+    <span
+      v-if="quadrant"
+      class="quadrant-bar"
+      :class="`is-${quadrant}`"
+      aria-hidden="true"
+    />
     <button
       type="button"
       class="check"
       :class="{ 'is-checked': visuallyDone }"
       role="checkbox"
       :aria-checked="visuallyDone"
-      :aria-label="completing ? '正在完成任务' : done ? '撤销完成' : '标记完成'"
-      :title="completing ? '正在完成' : done ? '撤销完成' : '标记完成'"
+      :aria-label="
+        completing
+          ? t('quest.taskRow.completing')
+          : done
+            ? t('quest.taskRow.undoComplete')
+            : t('quest.taskRow.complete')
+      "
+      :title="
+        completing
+          ? t('quest.taskRow.completingTitle')
+          : done
+            ? t('quest.taskRow.undoComplete')
+            : t('quest.taskRow.complete')
+      "
       :disabled="completing"
       @click="onCheck"
       @dblclick.stop
@@ -109,7 +132,7 @@ function onMenu(event: MouseEvent): void {
         class="task-main"
         role="button"
         tabindex="0"
-        :aria-label="`选择任务：${task.title}`"
+        :aria-label="t('quest.taskRow.selectAria', { title: task.title })"
         @keydown.enter.prevent="emit('select', task)"
         @keydown.space.prevent="emit('select', task)"
       >
@@ -138,8 +161,8 @@ function onMenu(event: MouseEvent): void {
           class="task-step"
           :aria-label="
             step.done === 1
-              ? `撤销完成步骤：${step.title}`
-              : `完成步骤：${step.title}`
+              ? t('quest.taskRow.stepUndoAria', { title: step.title })
+              : t('quest.taskRow.stepDoneAria', { title: step.title })
           "
           @click.stop="emit('stepToggle', step.id)"
         >
@@ -156,13 +179,13 @@ function onMenu(event: MouseEvent): void {
           </span>
         </button>
         <span v-if="moreSteps > 0" class="step-more">
-          还有 {{ moreSteps }} 步
+          {{ t('quest.taskRow.moreSteps', { count: moreSteps }) }}
         </span>
       </div>
     </div>
 
-    <span v-if="completing" class="task-xp is-float">+{{ xp }}</span>
-    <span v-else-if="done" class="task-xp">已完成</span>
+    <span v-if="showXp && completing" class="task-xp is-float">+{{ xp }}</span>
+    <span v-else-if="done" class="task-xp">{{ t('quest.index.done') }}</span>
   </div>
 </template>
 
@@ -180,6 +203,32 @@ function onMenu(event: MouseEvent): void {
 .task-body {
   flex: 1;
   min-width: 0;
+}
+
+/* 任务条左侧的象限色条：红 / 蓝 / 黄 / 灰 */
+.quadrant-bar {
+  flex-shrink: 0;
+  width: 3px;
+  height: 18px;
+  margin-top: 2px;
+  background-color: var(--ld-q4);
+  border-radius: 999px;
+}
+
+.quadrant-bar.is-q1 {
+  background-color: var(--ld-q1);
+}
+
+.quadrant-bar.is-q2 {
+  background-color: var(--ld-q2);
+}
+
+.quadrant-bar.is-q3 {
+  background-color: var(--ld-q3);
+}
+
+.quadrant-bar.is-q4 {
+  background-color: var(--ld-q4);
 }
 
 .task-main {
@@ -281,19 +330,22 @@ function onMenu(event: MouseEvent): void {
   color: var(--ld-faint);
 }
 
-:global(.theme-adaptly.ld-page) .task-row.is-done .task-note,
-:global(.theme-adaptly.ld-page) .task-row.is-done .task-due,
-:global(.theme-adaptly.ld-page) .task-row.is-done .step-title {
-  color: rgba(255, 255, 255, 0.78);
+/* 注意：:global() 必须包住整条选择器，否则编译后只保留括号内的部分。 */
+:global(.theme-adaptly.ld-page .task-row.is-done .task-note),
+:global(.theme-adaptly.ld-page .task-row.is-done .task-due),
+:global(.theme-adaptly.ld-page .task-row.is-done .step-title) {
+  color: rgba(255, 255, 255, 0.9);
 }
 
-:global(.theme-adaptly.ld-page) .task-row.is-done .step-check {
-  border-color: rgba(255, 255, 255, 0.6);
-  background-color: rgba(255, 255, 255, 0.16);
+:global(.theme-adaptly.ld-page .task-row.is-done .step-check) {
+  border-color: rgba(255, 255, 255, 0.72);
+  background-color: rgba(255, 255, 255, 0.18);
 }
 
-:global(.theme-adaptly.ld-page) .task-row.is-done .step-check.is-done {
+/* 已完成行内的子任务勾选：白底上要画蓝勾，否则白勾叠白底看不见。 */
+:global(.theme-adaptly.ld-page .task-row.is-done .step-check.is-done) {
   background-color: #ffffff;
+  color: #4357f8;
 }
 
 .task-row.is-dragging {

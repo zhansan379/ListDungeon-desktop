@@ -15,6 +15,8 @@ export interface TaskRow {
   tags: string;
   /** 四象限：q1-q4；NULL = 未分类 */
   quadrant: string | null;
+  /** 任务色：创建时随机分配，日历里用于区分任务 */
+  color: string;
   /** 开始日期：到这天任务才进入待完成；NULL = 立即待办 */
   start_at: number | null;
   due_at: number | null;

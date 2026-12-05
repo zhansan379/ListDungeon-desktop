@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
 import { isTauri } from '@/platform/notification';
+import { useI18n } from '@/i18n';
 
+const { t } = useI18n();
 const desktop = isTauri();
 const maximized = ref(false);
 let unlisten: (() => void) | null = null;
@@ -89,8 +91,8 @@ onUnmounted(() => {
       <button
         type="button"
         class="window-btn"
-        aria-label="最小化"
-        title="最小化"
+        :aria-label="t('shell.minimize')"
+        :title="t('shell.minimize')"
         @click.stop="minimize"
       >
         <span class="win-glyph is-minimize" aria-hidden="true" />
@@ -98,8 +100,8 @@ onUnmounted(() => {
       <button
         type="button"
         class="window-btn"
-        :aria-label="maximized ? '还原' : '最大化'"
-        :title="maximized ? '还原' : '最大化'"
+        :aria-label="maximized ? t('shell.restore') : t('shell.maximize')"
+        :title="maximized ? t('shell.restore') : t('shell.maximize')"
         @click.stop="toggleMaximize"
       >
         <span
@@ -111,8 +113,8 @@ onUnmounted(() => {
       <button
         type="button"
         class="window-btn is-close"
-        aria-label="关闭"
-        title="关闭到托盘"
+        :aria-label="t('shell.close')"
+        :title="t('shell.closeToTray')"
         @click.stop="close"
       >
         <span class="win-glyph is-close" aria-hidden="true" />

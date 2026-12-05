@@ -10,6 +10,7 @@ import {
   shiftLocalDate,
 } from '@/domain/time';
 import { MOCK_ENABLED, MOCK_SEED_VERSION } from './config';
+import { currentLocale } from '@/i18n';
 
 const APP_VERSION = '0.1.0-mock';
 
@@ -54,7 +55,7 @@ interface EventSeed {
   payload?: unknown;
 }
 
-const TASKS: TaskSeed[] = [
+const TASKS_ZH: TaskSeed[] = [
   {
     id: 'mock-task-long',
     title:
@@ -294,6 +295,261 @@ const TASKS: TaskSeed[] = [
   },
 ];
 
+const TASKS_EN: TaskSeed[] = [
+  {
+    id: 'mock-task-long',
+    title:
+      'Turn Chapter 6 of CSAPP into reviewable flashcards — memory hierarchy, hit rate, locality, write-back vs write-through, plus practice problems',
+    note: 'Chapter 6 is concept-heavy, so do not try to write the whole notebook at once. Start with three threads: why caches work, how locality is exploited, and what each write policy costs. Then give every concept one self-test card. Only do the exercises in 6.4, and write down why you got a problem wrong instead of copying the answer.',
+    difficulty: 'hard',
+    tags: ['Study', 'CSAPP', 'Memory', 'Long-term'],
+    quadrant: 'q1',
+    due: { offset: 0, hour: 20 },
+    remind: { offset: 0, hour: 19 },
+    repeat: 'weekly',
+    created: { offset: -6, hour: 9 },
+    steps: [
+      {
+        title:
+          'Extract the key ideas: cache, locality, write-back / write-through, hit rate and miss penalty',
+        done: true,
+      },
+      {
+        title:
+          'Write two Q&A cards per concept — one answerable question on the front, one example on the back',
+      },
+      {
+        title:
+          'Work through the 6.4 exercises and record the cause of each mistake in one sentence',
+      },
+    ],
+  },
+  {
+    id: 'mock-task-mail',
+    title: "Write a team email about next sprint's scope",
+    note: 'Call out what was cut and why.',
+    difficulty: 'normal',
+    tags: ['Work'],
+    quadrant: 'q2',
+    due: { offset: 1, hour: 18 },
+    created: { offset: -5, hour: 10 },
+  },
+  {
+    id: 'mock-task-url',
+    title:
+      'Reply to Sarah about the Q4 roadmap sync — include the revised timeline, the open questions from last Friday, and the link to the shared doc',
+    note: 'Reference: https://example.com/workspace/roadmap/q4/very/long/path/that/should/wrap/nicely?utm_source=email&utm_medium=thread&utm_campaign=q4-roadmap-sync-2026',
+    difficulty: 'easy',
+    tags: ['Work', 'Followup'],
+    quadrant: 'q2',
+    due: { offset: 2, hour: 12 },
+    created: { offset: -4, hour: 11 },
+  },
+  {
+    id: 'mock-task-reading',
+    title: 'Read 20 pages a day',
+    note: 'It is fine not to finish; just keep opening the book every day.',
+    difficulty: 'easy',
+    tags: ['Reading'],
+    quadrant: 'q2',
+    due: { offset: 0, hour: 22 },
+    repeat: 'daily',
+    created: { offset: -30, hour: 8 },
+  },
+  {
+    id: 'mock-task-design',
+    title:
+      'Review the design spec: home empty, loading, error and long-text overflow states',
+    note: 'Screenshot each state and mark the edge cases engineering needs to handle. Long text should cover Chinese, English, URLs, emoji and long digit runs.',
+    difficulty: 'normal',
+    tags: ['Design', 'Edge cases'],
+    quadrant: 'q2',
+    due: { offset: 3, hour: 17 },
+    created: { offset: -3, hour: 14 },
+    steps: [
+      { title: 'Empty: no tasks, no decks, no favorites', done: true },
+      { title: 'Loading: first-screen skeleton and busy buttons', done: true },
+      {
+        title:
+          'Error: database open, import and notification permission failures',
+      },
+      {
+        title:
+          'Long text: titles, notes, tags, chapter names, card fronts and backs',
+      },
+      {
+        title:
+          'Collect the screenshots into one doc and add “where is this most likely to break?” under each',
+      },
+    ],
+  },
+  {
+    id: 'mock-task-unbroken',
+    title:
+      'Triage https://example.com/a/very/long/path/that/keeps/going/and/going/until/it/definitely/wraps?query=abcdefghijklmnopqrstuvwxyz0123456789',
+    difficulty: 'normal',
+    due: null,
+    created: { offset: -2, hour: 15 },
+  },
+  {
+    id: 'mock-task-bills',
+    title: 'Pay the utility bills',
+    difficulty: 'easy',
+    tags: ['Life'],
+    quadrant: 'q3',
+    due: { offset: -1, hour: 12 },
+    remind: { offset: -1, hour: 9 },
+    created: { offset: -8, hour: 9 },
+  },
+  {
+    id: 'mock-task-emoji',
+    title:
+      '🧪 Check how “long text + emoji + digits 1234567890” wraps in a card, and whether many tags push the title down',
+    note: 'This note is deliberately long: first some English, then 一段中文, then a URL-like token https://example.com/abcdefghijklmnopqrstuvwxyz0123456789, and finally a run of emoji 🧪🧱🪄✨.',
+    difficulty: 'normal',
+    tags: ['Testing', 'UI', 'Long text', 'Edge cases'],
+    quadrant: 'q4',
+    due: { offset: 4, hour: 16 },
+    created: { offset: -1, hour: 16 },
+  },
+  {
+    id: 'mock-task-minimal',
+    title: 'Title only, no note and no tags',
+    difficulty: 'easy',
+    due: null,
+    created: { offset: 0, hour: 8 },
+  },
+  {
+    id: 'mock-task-done-1',
+    title:
+      "Finish today's most important thing: write the quarterly review as 3 actionable conclusions",
+    difficulty: 'normal',
+    tags: ['Review'],
+    due: { offset: 0, hour: 9 },
+    status: 'done',
+    created: { offset: -2, hour: 9 },
+    completed: { offset: 0, hour: 9, minute: 10, xp: 20 },
+    steps: [
+      { title: 'List three things this quarter went well', done: true },
+      {
+        title: 'Write a “continue / stop” call for each of them',
+        done: true,
+      },
+    ],
+  },
+  {
+    id: 'mock-task-done-2',
+    title: 'Clear the inbox and archive 20 emails',
+    difficulty: 'easy',
+    tags: ['Inbox'],
+    due: { offset: 0, hour: 10 },
+    status: 'done',
+    created: { offset: -1, hour: 8 },
+    completed: { offset: 0, hour: 10, minute: 20, xp: 10 },
+  },
+  {
+    id: 'mock-task-done-3',
+    title: 'Draft a one-page product roadmap: must do / can wait / not now',
+    difficulty: 'hard',
+    tags: ['Product'],
+    due: { offset: 0, hour: 14 },
+    status: 'done',
+    created: { offset: -1, hour: 9 },
+    completed: { offset: 0, hour: 14, minute: 30, xp: 40 },
+  },
+  {
+    id: 'mock-task-done-4',
+    title: "Tidy last week's meeting notes and share with three teammates",
+    difficulty: 'normal',
+    tags: ['Meeting'],
+    due: { offset: -1, hour: 18 },
+    status: 'done',
+    created: { offset: -3, hour: 10 },
+    completed: { offset: -1, hour: 18, minute: 5, xp: 20 },
+    steps: [
+      { title: 'Fill in decisions and action owners', done: true },
+      {
+        title: 'Split actions into independently completable items',
+        done: true,
+      },
+    ],
+  },
+  {
+    id: 'mock-task-done-5',
+    title: 'Stretch for 10 minutes every day',
+    difficulty: 'easy',
+    tags: ['Health'],
+    due: { offset: -1, hour: 21 },
+    repeat: 'daily',
+    status: 'done',
+    created: { offset: -20, hour: 21 },
+    completed: { offset: -1, hour: 21, minute: 15, xp: 10 },
+  },
+  {
+    id: 'mock-task-done-6',
+    title: "Turn last week's reading notes into searchable excerpts",
+    difficulty: 'normal',
+    tags: ['Study', 'Long-term'],
+    due: { offset: -8, hour: 21 },
+    status: 'done',
+    created: { offset: -12, hour: 9 },
+    completed: { offset: -8, hour: 21, minute: 40, xp: 20 },
+  },
+  {
+    id: 'mock-task-done-7',
+    title: 'Write a README for the old project: setup, structure, gotchas',
+    difficulty: 'hard',
+    tags: ['Work', 'Docs'],
+    due: { offset: -15, hour: 18 },
+    status: 'done',
+    created: { offset: -20, hour: 10 },
+    completed: { offset: -15, hour: 18, minute: 20, xp: 40 },
+  },
+  {
+    id: 'mock-task-done-8',
+    title: 'Replace the water bottle I have used for three years',
+    difficulty: 'easy',
+    tags: ['Life'],
+    due: null,
+    status: 'done',
+    created: { offset: -25, hour: 20 },
+    completed: { offset: -24, hour: 12, minute: 5, xp: 10 },
+  },
+  {
+    id: 'mock-task-done-9',
+    title: 'Monthly review: which three things are worth continuing',
+    difficulty: 'normal',
+    tags: ['Review', 'Life'],
+    due: { offset: -34, hour: 21 },
+    status: 'done',
+    created: { offset: -36, hour: 9 },
+    completed: { offset: -33, hour: 21, minute: 30, xp: 20 },
+    steps: [
+      { title: 'List three things finished this month', done: true },
+      { title: 'Mark the one most worth continuing next month', done: true },
+    ],
+  },
+  {
+    id: 'mock-task-future-1',
+    title: 'Send the weekly report to the team tomorrow morning',
+    difficulty: 'normal',
+    tags: ['Work'],
+    due: { offset: 1, hour: 9 },
+    repeat: 'weekly',
+    created: { offset: -2, hour: 9 },
+  },
+  {
+    id: 'mock-task-future-2',
+    title:
+      "Review this week's flashcards the day after tomorrow and pick the three still fuzzy",
+    difficulty: 'easy',
+    tags: ['Study', 'Review'],
+    due: { offset: 2, hour: 20 },
+    repeat: 'weekly',
+    created: { offset: -1, hour: 20 },
+  },
+];
+
 function isRepeating(rule: string | undefined): boolean {
   return Boolean(rule && rule !== 'none' && rule !== 'custom');
 }
@@ -303,14 +559,18 @@ async function clearMockRows(tx: RawSql): Promise<void> {
     "DELETE FROM task_step WHERE id LIKE 'mock-%' OR task_id LIKE 'mock-%'",
     "DELETE FROM task_completion WHERE id LIKE 'mock-%' OR task_id LIKE 'mock-%'",
     "DELETE FROM task WHERE id LIKE 'mock-%'",
+    'DELETE FROM task_tag',
     "DELETE FROM memory_state WHERE card_id LIKE 'mock-%'",
     "DELETE FROM review WHERE id LIKE 'mock-%'",
     "DELETE FROM card WHERE id LIKE 'mock-%'",
     "DELETE FROM deck WHERE id LIKE 'mock-%'",
     "DELETE FROM action_event WHERE event_id LIKE 'mock-%' OR (source_type = 'task' AND source_id LIKE 'mock-%')",
+    "DELETE FROM focus_session WHERE id LIKE 'mock-%'",
+    "DELETE FROM focus_break WHERE id LIKE 'mock-%'",
     "DELETE FROM outbox WHERE id LIKE 'mock-%'",
     'DELETE FROM daily_stat',
     "DELETE FROM meta WHERE key = 'mock_seed_version'",
+    "DELETE FROM meta WHERE key = 'mock_seed_locale'",
   ];
   for (const statement of statements) {
     await tx.exec(statement);
@@ -332,12 +592,20 @@ async function upsertMeta(
 export async function maybeSeedMockData(db: AppDatabase): Promise<void> {
   if (!MOCK_ENABLED) return;
 
-  const seeded = await db.read((tx) =>
-    tx.get<{ value: string }>(
+  const seeded = await db.read(async (tx) => ({
+    version: await tx.get<{ value: string }>(
       "SELECT value FROM meta WHERE key = 'mock_seed_version'",
     ),
-  );
-  if (Number(seeded?.value) === MOCK_SEED_VERSION) return;
+    locale: await tx.get<{ value: string }>(
+      "SELECT value FROM meta WHERE key = 'mock_seed_locale'",
+    ),
+  }));
+  if (
+    Number(seeded.version?.value) === MOCK_SEED_VERSION &&
+    seeded.locale?.value === currentLocale()
+  ) {
+    return;
+  }
 
   try {
     await seedMockData(db);
@@ -350,6 +618,8 @@ async function seedMockData(db: AppDatabase): Promise<void> {
   const now = Date.now();
   const tz = getDeviceTimeZone();
   const today = localDate(now, tz);
+  const locale = currentLocale();
+  const tasks = locale === 'en-US' ? TASKS_EN : TASKS_ZH;
 
   const at = (offset: number, hour: number, minute = 0): Moment => {
     const date = shiftLocalDate(today, offset);
@@ -401,7 +671,7 @@ async function seedMockData(db: AppDatabase): Promise<void> {
 
     // 任务 -----------------------------------------------------------------
     let openOrder = 0;
-    for (const task of TASKS) {
+    for (const task of tasks) {
       const createdAt = at(
         task.created.offset,
         task.created.hour,
@@ -506,11 +776,99 @@ async function seedMockData(db: AppDatabase): Promise<void> {
       }
     }
 
+    // 专注记录：让成长页的专注统计与经验来源有内容。
+    const focusTask =
+      locale === 'en-US' ? 'Read 20 pages a day' : '每日阅读 20 页';
+    const focusTag = locale === 'en-US' ? 'Reading' : '阅读';
+    const focusSeeds = [
+      {
+        offset: 0,
+        hour: 8,
+        minute: 40,
+        minutes: 25,
+        planned: 25,
+        mode: 'countdown',
+      },
+      {
+        offset: -1,
+        hour: 9,
+        minute: 10,
+        minutes: 45,
+        planned: 45,
+        mode: 'countdown',
+      },
+      {
+        offset: -2,
+        hour: 20,
+        minute: 0,
+        minutes: 52,
+        planned: 45,
+        mode: 'countdown',
+      },
+      {
+        offset: -4,
+        hour: 14,
+        minute: 20,
+        minutes: 35,
+        planned: 0,
+        mode: 'stopwatch',
+      },
+    ];
+    for (let index = 0; index < focusSeeds.length; index += 1) {
+      const seed = focusSeeds[index];
+      if (!seed) continue;
+      const startedAt = at(seed.offset, seed.hour, seed.minute).ms;
+      const durationMs = seed.minutes * 60_000;
+      const endedAt = startedAt + durationMs;
+      const overtimeMs =
+        seed.mode === 'countdown' && seed.planned > 0
+          ? Math.max(0, durationMs - seed.planned * 60_000)
+          : 0;
+      const sessionId = `mock-focus-${index + 1}`;
+      await tx.exec(
+        `INSERT INTO focus_session (
+           id, task_id, task_title, tags, mode, planned_ms, started_at, ended_at,
+           duration_ms, segments, local_date, tz, completed, overtime_ms,
+           suggested_break_ms, created_at, updated_at, updated_by, deleted_at, rev
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,1)`,
+        [
+          sessionId,
+          'mock-task-reading',
+          focusTask,
+          JSON.stringify([focusTag]),
+          seed.mode,
+          seed.planned * 60_000,
+          startedAt,
+          endedAt,
+          durationMs,
+          JSON.stringify([{ start: startedAt, end: endedAt }]),
+          localDate(startedAt, tz),
+          tz,
+          seed.planned > 0 && durationMs >= seed.planned * 60_000 ? 1 : 0,
+          overtimeMs,
+          Math.round(durationMs / 5),
+          endedAt,
+          endedAt,
+          deviceId,
+        ],
+      );
+      await addEvent({
+        eventId: `mock-event-focus-${index + 1}`,
+        type: 'focus_completed',
+        sourceType: 'focus',
+        sourceId: sessionId,
+        dedupeKey: `focus:${sessionId}`,
+        xp: 5,
+        occurredAt: endedAt,
+        payload: { mock: true },
+      });
+    }
+
     // 闪卡学习：让成长页的「闪卡学习」柱状图有历史、新学习和未来到期预测 --
     const MOCK_DECK_ID = 'mock-deck-flashcards';
     const MOCK_CARD_TOTAL = 36;
     const MOCK_LEARNED_TARGET = 26;
-    const MOCK_TOPICS: Array<[string, string]> = [
+    const MOCK_TOPICS_ZH: Array<[string, string]> = [
       ['什么是间隔效应？', '分散复习比集中复习更容易形成长期记忆。'],
       ['缓存命中率怎么算？', '命中次数除以总访问次数。'],
       ['什么是局部性原理？', '程序倾向于访问刚访问过的数据和附近的地址。'],
@@ -532,19 +890,59 @@ async function seedMockData(db: AppDatabase): Promise<void> {
       ],
     ];
 
+    const MOCK_TOPICS_EN: Array<[string, string]> = [
+      [
+        'What is the spacing effect?',
+        'Spreading reviews over time builds stronger long-term memory than cramming.',
+      ],
+      [
+        'How do you calculate cache hit rate?',
+        'Hits divided by total accesses.',
+      ],
+      [
+        'What is the principle of locality?',
+        'Programs tend to access recently used data and nearby addresses.',
+      ],
+      [
+        'Write-back vs. write-through?',
+        'Write-back delays the main-memory write; write-through writes memory on every store.',
+      ],
+      [
+        'What is false sharing?',
+        'Threads modify different variables in the same cache line, so the line keeps invalidating.',
+      ],
+      [
+        'Why do indexes speed up queries?',
+        'They replace a full scan with an ordered B+ tree lookup and fewer random disk reads.',
+      ],
+      [
+        'What is regression testing?',
+        'Re-running existing checks after a change to confirm nothing broke.',
+      ],
+      [
+        'What does the TCP three-way handshake solve?',
+        'Both sides confirm send/receive capability and synchronize initial sequence numbers.',
+      ],
+      [
+        'What is idempotency?',
+        'Running the same request once or many times produces the same result.',
+      ],
+      [
+        'How do you evaluate review effectiveness?',
+        'Look at recall success when cards come due, not just whether today’s answer was right.',
+      ],
+    ];
+
+    const topics = locale === 'en-US' ? MOCK_TOPICS_EN : MOCK_TOPICS_ZH;
+    const deckName = locale === 'en-US' ? 'Mock flashcards' : 'Mock 闪卡练习';
+
     const deckCreatedAt = at(-24, 9, 0);
     await tx.exec(
       `INSERT INTO deck (
          id, name, parent_id, group_id, builtin_id, builtin_version,
          sort_order, created_at, updated_at, updated_by, deleted_at, rev
        ) VALUES (?,?,NULL,NULL,NULL,0,0,?,?,?,NULL,1)`,
-      [
-        MOCK_DECK_ID,
-        'Mock 闪卡练习',
-        deckCreatedAt.ms,
-        deckCreatedAt.ms,
-        deviceId,
-      ],
+      [MOCK_DECK_ID, deckName, deckCreatedAt.ms, deckCreatedAt.ms, deviceId],
     );
 
     interface MockCardState {
@@ -564,7 +962,7 @@ async function seedMockData(db: AppDatabase): Promise<void> {
 
     const mockCards: MockCardState[] = [];
     for (let index = 0; index < MOCK_CARD_TOTAL; index += 1) {
-      const topic = MOCK_TOPICS[index % MOCK_TOPICS.length] ?? ['', ''];
+      const topic = topics[index % topics.length] ?? ['', ''];
       const id = `mock-card-${String(index + 1).padStart(2, '0')}`;
       const createdAt = at(-24, 9, index % 60);
       await tx.exec(
@@ -849,7 +1247,13 @@ async function seedMockData(db: AppDatabase): Promise<void> {
       dedupeKey: 'mock-history:server-reconcile',
       xp: -12,
       occurredAt: reconcile.ms,
-      payload: { mock: true, reason: '模拟一次跨设备对账调整' },
+      payload: {
+        mock: true,
+        reason:
+          locale === 'en-US'
+            ? 'Simulated cross-device reconciliation'
+            : '模拟一次跨设备对账调整',
+      },
     });
 
     // 设置、待同步队列 -----------------------------------------------------
@@ -874,5 +1278,6 @@ async function seedMockData(db: AppDatabase): Promise<void> {
 
     await rebuildDailyStats(tx);
     await upsertMeta(tx, 'mock_seed_version', String(MOCK_SEED_VERSION));
+    await upsertMeta(tx, 'mock_seed_locale', locale);
   });
 }

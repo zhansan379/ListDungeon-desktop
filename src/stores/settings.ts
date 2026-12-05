@@ -11,6 +11,7 @@ import {
 import type { AppDatabase } from '@/data/sqlite/appDatabase';
 import { getDatabase } from '@/platform/db';
 import { messageOf } from '@/utils/error';
+import { t } from '@/i18n';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(value)));
@@ -32,7 +33,7 @@ export const useSettingsStore = defineStore('settings', () => {
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
 
   function showSaved(): void {
-    savedHint.value = '已保存';
+    savedHint.value = t('settings.saved');
     if (hintTimer) clearTimeout(hintTimer);
     hintTimer = setTimeout(() => {
       savedHint.value = '';

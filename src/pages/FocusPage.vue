@@ -23,11 +23,15 @@ import { completeFocusTask } from '@/platform/focusTask';
 import { confirmModal } from '@/platform/confirm';
 import { openFloatingWidget } from '@/platform/floatingWidget';
 import { messageOf } from '@/utils/error';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
 const focus = useFocusStore();
 const quest = useQuestStore();
 const router = useRouter();
 const { toast, showToast } = useToast();
+const { t } = useI18n();
+const { labels, showXp } = useUiMode();
 
 const {
   active,
@@ -47,7 +51,7 @@ const setupOpen = ref(false);
 const setupMode = ref<FocusMode>('countdown');
 const setupMinutes = ref(25);
 const setupTaskId = ref<string | null>(null);
-const setupTitle = ref('开始专注');
+const setupTitle = ref('');
 const setupLabel = ref('');
 /** 打开设置弹窗是为了换任务：确认后结算旧任务并重新计时 */
 const setupSwitch = ref(false);
@@ -76,13 +80,15 @@ const scene = computed(() => {
 
 const modeLabel = computed(() => {
   if (!active.value) {
-    if (lastBreak.value) return '休息结束';
-    if (lastResult.value) return '本轮结束';
-    return '专注';
+    if (lastBreak.value) return t('focus.page.breakEnded');
+    if (lastResult.value) return t('focus.page.roundEnded');
+    return t('focus.page.focus');
   }
-  if (phase.value === 'break') return '休息';
-  if (isFlow.value) return '心流';
-  return active.value.mode === 'countdown' ? '倒计时' : '正向计时';
+  if (phase.value === 'break') return t('focus.page.rest');
+  if (isFlow.value) return labels.value.flow;
+  return active.value.mode === 'countdown'
+    ? t('focus.page.countdown')
+    : t('focus.page.stopwatch');
 });
 
 const clock = computed(() => {
@@ -106,25 +112,29 @@ const currentTask = computed(
     active.value?.taskTitle ||
     lastBreak.value?.taskTitle ||
     lastResult.value?.taskTitle ||
-    '自由专注',
+    t('focus.page.freeFocus'),
 );
 
 const statusText = computed(() => {
   if (!active.value) return '';
-  if (!running.value) return '已暂停';
-  if (phase.value === 'break') return '休息中';
-  if (isFlow.value) return '心流中';
-  return '进行中';
+  if (!running.value) return t('focus.page.paused');
+  if (phase.value === 'break') return t('focus.page.onBreak');
+  if (isFlow.value) return labels.value.flowing;
+  return t('focus.page.running');
 });
 
 const metaText = computed(() => {
   if (view.value === 'flow') {
-    return `本轮已专注 ${formatFocusDuration(elapsedMs.value)} · 心流 ${formatClock(
-      overtimeMs.value,
-    )}`;
+    return t('focus.page.focusProgress', {
+      duration: formatFocusDuration(elapsedMs.value),
+      flow: labels.value.flow,
+      overtime: formatClock(overtimeMs.value),
+    });
   }
   if (view.value === 'break') {
-    return `本次休息 ${formatFocusDuration(active.value?.plannedMs ?? 0)}`;
+    return t('focus.page.breakPlanned', {
+      duration: formatFocusDuration(active.value?.plannedMs ?? 0),
+    });
   }
   return '';
 });
@@ -207,7 +217,7 @@ function openSetup(options: SetupOptions = {}): void {
   setupMode.value = options.mode ?? 'countdown';
   setupMinutes.value = options.minutes ?? 25;
   setupTaskId.value = options.taskId ?? null;
-  setupTitle.value = options.title ?? '开始专注';
+  setupTitle.value = options.title ?? t('focus.page.startFocus');
   setupLabel.value = options.startLabel ?? '';
   setupOpen.value = true;
 }
@@ -218,8 +228,8 @@ function openSwitch(): void {
   openSetup({
     taskId: null,
     switch: true,
-    title: '换任务',
-    startLabel: '换任务',
+    title: t('focus.page.switchTask'),
+    startLabel: t('focus.page.switchTask'),
   });
 }
 
@@ -230,7 +240,7 @@ async function startFromSetup(payload: {
   taskTitle: string;
   tags: string[];
 }): Promise<void> {
-  const taskTitle = payload.taskTitle || '自由专注';
+  const taskTitle = payload.taskTitle || t('focus.page.freeFocus');
   const started = setupSwitch.value
     ? await focus.switchTask({
         taskId: payload.taskId,
@@ -248,7 +258,11 @@ async function startFromSetup(payload: {
     setupOpen.value = false;
     taskDone.value = false;
   } else {
-    showToast(setupSwitch.value ? '现在不能换任务' : '已有进行中的专注');
+    showToast(
+      setupSwitch.value
+        ? t('focus.page.cannotSwitch')
+        : t('focus.page.alreadyFocusing'),
+    );
   }
 }
 
@@ -267,14 +281,14 @@ function again(): void {
       result?.mode === 'countdown' && result.plannedMs > 0
         ? Math.round(result.plannedMs / 60_000)
         : 25,
-    title: '再来一轮',
-    startLabel: '开始专注',
+    title: t('focus.page.again'),
+    startLabel: t('focus.page.startFocus'),
   });
 }
 
 async function takeBreak(): Promise<void> {
   const started = await focus.startBreak();
-  if (!started) showToast('现在还不能开始休息');
+  if (!started) showToast(t('focus.page.cannotRestNow'));
 }
 
 function togglePause(): void {
@@ -286,11 +300,12 @@ function togglePause(): void {
 async function finishWorkNow(): Promise<void> {
   if (!active.value || phase.value !== 'work') return;
   const ok = await confirmModal({
-    title: '结束本轮专注？',
-    content: `本轮已专注 ${formatFocusDuration(
-      elapsedMs.value,
-    )}，结束后会记录时长。`,
-    confirmText: '结束本轮',
+    title: t('focus.page.endFocusTitle'),
+    content: t('focus.page.endFocusContent', {
+      duration: formatFocusDuration(elapsedMs.value),
+      overtime: '',
+    }),
+    confirmText: t('focus.page.endRound'),
   });
   if (!ok) return;
   const result = await focus.finishWork('manual');
@@ -300,9 +315,11 @@ async function finishWorkNow(): Promise<void> {
 async function finishBreakNow(): Promise<void> {
   if (!active.value || phase.value !== 'break') return;
   const ok = await confirmModal({
-    title: '结束休息？',
-    content: `本次已休息 ${formatFocusDuration(elapsedMs.value)}，确定提前结束吗？`,
-    confirmText: '结束休息',
+    title: t('focus.page.endBreakTitle'),
+    content: t('focus.page.endBreakContent', {
+      duration: formatFocusDuration(elapsedMs.value),
+    }),
+    confirmText: t('focus.page.endBreak'),
   });
   if (!ok) return;
   await focus.skipBreak();
@@ -317,25 +334,29 @@ async function completeTaskWithCheck(taskId: string): Promise<boolean> {
     const database = await getDatabase();
     const detail = await getTaskDetail(database, taskId);
     if (!detail) {
-      showToast('任务不存在或已删除');
+      showToast(t('focus.page.taskMissing'));
       return false;
     }
     const pending = detail.stepCount - detail.stepDone;
     if (pending > 0) {
       const ok = await confirmModal({
-        title: '还有子步骤未完成',
-        content: `「${detail.title}」还有 ${pending} 个子步骤未勾选，仍要完成任务吗？`,
-        confirmText: '仍要完成',
+        title: t('focus.page.pendingStepsTitle'),
+        content: t('focus.page.pendingStepsContent', {
+          title: detail.title,
+          count: pending,
+        }),
+        confirmText: t('focus.page.completeAnyway'),
       });
       if (!ok) return false;
     }
 
     const result = await completeFocusTask(taskId);
     if (result.status === 'not_due') {
-      showToast('任务还没开始');
+      showToast(t('focus.page.taskNotStarted'));
       return false;
     }
-    if (result.status === 'completed') showToast(`+${result.xp} XP`);
+    if (result.status === 'completed')
+      showToast(labels.value.doneToast(result.xp));
     taskDone.value = true;
     void quest.refresh().catch(() => {});
     return true;
@@ -369,7 +390,7 @@ async function endCompletedRound(): Promise<void> {
 
 function toggleSound(): void {
   const enabled = focus.toggleSound();
-  showToast(enabled ? '专注声音已开启' : '专注声音已关闭');
+  showToast(enabled ? t('focus.page.soundOn') : t('focus.page.soundOff'));
 }
 
 async function openWidgetFocus(): Promise<void> {
@@ -428,37 +449,42 @@ onUnmounted(() => {
     <header class="focus-top">
       <button type="button" class="focus-back" @click="leave">
         <PixelIcon name="arrow-left" :size="16" aria-hidden="true" />
-        返回
+        {{ t('common.back') }}
       </button>
       <span class="focus-mode">{{ modeLabel }}</span>
       <button
         type="button"
         class="focus-widget"
-        title="显示桌面专注组件"
-        aria-label="显示桌面专注组件"
+        :title="t('focus.page.showWidget')"
+        :aria-label="t('focus.page.showWidget')"
         @click="openWidgetFocus"
       >
         <PixelIcon name="float" :size="13" aria-hidden="true" />
-        桌面组件
+        {{ t('focus.page.widget') }}
       </button>
       <button
         type="button"
         class="focus-sound"
         :class="{ 'is-off': !soundOn }"
+        :aria-label="t('focus.page.soundAria')"
         :aria-pressed="soundOn"
         @click="toggleSound"
       >
-        {{ soundOn ? '声音开' : '声音关' }}
+        {{
+          soundOn ? t('focus.page.soundOnShort') : t('focus.page.soundOffShort')
+        }}
       </button>
       <span class="focus-hint">
-        {{ active ? '空格 / Ctrl+Alt+P 暂停 · Esc 返回' : 'Esc 返回' }}
+        {{ active ? t('focus.page.hintActive') : t('focus.page.hintIdle') }}
       </span>
     </header>
 
     <div v-if="view === 'empty'" class="focus-result focus-empty">
-      <div class="result-eyebrow">NO ACTIVE SESSION</div>
-      <h1 class="result-title">现在没有进行中的专注</h1>
-      <PixelButton @click="openSetup()">开始专注</PixelButton>
+      <div class="result-eyebrow">{{ t('focus.page.eyebrowEmpty') }}</div>
+      <h1 class="result-title">{{ t('focus.page.noActive') }}</h1>
+      <PixelButton @click="openSetup()">
+        {{ t('focus.page.startFocus') }}
+      </PixelButton>
     </div>
 
     <div
@@ -470,7 +496,9 @@ onUnmounted(() => {
         {{ clock }}
       </div>
 
-      <div v-if="view === 'flow'" class="focus-flow-label">心流</div>
+      <div v-if="view === 'flow'" class="focus-flow-label">
+        {{ labels.flow }}
+      </div>
 
       <div v-else class="focus-progress">
         <div
@@ -485,56 +513,62 @@ onUnmounted(() => {
       </div>
 
       <div v-if="activeTaskDone" class="focus-done-hint">
-        <span>任务已完成</span>
+        <span>{{ t('focus.page.taskDone') }}</span>
         <PixelButton size="sm" variant="ghost" @click="endCompletedRound">
-          结束本轮
+          {{ t('focus.page.endRound') }}
         </PixelButton>
       </div>
 
       <div class="focus-controls">
         <PixelButton
           variant="ghost"
-          :title="`${running ? '暂停' : '继续'}（空格；Ctrl+Alt+P 全局）`"
+          :title="
+            t('focus.page.controlHint', {
+              action: running ? t('focus.page.pause') : t('focus.page.resume'),
+            })
+          "
           @click="togglePause"
         >
-          {{ running ? '暂停' : '继续' }}
+          {{ running ? t('focus.page.pause') : t('focus.page.resume') }}
         </PixelButton>
         <PixelButton v-if="canSwitchTask" variant="ghost" @click="openSwitch">
-          换任务
+          {{ t('focus.page.switchTask') }}
         </PixelButton>
         <PixelButton
           v-if="canCompleteActiveTask"
           variant="ghost"
           @click="completeActiveTask"
         >
-          完成任务
+          {{ t('focus.page.completeTask') }}
         </PixelButton>
         <PixelButton
           v-if="view === 'break'"
           variant="ghost"
           @click="finishBreakNow"
         >
-          结束休息
+          {{ t('focus.page.endBreak') }}
         </PixelButton>
         <PixelButton v-else variant="ghost" @click="finishWorkNow">
-          结束本轮
+          {{ t('focus.page.endRound') }}
         </PixelButton>
         <PixelButton
           v-if="view !== 'break' && suggestedBreak > 0"
           variant="ghost"
           @click="takeBreak"
         >
-          休息 {{ breakOfferText }}
+          {{ t('focus.page.restLabel', { duration: breakOfferText }) }}
         </PixelButton>
       </div>
     </div>
 
     <div v-else-if="view === 'done' && lastResult" class="focus-result">
-      <div class="result-eyebrow">SESSION COMPLETE</div>
-      <h1 class="result-title">这一轮结束了</h1>
-      <div class="result-task">{{ lastResult.taskTitle || '自由专注' }}</div>
+      <div class="result-eyebrow">{{ t('focus.page.eyebrowResult') }}</div>
+      <h1 class="result-title">{{ t('focus.page.resultDone') }}</h1>
+      <div class="result-task">
+        {{ lastResult.taskTitle || t('focus.page.freeFocus') }}
+      </div>
       <div v-if="lastResult.taskTitles.length > 1" class="result-note">
-        本轮共 {{ lastResult.taskTitles.length }} 个任务
+        {{ t('focus.page.taskCount', { count: lastResult.taskTitles.length }) }}
       </div>
 
       <div class="result-stats">
@@ -542,65 +576,85 @@ onUnmounted(() => {
           <div class="result-num">
             {{ minuteText(lastResult.durationMs) }}
           </div>
-          <div class="result-label">分钟</div>
+          <div class="result-label">{{ t('focus.page.minutesUnit') }}</div>
         </div>
         <div v-if="lastResult.overtimeMs > 0" class="result-stat">
           <div class="result-num">
             {{ formatFocusDuration(lastResult.overtimeMs) }}
           </div>
-          <div class="result-label">心流</div>
+          <div class="result-label">{{ labels.flowShort }}</div>
         </div>
-        <div class="result-stat">
+        <div v-if="showXp" class="result-stat">
           <div class="result-num">{{ lastResult.xp }}</div>
-          <div class="result-label">XP</div>
+          <div class="result-label">{{ t('common.xp') }}</div>
         </div>
         <div class="result-stat">
           <div class="result-num">
-            {{ lastResult.recorded ? '已记录' : '未记录' }}
+            {{
+              lastResult.recorded
+                ? t('focus.page.recorded')
+                : t('focus.page.unrecorded')
+            }}
           </div>
-          <div class="result-label">状态</div>
+          <div class="result-label">{{ t('focus.page.statusLabel') }}</div>
         </div>
       </div>
 
       <div class="result-actions">
         <PixelButton v-if="lastResult.suggestedBreakMs > 0" @click="takeBreak">
-          休息 {{ resultBreakText }}
+          {{ t('focus.page.restLabel', { duration: resultBreakText }) }}
         </PixelButton>
-        <PixelButton variant="ghost" @click="again">再来一轮</PixelButton>
+        <PixelButton variant="ghost" @click="again">
+          {{ t('focus.page.again') }}
+        </PixelButton>
         <PixelButton
           v-if="canCompleteTask"
           variant="ghost"
           @click="completeNow"
         >
-          完成任务
+          {{ t('focus.page.completeTask') }}
         </PixelButton>
-        <span v-else-if="taskDone" class="result-note">任务已完成</span>
-        <PixelButton variant="ghost" @click="leave">返回冒险任务</PixelButton>
+        <span v-else-if="taskDone" class="result-note">
+          {{ t('focus.page.taskDone') }}
+        </span>
+        <PixelButton variant="ghost" @click="leave">
+          {{ labels.backToTasks }}
+        </PixelButton>
       </div>
     </div>
 
     <div v-else-if="view === 'breakDone' && lastBreak" class="focus-result">
-      <div class="result-eyebrow">BREAK COMPLETE</div>
-      <h1 class="result-title">休息结束</h1>
-      <div class="result-task">{{ lastBreak.taskTitle || '自由专注' }}</div>
+      <div class="result-eyebrow">{{ t('focus.page.eyebrowBreak') }}</div>
+      <h1 class="result-title">{{ t('focus.page.breakEnded') }}</h1>
+      <div class="result-task">
+        {{ lastBreak.taskTitle || t('focus.page.freeFocus') }}
+      </div>
       <div class="result-stats">
         <div class="result-stat">
           <div class="result-num">
             {{ minuteText(lastBreak.durationMs) }}
           </div>
-          <div class="result-label">分钟</div>
+          <div class="result-label">{{ t('focus.page.minutesUnit') }}</div>
         </div>
         <div class="result-stat">
           <div class="result-num">
-            {{ lastBreak.completed ? '完成' : '提前结束' }}
+            {{
+              lastBreak.completed
+                ? t('focus.page.completed')
+                : t('focus.page.endedEarly')
+            }}
           </div>
-          <div class="result-label">状态</div>
+          <div class="result-label">{{ t('focus.page.statusLabel') }}</div>
         </div>
       </div>
 
       <div class="result-actions">
-        <PixelButton @click="again">继续专注</PixelButton>
-        <PixelButton variant="ghost" @click="leave">返回冒险任务</PixelButton>
+        <PixelButton @click="again">
+          {{ t('focus.page.continueFocus') }}
+        </PixelButton>
+        <PixelButton variant="ghost" @click="leave">
+          {{ labels.backToTasks }}
+        </PixelButton>
       </div>
     </div>
 

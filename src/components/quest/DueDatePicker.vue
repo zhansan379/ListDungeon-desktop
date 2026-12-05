@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import MiniCalendar from '@/components/quest/MiniCalendar.vue';
-import { DUE_QUICK_OPTIONS, type DueQuickKey } from '@/ui/taskPickerOptions';
+import { dueQuickOptions, type DueQuickKey } from '@/ui/taskPickerOptions';
 import { weekdayOf } from '@/domain/repeat';
 import { localDate, localDateToEpoch, shiftLocalDate } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
+import { useI18n } from '@/i18n';
 
-const props = withDefaults(defineProps<{ dueDate: string; label?: string }>(), {
-  label: '截止日期',
-});
+const props = defineProps<{ dueDate: string; label?: string }>();
 const emit = defineEmits<{ change: [date: string | null] }>();
 
+const { t } = useI18n();
 const zone = getTimeZone();
 const today = computed(() => localDate(Date.now(), zone));
+const quickOptions = computed(() => dueQuickOptions());
+const resolvedLabel = computed(() => props.label || t('quest.editor.dueDate'));
 
 function nextMonday(): string {
   const dow = weekdayOf(localDateToEpoch(today.value, 0, 0), zone);
@@ -27,7 +29,7 @@ function quickDate(key: DueQuickKey): string {
 }
 
 const activeQuick = computed(() => {
-  const target = DUE_QUICK_OPTIONS.find(
+  const target = quickOptions.value.find(
     (option) => quickDate(option.key) === props.dueDate,
   );
   return target?.key ?? '';
@@ -42,7 +44,7 @@ function apply(date: string | null): void {
   <div class="picker-panel">
     <div class="picker-quick">
       <button
-        v-for="option in DUE_QUICK_OPTIONS"
+        v-for="option in quickOptions"
         :key="option.key"
         type="button"
         class="quick-chip"
@@ -62,7 +64,7 @@ function apply(date: string | null): void {
       class="picker-item is-muted"
       @click="apply(null)"
     >
-      清除{{ label }}
+      {{ t('quest.editor.clearDate', { label: resolvedLabel }) }}
     </button>
   </div>
 </template>

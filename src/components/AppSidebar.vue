@@ -7,6 +7,8 @@ import { storage } from '@/platform/storage';
 import { useFocusStore } from '@/stores/focus';
 import { useQuestStore } from '@/stores/quest';
 import { formatClock, formatCountdown } from '@/domain/focus';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
 const COLLAPSE_KEY = 'listdungeon.sidebarCollapsed';
 
@@ -14,6 +16,8 @@ const route = useRoute();
 const router = useRouter();
 const quest = useQuestStore();
 const focus = useFocusStore();
+const { t } = useI18n();
+const { labels } = useUiMode();
 
 const { openTasks } = storeToRefs(quest);
 const {
@@ -30,14 +34,14 @@ const collapsed = ref(storage.get(COLLAPSE_KEY) === '1');
 const navItems = computed(() => [
   {
     path: '/quests',
-    label: '冒险任务',
+    label: labels.value.questsNav,
     icon: 'quest',
     count: openTasks.value.length,
   },
-  { path: '/skills', label: '技能书', icon: 'skill' },
-  { path: '/review', label: '复习', icon: 'play' },
-  { path: '/growth', label: '成长', icon: 'growth' },
-  { path: '/settings', label: '设置', icon: 'settings' },
+  { path: '/skills', label: labels.value.skillsNav, icon: 'skill' },
+  { path: '/review', label: labels.value.reviewNav, icon: 'play' },
+  { path: '/growth', label: labels.value.growthNav, icon: 'growth' },
+  { path: '/settings', label: labels.value.settingsNav, icon: 'settings' },
 ]);
 
 function isActive(path: string): boolean {
@@ -59,7 +63,7 @@ const focusClock = computed(() => {
 
 const focusTitle = computed(() =>
   collapsed.value
-    ? `${focusActive.value?.taskTitle || '专注中'} · ${focusClock.value}`
+    ? `${focusActive.value?.taskTitle || t('shell.focusing')} · ${focusClock.value}`
     : undefined,
 );
 
@@ -70,7 +74,7 @@ function openFocus(): void {
 
 <template>
   <aside class="app-sidebar" :class="{ 'is-collapsed': collapsed }">
-    <nav id="sidebar-nav" class="sidebar-nav" aria-label="主导航">
+    <nav id="sidebar-nav" class="sidebar-nav" :aria-label="t('shell.navLabel')">
       <RouterLink
         v-for="item in navItems"
         :key="item.path"
@@ -92,16 +96,22 @@ function openFocus(): void {
       <button
         type="button"
         class="sidebar-toggle"
-        :aria-label="collapsed ? '展开侧栏' : '收起侧栏'"
+        :aria-label="
+          collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')
+        "
         :aria-expanded="!collapsed"
         aria-controls="sidebar-nav"
-        :title="collapsed ? '展开侧栏' : '收起侧栏'"
+        :title="
+          collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')
+        "
         @click="toggleCollapsed"
       >
         <span class="toggle-glyph">
           <PixelIcon name="arrow-left" :size="18" aria-hidden="true" />
         </span>
-        <span class="sidebar-toggle-text">收起侧栏</span>
+        <span class="sidebar-toggle-text">{{
+          t('shell.collapseSidebar')
+        }}</span>
       </button>
 
       <button
@@ -116,10 +126,10 @@ function openFocus(): void {
           :class="{ 'is-paused': focusActive.segmentStart === null }"
         />
         <span class="focus-pill-text">{{
-          focusActive.taskTitle || '专注中'
+          focusActive.taskTitle || t('shell.focusing')
         }}</span>
         <span v-if="isFlow || focusPhase === 'break'" class="focus-pill-tag">
-          {{ isFlow ? '心流' : '休息' }}
+          {{ isFlow ? labels.flow : t('shell.break') }}
         </span>
         <span class="focus-pill-time">{{ focusClock }}</span>
       </button>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from '@/i18n';
 import { choiceKind, type ChoiceOption } from '@/utils/flashcardMarkdown';
 
 const props = defineProps<{
@@ -7,16 +8,24 @@ const props = defineProps<{
   revealed?: boolean;
 }>();
 
+const { t } = useI18n();
+
 const kind = computed(() => choiceKind(props.choices));
 const kindLabel = computed(() => {
-  if (kind.value === 'judge') return '判断题';
-  return kind.value === 'multiple' ? '多选题' : '单选题';
+  if (kind.value === 'judge') return t('components.flashJudge');
+  return kind.value === 'multiple'
+    ? t('components.flashMultiple')
+    : t('components.flashSingle');
 });
 </script>
 
 <template>
   <div class="choice-block">
-    <div class="choice-list" role="list" aria-label="选项">
+    <div
+      class="choice-list"
+      role="list"
+      :aria-label="t('components.flashOptions')"
+    >
       <div
         v-for="option in choices"
         :key="option.index"

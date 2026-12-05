@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import WidgetDialog from './WidgetDialog.vue';
+import { useI18n } from '@/i18n';
 import type { ActiveFocusTimer, FocusTaskOption } from '@/domain/focus';
 import {
   getTaskDetail,
@@ -48,12 +49,16 @@ const emit = defineEmits<{
 const RING_RADIUS = 52;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
+const { t } = useI18n();
+
 const ringVisible = computed(
   () => props.showRing && props.timer?.mode === 'countdown',
 );
 const ringOffset = computed(() => RING_CIRCUMFERENCE * (1 - props.progress));
-const breakLabel = computed(
-  () => `休息 ${Math.max(1, Math.round(props.breakMs / 60_000))} 分`,
+const breakLabel = computed(() =>
+  t('widget.focus.breakLabel', {
+    minutes: Math.max(1, Math.round(props.breakMs / 60_000)),
+  }),
 );
 /** 自动隐藏开启时，计时中只保留任务名与倒计时，其余控件等鼠标移入再出现。 */
 const compact = computed(() => props.autoHideControls && props.timer !== null);
@@ -165,7 +170,7 @@ async function requestComplete(event?: MouseEvent): Promise<void> {
     const db = await getDatabase();
     const detail = await getTaskDetail(db, timer.taskId);
     if (!detail) {
-      localError.value = '任务不存在或已删除';
+      localError.value = t('widget.focus.taskMissing');
       return;
     }
     const pending = detail.stepCount - detail.stepDone;
@@ -248,15 +253,17 @@ defineExpose({ openSwitch, requestComplete });
   >
     <template v-if="timer">
       <div class="widget-focus-task" data-tauri-drag-region>
-        {{ timer.taskTitle || '自由专注' }}
+        {{ timer.taskTitle || t('shell.freeFocus') }}
       </div>
       <div v-if="currentStep" class="widget-focus-step">
         <button
           type="button"
           class="widget-focus-step-check"
           :disabled="stepBusy"
-          :title="`完成子步骤：${currentStep.title}`"
-          :aria-label="`完成子步骤：${currentStep.title}`"
+          :title="t('widget.focus.completeStep', { title: currentStep.title })"
+          :aria-label="
+            t('widget.focus.completeStep', { title: currentStep.title })
+          "
           @click="completeCurrentStep"
         />
         <span class="widget-focus-step-title" :title="currentStep.title">
@@ -306,43 +313,43 @@ defineExpose({ openSwitch, requestComplete });
           <button
             type="button"
             class="widget-choice widget-focus-btn is-primary"
-            title="暂停 / 继续（空格）"
+            :title="t('widget.focus.toggleTitle')"
             @click="requestToggle"
           >
-            {{ running ? '暂停' : '继续' }}
+            {{ running ? t('widget.focus.pause') : t('widget.focus.resume') }}
           </button>
           <button
             v-if="timer.phase === 'work'"
             type="button"
             class="widget-choice widget-focus-btn"
-            title="换任务（T）"
+            :title="t('widget.focus.switchTitle')"
             @click="requestSwitch"
           >
-            换任务
+            {{ t('focus.page.switchTask') }}
           </button>
           <button
             v-if="timer.phase === 'work' && timer.taskId"
             type="button"
             class="widget-choice widget-focus-btn"
-            title="完成任务（C）"
+            :title="t('widget.focus.completeTitle')"
             @click="requestComplete"
           >
-            完成任务
+            {{ t('focus.page.completeTask') }}
           </button>
           <button
             v-if="timer.phase === 'break'"
             type="button"
             class="widget-choice widget-focus-btn"
-            title="结束休息（B）"
+            :title="t('widget.focus.endBreakTitle')"
             @click="requestBreak"
           >
-            结束休息
+            {{ t('focus.page.endBreak') }}
           </button>
           <button
             v-else-if="breakMs > 0"
             type="button"
             class="widget-choice widget-focus-btn"
-            title="开始休息（B）"
+            :title="t('widget.focus.startBreakTitle')"
             @click="requestBreak"
           >
             {{ breakLabel }}
@@ -351,10 +358,10 @@ defineExpose({ openSwitch, requestComplete });
             v-if="timer.phase === 'work'"
             type="button"
             class="widget-choice widget-focus-btn"
-            title="结束本轮（F）"
+            :title="t('widget.focus.finishTitle')"
             @click="requestFinish"
           >
-            结束本轮
+            {{ t('widget.focus.finish') }}
           </button>
         </div>
 
@@ -363,29 +370,29 @@ defineExpose({ openSwitch, requestComplete });
           class="widget-focus-link"
           @click="emit('openFocus')"
         >
-          打开专注页
+          {{ t('widget.focus.openPage') }}
         </button>
       </div>
     </template>
     <div v-else class="widget-focus-empty">
       <div class="widget-focus-task" data-tauri-drag-region>
-        {{ starting ? '正在开始专注…' : '当前没有进行中的专注' }}
+        {{ starting ? t('widget.focus.starting') : t('focus.page.noActive') }}
       </div>
       <button
         type="button"
         class="widget-choice widget-focus-btn is-primary"
         :disabled="starting"
-        title="按默认时长开始自由专注"
+        :title="t('widget.focus.startFree')"
         @click="emit('start')"
       >
-        开始专注 {{ focusMinutes }} 分
+        {{ t('widget.focus.startButton', { minutes: focusMinutes }) }}
       </button>
       <button
         type="button"
         class="widget-focus-link"
         @click="emit('openFocus')"
       >
-        打开专注页
+        {{ t('widget.focus.openPage') }}
       </button>
     </div>
     <div v-if="error || localError" class="widget-error" role="alert">
@@ -395,8 +402,8 @@ defineExpose({ openSwitch, requestComplete });
     <WidgetDialog
       v-if="switchOpen"
       :visible="true"
-      title="换任务"
-      close-label="关闭换任务"
+      :title="t('focus.page.switchTitle')"
+      :close-label="t('widget.focus.closeSwitch')"
       @close="switchOpen = false"
     >
       <div class="widget-switch-list">
@@ -404,9 +411,9 @@ defineExpose({ openSwitch, requestComplete });
           type="button"
           class="widget-choice widget-switch-item"
           data-autofocus
-          @click="chooseSwitch(null, '自由专注', [])"
+          @click="chooseSwitch(null, t('shell.freeFocus'), [])"
         >
-          自由专注
+          {{ t('shell.freeFocus') }}
         </button>
         <button
           v-for="task in switchTasks"
@@ -419,25 +426,26 @@ defineExpose({ openSwitch, requestComplete });
           {{ task.title }}
         </button>
       </div>
-      <p v-if="switchLoading" class="widget-dialog-text">正在读取待办…</p>
+      <p v-if="switchLoading" class="widget-dialog-text">
+        {{ t('widget.task.loading') }}
+      </p>
       <p v-else-if="switchError" class="widget-dialog-text">
         {{ switchError }}
       </p>
       <p v-else-if="switchTasks.length === 0" class="widget-dialog-text">
-        没有其他待办任务。
+        {{ t('focus.page.switchEmpty') }}
       </p>
     </WidgetDialog>
 
     <WidgetDialog
       v-if="confirmComplete"
       :visible="true"
-      title="还有子步骤未完成"
-      close-label="关闭完成确认"
+      :title="t('widget.focus.pendingTitle')"
+      :close-label="t('widget.focus.closeComplete')"
       @close="confirmComplete = false"
     >
       <p class="widget-dialog-text">
-        当前任务还有
-        {{ pendingSteps }} 个子步骤未勾选，完成后这些步骤会保持原状。
+        {{ t('widget.focus.pendingMessage', { count: pendingSteps }) }}
       </p>
       <template #actions>
         <button
@@ -446,10 +454,10 @@ defineExpose({ openSwitch, requestComplete });
           data-autofocus
           @click="confirmComplete = false"
         >
-          取消
+          {{ t('common.cancel') }}
         </button>
         <button type="button" class="widget-choice" @click="confirmCompleteNow">
-          仍要完成
+          {{ t('widget.focus.completeAnyway') }}
         </button>
       </template>
     </WidgetDialog>
@@ -457,12 +465,12 @@ defineExpose({ openSwitch, requestComplete });
     <WidgetDialog
       v-if="confirmFinish"
       :visible="true"
-      title="结束本轮"
-      close-label="关闭结束确认"
+      :title="t('widget.focus.finishTitle')"
+      :close-label="t('widget.focus.closeFinish')"
       @close="confirmFinish = false"
     >
       <p class="widget-dialog-text">
-        结束后会记录本轮的专注时长，随时可以再来一轮。
+        {{ t('widget.focus.finishMessage') }}
       </p>
       <template #actions>
         <button
@@ -471,10 +479,10 @@ defineExpose({ openSwitch, requestComplete });
           data-autofocus
           @click="confirmFinish = false"
         >
-          取消
+          {{ t('common.cancel') }}
         </button>
         <button type="button" class="widget-choice" @click="confirmFinishNow">
-          结束本轮
+          {{ t('widget.focus.finish') }}
         </button>
       </template>
     </WidgetDialog>

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { MemoryCurve } from '@/domain/memoryCurve';
+import { useI18n } from '@/i18n';
 
 const props = defineProps<{ curve: MemoryCurve }>();
+const { t } = useI18n();
 
 const WIDTH = 640;
 const HEIGHT = 190;
@@ -18,14 +20,23 @@ function clamp01(value: number): number {
 }
 
 const points = computed(() => props.curve.points);
+const hasData = computed(() => points.value.length > 0);
+/** 空态保留横轴日期，用固定刻度撑起图表骨架。 */
+const axisDays = computed(() =>
+  hasData.value ? points.value.map((point) => point.day) : [0, 1, 2, 4, 6, 8],
+);
 
 function xAt(index: number): number {
-  return LEFT + (PLOT_W / Math.max(1, points.value.length - 1)) * index;
+  return LEFT + (PLOT_W / Math.max(1, axisDays.value.length - 1)) * index;
 }
 
 function yAt(value: number): number {
   return TOP + (1 - clamp01(value)) * PLOT_H;
 }
+
+const skeletonPath = computed(
+  () => `M${LEFT} ${yAt(0.5)} L${WIDTH - RIGHT} ${yAt(0.5)}`,
+);
 
 const gridLines = computed(() =>
   [0, 25, 50, 75, 100].map((value) => ({ value, y: yAt(value / 100) })),
@@ -50,18 +61,23 @@ const ebbinghausPath = computed(() =>
 );
 
 function dayLabel(day: number): string {
-  if (day === 0) return '今天';
-  if (day === 1) return '明天';
-  if (day === 2) return '后天';
-  return `${day} 天后`;
+  if (day === 0) return t('domain.studyToday');
+  if (day === 1) return t('domain.studyTomorrow');
+  if (day === 2) return t('domain.studyDayAfter');
+  return t('domain.studyInDays', { count: day });
 }
 
 const summary = computed(() => {
   const first = points.value[0];
   const last = points.value[points.value.length - 1];
-  if (!first || !last) return '遗忘曲线';
+  if (!first || !last) return t('growth.forgettingCurve');
   const percent = (value: number): string => `${Math.round(value * 100)}%`;
-  return `个人遗忘曲线：今天预计保留 ${percent(first.personal)}，${dayLabel(last.day)}保留 ${percent(last.personal)}；艾宾浩斯基线 ${dayLabel(last.day)}保留 ${percent(last.ebbinghaus)}。`;
+  return t('growth.curveSummary', {
+    today: percent(first.personal),
+    day: dayLabel(last.day),
+    personal: percent(last.personal),
+    baseline: percent(last.ebbinghaus),
+  });
 });
 </script>
 
@@ -84,56 +100,64 @@ const summary = computed(() => {
 
       <g aria-hidden="true">
         <text
-          v-for="(point, index) in points"
-          :key="`x-${point.day}`"
+          v-for="(day, index) in axisDays"
+          :key="`x-${day}`"
           class="memory-curve-axis memory-curve-axis-x"
-          :class="{ 'is-today': index === 0 }"
+          :class="{ 'is-today': index === 0 && hasData }"
           :x="xAt(index)"
           :y="HEIGHT - 8"
         >
-          {{ dayLabel(point.day) }}
+          {{ dayLabel(day) }}
         </text>
       </g>
 
       <path
-        class="memory-curve-line is-baseline"
-        :d="ebbinghausPath"
+        v-if="!hasData"
+        class="memory-curve-line is-skeleton"
+        :d="skeletonPath"
         aria-hidden="true"
       />
-      <path
-        class="memory-curve-line is-personal"
-        :d="personalPath"
-        aria-hidden="true"
-      />
+      <template v-else>
+        <path
+          class="memory-curve-line is-baseline"
+          :d="ebbinghausPath"
+          aria-hidden="true"
+        />
+        <path
+          class="memory-curve-line is-personal"
+          :d="personalPath"
+          aria-hidden="true"
+        />
 
-      <g aria-hidden="true">
-        <circle
-          v-for="(point, index) in points"
-          :key="`b-${point.day}`"
-          class="memory-curve-dot is-baseline"
-          :cx="xAt(index)"
-          :cy="yAt(point.ebbinghaus)"
-          r="2.4"
-        />
-        <circle
-          v-for="(point, index) in points"
-          :key="`p-${point.day}`"
-          class="memory-curve-dot is-personal"
-          :cx="xAt(index)"
-          :cy="yAt(point.personal)"
-          r="2.4"
-        />
-      </g>
+        <g aria-hidden="true">
+          <circle
+            v-for="(point, index) in points"
+            :key="`b-${point.day}`"
+            class="memory-curve-dot is-baseline"
+            :cx="xAt(index)"
+            :cy="yAt(point.ebbinghaus)"
+            r="2.4"
+          />
+          <circle
+            v-for="(point, index) in points"
+            :key="`p-${point.day}`"
+            class="memory-curve-dot is-personal"
+            :cx="xAt(index)"
+            :cy="yAt(point.personal)"
+            r="2.4"
+          />
+        </g>
+      </template>
     </svg>
 
     <div class="memory-curve-legend">
       <span class="memory-curve-legend-item">
         <span class="memory-curve-swatch is-personal" aria-hidden="true" />
-        我的记忆
+        {{ t('growth.legendMine') }}
       </span>
       <span class="memory-curve-legend-item">
         <span class="memory-curve-swatch is-baseline" aria-hidden="true" />
-        艾宾浩斯
+        {{ t('growth.legendEbbinghaus') }}
       </span>
     </div>
   </div>
@@ -176,6 +200,13 @@ const summary = computed(() => {
   stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* 空态用灰色虚线撑住图表骨架，不伪造真实数据。 */
+.memory-curve-line.is-skeleton {
+  stroke: var(--ld-track);
+  stroke-width: 3;
+  stroke-dasharray: 5 6;
 }
 
 .memory-curve-line.is-personal,

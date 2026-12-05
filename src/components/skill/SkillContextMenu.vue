@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import type { DeckGroupRow } from '@/data/rows';
 
 const props = defineProps<{
   menu: { kind: 'deck' | 'group' | 'chapter'; x: number; y: number } | null;
   groups: DeckGroupRow[];
 }>();
+
+const { t } = useI18n();
+const { labels } = useUiMode();
 
 const emit = defineEmits<{
   close: [];
@@ -65,11 +70,15 @@ watch(
     >
       <template v-if="menu.kind === 'deck'">
         <button type="button" class="ctx-item" @click="emit('renameDeck')">
-          重命名
+          {{ t('skill.index.menuRename') }}
         </button>
         <div class="ctx-divider" />
         <button type="button" class="ctx-item" @click="emit('moveDeck', null)">
-          移到「未分组」
+          {{
+            t('skill.index.moveGroup', {
+              group: t('common.ungrouped'),
+            })
+          }}
         </button>
         <button
           v-for="group in groups"
@@ -78,7 +87,7 @@ watch(
           class="ctx-item"
           @click="emit('moveDeck', group.id)"
         >
-          移到「{{ group.name }}」
+          {{ t('skill.index.moveGroup', { group: group.name }) }}
         </button>
         <div class="ctx-divider" />
         <button
@@ -86,31 +95,33 @@ watch(
           class="ctx-item is-danger"
           @click="emit('deleteDeck')"
         >
-          删除技能系
+          {{ labels.deleteDeck }}
         </button>
       </template>
       <template v-else-if="menu.kind === 'group'">
         <button type="button" class="ctx-item" @click="emit('renameGroup')">
-          重命名分组
+          {{
+            t('skill.manage.renameTitle', { entity: t('skill.groups.entity') })
+          }}
         </button>
         <button
           type="button"
           class="ctx-item is-danger"
           @click="emit('deleteGroup')"
         >
-          删除分组
+          {{ t('skill.groups.deleteTitle') }}
         </button>
       </template>
       <template v-else>
         <button type="button" class="ctx-item" @click="emit('renameChapter')">
-          重命名章节
+          {{ t('skill.chapters.renameTitle') }}
         </button>
         <button
           type="button"
           class="ctx-item is-danger"
           @click="emit('deleteChapter')"
         >
-          删除章节
+          {{ t('skill.chapters.deleteTitle') }}
         </button>
       </template>
     </div>

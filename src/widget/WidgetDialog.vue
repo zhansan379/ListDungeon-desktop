@@ -2,20 +2,21 @@
 import { computed, ref, useId } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import { useDialogFocus } from '@/composables/useDialogFocus';
+import { useI18n } from '@/i18n';
 
-const props = withDefaults(
-  defineProps<{
-    visible: boolean;
-    title: string;
-    closeLabel?: string;
-  }>(),
-  { closeLabel: '关闭' },
-);
+const props = defineProps<{
+  visible: boolean;
+  title: string;
+  closeLabel?: string;
+}>();
 
 const emit = defineEmits<{ close: [] }>();
 
+const { t } = useI18n();
+
 const titleId = useId();
 const box = ref<HTMLElement | null>(null);
+const closeText = computed(() => props.closeLabel ?? t('common.close'));
 
 useDialogFocus(
   computed(() => props.visible),
@@ -38,8 +39,8 @@ useDialogFocus(
         <button
           type="button"
           class="widget-action"
-          title="关闭"
-          :aria-label="closeLabel"
+          :title="t('common.close')"
+          :aria-label="closeText"
           @click="emit('close')"
         >
           <PixelIcon name="close" :size="12" aria-hidden="true" />

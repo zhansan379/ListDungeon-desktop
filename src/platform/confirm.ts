@@ -1,4 +1,5 @@
 import { useUiStore } from '@/stores/ui';
+import { t } from '@/i18n';
 
 export interface ConfirmOptions {
   title: string;
@@ -20,7 +21,7 @@ export async function notifyModal(
   await useUiStore().confirm({
     title,
     content,
-    confirmText: '知道了',
+    confirmText: t('platform.confirmKnown'),
     cancelText: '',
   });
 }

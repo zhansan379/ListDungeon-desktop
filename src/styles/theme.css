@@ -64,13 +64,22 @@ body,
   --ld-on-danger: #fbf7ed;
   /* 四象限：红 / 黄 / 蓝 / 绿 */
   --ld-q1: #b96a5b;
-  --ld-q2: #c98f4e;
-  --ld-q3: #5b7fa6;
-  --ld-q4: #4f8a6f;
+  --ld-q2: #5b7fa6;
+  --ld-q3: #b59a35;
+  --ld-q4: #8a8175;
   --ld-q1-soft: #f3e3dc;
-  --ld-q2-soft: #f6ead8;
-  --ld-q3-soft: #e6eef5;
-  --ld-q4-soft: #e6f0e9;
+  --ld-q2-soft: #e6eef5;
+  --ld-q3-soft: #f5f0d6;
+  --ld-q4-soft: #ecebe6;
+  /* 任务色：创建时随机分配，日历里用于区分任务 */
+  --ld-task-c1: #f3e3dc;
+  --ld-task-c2: #f6ead8;
+  --ld-task-c3: #f2efd2;
+  --ld-task-c4: #e6f0e9;
+  --ld-task-c5: #e0eeea;
+  --ld-task-c6: #e6eef5;
+  --ld-task-c7: #e9e7f4;
+  --ld-task-c8: #f1e5f0;
   /* 标签色点：红 / 橙 / 黄 / 绿 / 蓝 / 紫 */
   --ld-tag-auto: #8a857a;
   --ld-tag-red: #b96a5b;
@@ -203,13 +212,21 @@ body,
   --ld-on-danger: #ffffff;
   /* 四象限：红 / 黄 / 蓝 / 绿 */
   --ld-q1: #e05a4e;
-  --ld-q2: #e0a232;
-  --ld-q3: #4357f8;
-  --ld-q4: #1f8a5b;
+  --ld-q2: #4357f8;
+  --ld-q3: #d9b83a;
+  --ld-q4: #8f93b3;
   --ld-q1-soft: #fff0ee;
-  --ld-q2-soft: #fdf6e8;
-  --ld-q3-soft: #eef4ff;
-  --ld-q4-soft: #eefaf3;
+  --ld-q2-soft: #eef4ff;
+  --ld-q3-soft: #fbf7dd;
+  --ld-q4-soft: #f1f1f5;
+  --ld-task-c1: #fff0ee;
+  --ld-task-c2: #fdf4e6;
+  --ld-task-c3: #fbf7dd;
+  --ld-task-c4: #eafaf1;
+  --ld-task-c5: #e6f8f6;
+  --ld-task-c6: #eef4ff;
+  --ld-task-c7: #f0eeff;
+  --ld-task-c8: #fdeefa;
   /* 标签色点：红 / 橙 / 黄 / 绿 / 蓝 / 紫 */
   --ld-tag-auto: #8f93b3;
   --ld-tag-red: #e05a4e;
@@ -288,8 +305,11 @@ body,
   border-color: #4357f8;
 }
 
+/* 已完成整行是饱和蓝，不能再叠 .task-row.is-done 的 0.72 透明度，
+   否则白字被稀释到浅蓝上、灰字和蓝底几乎同亮度。 */
 .theme-adaptly.ld-page .task-row.is-done {
   background-color: #4357f8;
+  opacity: 1;
 }
 
 .theme-adaptly.ld-page .task-row.is-done .task-title {
@@ -298,7 +318,7 @@ body,
 }
 
 .theme-adaptly.ld-page .task-row.is-done .task-xp {
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .theme-adaptly.ld-page .task-row.is-done .check.is-checked {

@@ -1,4 +1,4 @@
-import { REPEAT_LABELS, type RepeatMode } from '@/domain/repeat';
+import { t } from '@/i18n';
 
 /** 提醒快捷项，和移动端编辑器保持同一组文案与默认时间。 */
 export type ReminderQuickKey =
@@ -10,38 +10,62 @@ export interface QuickOption<K extends string> {
   meta?: string;
 }
 
-export const REMINDER_QUICK_OPTIONS: QuickOption<ReminderQuickKey>[] = [
-  { key: 'none', label: '不提醒' },
-  { key: '10m', label: '10 分钟后' },
-  { key: '30m', label: '半小时后' },
-  { key: '1h', label: '一小时后' },
-  { key: 'tomorrow', label: '明天 09:00' },
-  { key: 'custom', label: '选择日期和时间' },
-];
+/** 文案随语言切换，调用方（computed）每次渲染都会重新取。 */
+export function reminderQuickOptions(): QuickOption<ReminderQuickKey>[] {
+  return [
+    { key: 'none', label: t('quest.editor.notRemind') },
+    { key: '10m', label: t('quest.editor.in10Min') },
+    { key: '30m', label: t('quest.editor.in30Min') },
+    { key: '1h', label: t('quest.editor.in1Hour') },
+    { key: 'tomorrow', label: t('quest.editor.tomorrow9') },
+    { key: 'custom', label: t('quest.editor.pickDateTime') },
+  ];
+}
 
 export type DueQuickKey = 'today' | 'tomorrow' | 'nextWeek';
 
-export const DUE_QUICK_OPTIONS: QuickOption<DueQuickKey>[] = [
-  { key: 'today', label: '今天' },
-  { key: 'tomorrow', label: '明天' },
-  { key: 'nextWeek', label: '下周', meta: '周一' },
-];
+export function dueQuickOptions(): QuickOption<DueQuickKey>[] {
+  return [
+    { key: 'today', label: t('quest.editor.today') },
+    { key: 'tomorrow', label: t('quest.editor.tomorrow') },
+    {
+      key: 'nextWeek',
+      label: t('quest.editor.nextWeek'),
+      meta: t('quest.editor.weekday1'),
+    },
+  ];
+}
 
-/** 编辑器只提供移动端在用的五种重复方式；weekdays/yearly 仍能解析历史数据。 */
-export const REPEAT_MODE_OPTIONS: QuickOption<RepeatMode>[] = (
-  ['none', 'daily', 'weekly', 'monthly'] as const
-).map((key) => ({ key, label: REPEAT_LABELS[key] }));
+/** 编辑器只提供移动端在用的四种重复方式；weekdays/yearly 仍能解析历史数据。 */
+export type RepeatModeOptionKey = 'none' | 'daily' | 'weekly' | 'monthly';
 
-/** 周一=1 … 周日=7，和 domain/repeat 的编号一致。 */
-export const WEEKDAY_OPTIONS = [
-  { value: 1, label: '一' },
-  { value: 2, label: '二' },
-  { value: 3, label: '三' },
-  { value: 4, label: '四' },
-  { value: 5, label: '五' },
-  { value: 6, label: '六' },
-  { value: 7, label: '日' },
-];
+export function repeatModeOptions(): QuickOption<RepeatModeOptionKey>[] {
+  return [
+    { key: 'none', label: t('domain.repeatNone') },
+    { key: 'daily', label: t('domain.repeatDaily') },
+    { key: 'weekly', label: t('domain.repeatWeekly') },
+    { key: 'monthly', label: t('domain.repeatMonthly') },
+  ];
+}
+
+export interface WeekdayOption {
+  /** 周一=1 … 周日=7，和 domain/repeat 的编号一致。 */
+  value: number;
+  label: string;
+  /** 无障碍全称，如「周一」/「Mon」。 */
+  fullLabel: string;
+}
+
+export function weekdayOptions(): WeekdayOption[] {
+  return Array.from({ length: 7 }, (_, index) => {
+    const value = index + 1;
+    return {
+      value,
+      label: t(`domain.monthWeekday${value === 7 ? 0 : value}`),
+      fullLabel: t(`quest.editor.weekday${value === 7 ? 0 : value}`),
+    };
+  });
+}
 
 export const MONTH_DAY_OPTIONS = Array.from(
   { length: 31 },

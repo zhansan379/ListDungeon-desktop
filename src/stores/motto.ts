@@ -1,23 +1,13 @@
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { defineStore } from 'pinia';
 import { ulid } from '@/domain/ids';
 import { storage } from '@/platform/storage';
+import { appLocale, t } from '@/i18n';
 
 /** 默认励志语句；用户可在「设置 → 励志语句」里增删改。 */
-export const MOTTOS = [
-  '今天先完成一件小事。',
-  '先做五分钟，剩下的会自己动起来。',
-  '进度不是速度，是别停下。',
-  '一次只专注一个目标。',
-  '完成得丑，也比半途而废强。',
-  '把大目标拆成今天能做的一步。',
-  '现在开始，永远比等会儿早。',
-  '不用等状态好，先开始就好。',
-  '积累不是加法，是复利。',
-  '今天的一小步，是明天的底气。',
-  '别和昨天比情绪，和昨天比行动。',
-  '能完成的小事，胜过计划中的大事。',
-];
+export function defaultMottos(): string[] {
+  return Array.from({ length: 12 }, (_, index) => t(`mottos.default${index}`));
+}
 
 export interface MottoItem {
   id: string;
@@ -27,7 +17,7 @@ export interface MottoItem {
 const STORAGE_KEY = 'listdungeon.mottos';
 
 function defaultItems(): MottoItem[] {
-  return MOTTOS.map((text, index) => ({
+  return defaultMottos().map((text, index) => ({
     id: `default-${index}`,
     text,
   }));
@@ -77,6 +67,13 @@ export const useMottoStore = defineStore('motto', () => {
   const text = computed(
     () => items.value[index.value]?.text ?? items.value[0]?.text ?? '',
   );
+
+  // 用户没改过文案时，切换语言后默认励志句跟着切换。
+  watch(appLocale, () => {
+    if (customized.value) return;
+    items.value = defaultItems();
+    index.value = randomIndex(items.value.length);
+  });
 
   function persist(): void {
     storage.set(STORAGE_KEY, JSON.stringify(items.value));

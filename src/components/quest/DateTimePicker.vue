@@ -4,6 +4,7 @@ import MiniCalendar from '@/components/quest/MiniCalendar.vue';
 import TimeColumn from '@/components/quest/TimeColumn.vue';
 import { localDate, localDateToEpochInZone } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
+import { useI18n } from '@/i18n';
 
 const props = defineProps<{
   /** 打开时的初始时间；无效或已过期时由调用方给一个近期时间 */
@@ -15,6 +16,7 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
+const { t } = useI18n();
 const zone = getTimeZone();
 const HOURS = Array.from({ length: 24 }, (_, index) => index);
 const MINUTES = Array.from({ length: 60 }, (_, index) => index);
@@ -22,7 +24,7 @@ const MINUTES = Array.from({ length: 60 }, (_, index) => index);
 const seed = computed(() =>
   Number.isFinite(props.initial) && props.initial > 0
     ? props.initial
-    : Date.now() + 30 * 60_000,
+    : Date.now(),
 );
 
 const date = ref(localDate(seed.value, zone));
@@ -53,18 +55,26 @@ function confirm(): void {
       <MiniCalendar :value="date" @pick="date = $event" />
 
       <div class="datetime-time">
-        <TimeColumn v-model="hour" :values="HOURS" label="时" />
+        <TimeColumn
+          v-model="hour"
+          :values="HOURS"
+          :label="t('quest.datetime.hour')"
+        />
         <span class="datetime-colon">:</span>
-        <TimeColumn v-model="minute" :values="MINUTES" label="分" />
+        <TimeColumn
+          v-model="minute"
+          :values="MINUTES"
+          :label="t('quest.datetime.minute')"
+        />
       </div>
     </div>
 
     <div class="datetime-foot">
       <button type="button" class="datetime-btn" @click="emit('cancel')">
-        返回
+        {{ t('common.back') }}
       </button>
       <button type="button" class="datetime-btn is-primary" @click="confirm">
-        确定
+        {{ t('common.confirm') }}
       </button>
     </div>
   </div>

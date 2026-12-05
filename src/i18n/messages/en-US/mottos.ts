@@ -1,0 +1,28 @@
+const mottos = {
+  title: 'Mottos',
+  edit: 'Edit motto',
+  delete: 'Delete motto',
+  add: 'Add motto',
+  keepOne: 'Keep at least one motto',
+  deleteContent: '"{text}" will no longer appear at random.',
+  duplicate: 'That motto is already here',
+  restoreTitle: 'Restore default mottos',
+  restoreContent: 'Your added and edited mottos will be cleared.',
+  restoreConfirm: 'Restore',
+  placeholder: 'Write something encouraging for yourself',
+  addOne: 'Add a motto',
+  default0: 'Finish one small thing first today.',
+  default1: 'Start with five minutes; the rest will follow.',
+  default2: 'Progress is not speed — it is not stopping.',
+  default3: 'Focus on one goal at a time.',
+  default4: 'Done poorly still beats abandoned halfway.',
+  default5: 'Break big goals into one step you can do today.',
+  default6: 'Starting now is always earlier than later.',
+  default7: 'You do not need to feel ready — just start.',
+  default8: 'Accumulation is not addition; it is compounding.',
+  default9: "Today's small step is tomorrow's confidence.",
+  default10: 'Compare actions with yesterday, not moods.',
+  default11: 'A small thing finished beats a big thing planned.',
+};
+
+export default mottos;

@@ -15,11 +15,13 @@ import { isTaskStarted } from '@/domain/taskSchedule';
 import type { Quadrant } from '@/domain/quadrant';
 import { reloadTaskTags } from '@/composables/useTaskTags';
 import { notifyQuestsChanged, listenQuestsChanged } from '@/platform/questSync';
+import { useI18n } from '@/i18n';
 
 const POLL_MS = 8_000;
 
 /** 悬浮窗的任务数据、轮询和写操作；面板只负责交互。 */
 export function useWidgetTasks() {
+  const { t } = useI18n();
   const tasks = ref<TaskListItem[]>([]);
   const loading = ref(true);
   const error = ref('');
@@ -93,7 +95,7 @@ export function useWidgetTasks() {
         taskId: task.id,
       });
       if (result.status === 'not_due') {
-        error.value = '还没到开始日';
+        error.value = t('widget.task.notStarted');
         return;
       }
       // 先让勾选动画走完，再从列表里移除

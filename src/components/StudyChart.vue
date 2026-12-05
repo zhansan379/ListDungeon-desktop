@@ -7,16 +7,32 @@ import {
   type StudyDayPoint,
 } from '@/domain/studyChart';
 import { useRovingFocus } from '@/composables/useRovingFocus';
+import { useI18n } from '@/i18n';
 
 const props = defineProps<{
   days: StudyDayPoint[];
   today: string;
 }>();
 
+const { t } = useI18n();
+
 const chart = computed(() =>
   buildStudyChart(props.days, { today: props.today }),
 );
 const picked = ref<string | null>(null);
+
+/** 没有任何学习/预测数据时，保留图表骨架，避免整块图表消失。 */
+const hasData = computed(() => chart.value.bars.some((bar) => bar.total > 0));
+
+/** 骨架柱高固定，避免每次渲染跳动。 */
+const SKELETON_BARS = [
+  18, 30, 22, 46, 38, 60, 52, 74, 64, 88, 70, 96, 82, 68, 78, 58, 66, 48, 54,
+  40, 34, 28, 22, 16,
+];
+
+function skeletonHeight(index: number): number {
+  return SKELETON_BARS[index % SKELETON_BARS.length] ?? 20;
+}
 
 const { focusIndex, onKeydown } = useRovingFocus({
   count: () => chart.value.bars.length,
@@ -55,10 +71,14 @@ const detailText = computed(() => {
   if (!bar) return '';
   const parts = [
     formatStudyDate(bar.localDate),
-    `新学 ${bar.newCount}`,
-    `复习 ${bar.reviewCount}`,
+    t('components.studyChartTipNew', { count: bar.newCount }),
+    t('components.studyChartTipReview', { count: bar.reviewCount }),
   ];
-  if (bar.forecastCount > 0) parts.push(`待学 ${bar.forecastCount}`);
+  if (bar.forecastCount > 0) {
+    parts.push(
+      t('components.studyChartTipForecast', { count: bar.forecastCount }),
+    );
+  }
   return parts.join(' · ');
 });
 
@@ -69,11 +89,15 @@ function pick(localDate: string): void {
 function barLabel(bar: StudyChartBar): string {
   const parts = [
     bar.localDate.slice(5),
-    `新学 ${bar.newCount}`,
-    `复习 ${bar.reviewCount}`,
+    t('components.studyChartTipNew', { count: bar.newCount }),
+    t('components.studyChartTipReview', { count: bar.reviewCount }),
   ];
-  if (bar.forecastCount > 0) parts.push(`待学 ${bar.forecastCount}`);
-  return parts.join('，');
+  if (bar.forecastCount > 0) {
+    parts.push(
+      t('components.studyChartTipForecast', { count: bar.forecastCount }),
+    );
+  }
+  return parts.join(' · ');
 }
 </script>
 
@@ -82,27 +106,38 @@ function barLabel(bar: StudyChartBar): string {
     <div class="study-legend">
       <div class="study-legend-item">
         <div class="study-dot is-new" />
-        <span class="study-legend-text">新学</span>
+        <span class="study-legend-text">
+          {{ t('components.studyChartNew') }}
+        </span>
       </div>
       <div class="study-legend-item">
         <div class="study-dot is-review" />
-        <span class="study-legend-text">复习</span>
+        <span class="study-legend-text">
+          {{ t('components.studyChartReview') }}
+        </span>
       </div>
       <div class="study-legend-item">
         <div class="study-dot is-forecast" />
-        <span class="study-legend-text">待学预测</span>
+        <span class="study-legend-text">
+          {{ t('components.studyChartForecast') }}
+        </span>
       </div>
     </div>
 
     <div class="study-plot">
       <div class="study-axis-y">
-        <span class="study-axis-y-label">{{ chart.maxTotal }}</span>
-        <span
-          v-if="chart.midTotal !== chart.maxTotal"
-          class="study-axis-y-label"
-          >{{ chart.midTotal }}</span
-        >
-        <span class="study-axis-y-label">0</span>
+        <template v-if="hasData">
+          <span class="study-axis-y-label">{{ chart.maxTotal }}</span>
+          <span
+            v-if="chart.midTotal !== chart.maxTotal"
+            class="study-axis-y-label"
+            >{{ chart.midTotal }}</span
+          >
+          <span class="study-axis-y-label">0</span>
+        </template>
+        <template v-else>
+          <span v-for="line in 3" :key="line" class="study-axis-skel" />
+        </template>
       </div>
 
       <div class="study-area">
@@ -116,9 +151,10 @@ function barLabel(bar: StudyChartBar): string {
         </div>
 
         <div
+          v-if="hasData"
           class="study-bars"
           role="group"
-          aria-label="学习节奏，可用左右方向键切换日期"
+          :aria-label="t('growth.studyChartAria')"
         >
           <div
             v-for="(bar, index) in chart.bars"
@@ -156,6 +192,19 @@ function barLabel(bar: StudyChartBar): string {
                 :style="{ height: `${bar.reviewShare}%` }"
               />
             </div>
+          </div>
+        </div>
+
+        <div v-else class="study-bars is-skeleton" aria-hidden="true">
+          <div
+            v-for="index in chart.bars.length || 12"
+            :key="index"
+            class="study-bar-cell"
+          >
+            <div
+              class="study-bar is-skeleton"
+              :style="{ height: `${skeletonHeight(index)}%` }"
+            />
           </div>
         </div>
       </div>
@@ -238,6 +287,13 @@ function barLabel(bar: StudyChartBar): string {
   font-variant-numeric: tabular-nums;
 }
 
+.study-axis-skel {
+  width: 12px;
+  height: 6px;
+  margin-left: auto;
+  background-color: var(--ld-track);
+}
+
 .study-area {
   position: relative;
   flex: 1;
@@ -312,6 +368,12 @@ function barLabel(bar: StudyChartBar): string {
   .study-bar {
     animation: none;
   }
+}
+
+.study-bar.is-skeleton {
+  background-color: var(--ld-track);
+  opacity: 0.9;
+  animation: none;
 }
 
 .study-seg {

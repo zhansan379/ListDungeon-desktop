@@ -207,7 +207,7 @@ describe('export / import', () => {
     });
 
     const bundle = await exportBundle(source, ctxAt(T0 + DAY));
-    expect(bundle.schemaVersion).toBe(22);
+    expect(bundle.schemaVersion).toBe(23);
     expect(bundle.data.focusBreak).toHaveLength(1);
 
     const { db: target } = await openTestDb('dev-b');

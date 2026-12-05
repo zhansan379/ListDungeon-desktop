@@ -27,8 +27,10 @@ import { xpForReview } from '@/domain/xp';
 import { makeCommandContext } from '@/platform/appContext';
 import { getDatabase } from '@/platform/db';
 import { getTimeZone } from '@/platform/device';
+import { t } from '@/i18n';
+import { currentUiText } from '@/i18n/uiMode';
 import { useSettingsStore } from '@/stores/settings';
-import { RATING_LABELS } from '@/utils/cardFormat';
+import { ratingLabel } from '@/utils/cardFormat';
 import { messageOf } from '@/utils/error';
 
 export interface RatingPreview {
@@ -69,9 +71,13 @@ function emptySummary(): ReviewSummary {
 function intervalText(dueAt: number, now: number): string {
   const diff = Math.max(0, dueAt - now);
   if (diff < DAY_MS) {
-    return `${Math.max(1, Math.round(diff / MINUTE_MS))} 分钟后`;
+    return t('skill.cardFormat.inMinutes', {
+      count: Math.max(1, Math.round(diff / MINUTE_MS)),
+    });
   }
-  return `${Math.max(1, Math.round(diff / DAY_MS))} 天后`;
+  return t('skill.cardFormat.inDays', {
+    count: Math.max(1, Math.round(diff / DAY_MS)),
+  });
 }
 
 export const useReviewStore = defineStore('review', () => {
@@ -158,6 +164,8 @@ export const useReviewStore = defineStore('review', () => {
     };
     const now = Date.now();
     const scheduler = createFsrsScheduler(settings.settings.targetRetention);
+    const text = currentUiText();
+    const xp = xpForReview();
 
     return (['again', 'hard', 'good'] as Rating[]).map((rating) => {
       const result = scheduler.schedule({
@@ -168,9 +176,9 @@ export const useReviewStore = defineStore('review', () => {
       });
       return {
         rating,
-        label: RATING_LABELS[rating],
+        label: ratingLabel(rating),
         intervalText: intervalText(result.dueAt, now),
-        xpText: item.rewarded ? '本周期已结算' : `+${xpForReview()} XP`,
+        xpText: text.previewXp(item.rewarded, xp),
       };
     });
   });
@@ -266,7 +274,7 @@ export const useReviewStore = defineStore('review', () => {
   function skip(): void {
     if (!current.value || busy.value) return;
     stats.value.skipped += 1;
-    showToast('已跳过闪卡，下一轮仍会出现');
+    showToast(currentUiText().skippedToast);
     advance();
   }
 
@@ -279,7 +287,7 @@ export const useReviewStore = defineStore('review', () => {
       const database = await ensureDb();
       await markCardKnown(database, makeCommandContext(), item.card.id);
       stats.value.markedKnown += 1;
-      showToast('已标记熟识，180 天后再见');
+      showToast(t('review.knownToast'));
       advance();
       void refreshBudget();
     } catch (errorValue) {
@@ -338,7 +346,7 @@ export const useReviewStore = defineStore('review', () => {
         false,
       );
       stats.value.removed += 1;
-      showToast('已移出学习，卡片仍在原技能系');
+      showToast(currentUiText().removedToast);
       advance();
       void refreshBudget();
     } catch (errorValue) {
@@ -414,9 +422,9 @@ export const useReviewStore = defineStore('review', () => {
       stats.value.xp += result.xp;
 
       if (result.xp > 0) {
-        showToast(`+${result.xp} XP`);
+        showToast(currentUiText().reviewedToast(result.xp));
       } else {
-        showToast('本周期已结算，不重复计经验');
+        showToast(currentUiText().alreadyRecorded);
       }
 
       if (result.level.level > result.levelBefore.level) {

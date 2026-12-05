@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useDragReorder } from '@/composables/useDragReorder';
+import { useI18n } from '@/i18n';
 import { useSkillStore } from '@/stores/skill';
 import type { DeckRow } from '@/data/rows';
 
@@ -15,6 +16,7 @@ const emit = defineEmits<{
 }>();
 
 const skill = useSkillStore();
+const { t } = useI18n();
 const listRef = ref<HTMLElement | null>(null);
 
 const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
@@ -48,13 +50,15 @@ function onSelect(chapterId: string): void {
         'is-dragging': chapter.id === draggingId,
       }"
       :style="rowStyle(chapter.id)"
-      :title="`${chapter.name}（拖动可调整章节顺序）`"
+      :title="t('skill.chapters.dragHint', { name: chapter.name })"
       @click="onSelect(chapter.id)"
       @pointerdown="onPointerDown(chapter.id, $event)"
     >
       {{ chapter.name }}
     </button>
-    <div v-if="chapters.length === 0" class="deck-chapters-empty">暂无章节</div>
+    <div v-if="chapters.length === 0" class="deck-chapters-empty">
+      {{ t('skill.chapters.none') }}
+    </div>
   </div>
 </template>
 

@@ -152,7 +152,11 @@ export async function renameTaskTag(
         current.map((tag) => (tag === source ? target : tag)),
       );
       if (next === task.tags) continue;
-      await tx.exec('UPDATE task SET tags = ? WHERE id = ?', [next, task.id]);
+      const now = Date.now();
+      await tx.exec(
+        'UPDATE task SET tags = ?, updated_at = ?, rev = rev + 1 WHERE id = ?',
+        [next, now, task.id],
+      );
     }
 
     const sourceRow = await tx.get<TaskTagRow>(
@@ -197,10 +201,15 @@ export async function deleteTaskTag(
       const current = parseTaskTags(task.tags);
       if (!current.includes(value)) continue;
       if (task.deleted_at === null) affected += 1;
-      await tx.exec('UPDATE task SET tags = ? WHERE id = ?', [
-        serializeTaskTags(current.filter((tag) => tag !== value)),
-        task.id,
-      ]);
+      const now = Date.now();
+      await tx.exec(
+        'UPDATE task SET tags = ?, updated_at = ?, rev = rev + 1 WHERE id = ?',
+        [
+          serializeTaskTags(current.filter((tag) => tag !== value)),
+          now,
+          task.id,
+        ],
+      );
     }
     await tx.exec('DELETE FROM task_tag WHERE name = ?', [value]);
     return affected;

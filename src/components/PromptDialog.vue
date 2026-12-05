@@ -3,6 +3,9 @@ import { ref, watch } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelInput from '@/components/pixel/PixelInput.vue';
 import PixelModal from '@/components/pixel/PixelModal.vue';
+import { useI18n } from '@/i18n';
+
+const { t } = useI18n();
 
 const props = withDefaults(
   defineProps<{
@@ -24,7 +27,7 @@ const props = withDefaults(
     textValue: '',
     numberValue: 0,
     placeholder: '',
-    confirmText: '确定',
+    confirmText: '',
     min: 0,
     max: 999,
     unit: '',
@@ -93,12 +96,14 @@ function confirm(): void {
     </template>
 
     <div class="dialog-actions">
-      <PixelButton variant="ghost" @click="emit('close')">取消</PixelButton>
+      <PixelButton variant="ghost" @click="emit('close')">{{
+        t('common.cancel')
+      }}</PixelButton>
       <PixelButton
         :disabled="mode === 'text' && !draft.trim()"
         @click="confirm"
       >
-        {{ confirmText }}
+        {{ confirmText || t('common.confirm') }}
       </PixelButton>
     </div>
   </PixelModal>

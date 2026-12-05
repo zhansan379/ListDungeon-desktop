@@ -1,0 +1,28 @@
+const mottos = {
+  title: '励志语句',
+  edit: '编辑语句',
+  delete: '删除语句',
+  add: '添加语句',
+  keepOne: '至少保留一句',
+  deleteContent: '删除后不再随机展示「{text}」。',
+  duplicate: '这句已经在了',
+  restoreTitle: '恢复默认语句',
+  restoreContent: '当前新增和修改的语句会被清除。',
+  restoreConfirm: '恢复',
+  placeholder: '写一句给自己打气的话',
+  addOne: '添加一句',
+  default0: '今天先完成一件小事。',
+  default1: '先做五分钟，剩下的会自己动起来。',
+  default2: '进度不是速度，是别停下。',
+  default3: '一次只专注一个目标。',
+  default4: '完成得丑，也比半途而废强。',
+  default5: '把大目标拆成今天能做的一步。',
+  default6: '现在开始，永远比等会儿早。',
+  default7: '不用等状态好，先开始就好。',
+  default8: '积累不是加法，是复利。',
+  default9: '今天的一小步，是明天的底气。',
+  default10: '别和昨天比情绪，和昨天比行动。',
+  default11: '能完成的小事，胜过计划中的大事。',
+};
+
+export default mottos;

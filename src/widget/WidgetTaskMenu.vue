@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from '@/i18n';
 import type { TaskListItem } from '@/data/services/taskService';
 
 defineProps<{
@@ -17,6 +18,8 @@ const emit = defineEmits<{
   openColor: [task: TaskListItem];
   delete: [task: TaskListItem];
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -35,7 +38,7 @@ const emit = defineEmits<{
       role="menuitem"
       @click="emit('complete', menu.task)"
     >
-      完成
+      {{ t('widget.menu.complete') }}
     </button>
     <button
       type="button"
@@ -43,13 +46,15 @@ const emit = defineEmits<{
       role="menuitem"
       @click="emit('focusTask', menu.task)"
     >
-      <template v-if="!focusPhase"> 开始专注 {{ focusMinutes }} 分钟 </template>
+      <template v-if="!focusPhase">
+        {{ t('widget.menu.startFocus', { minutes: focusMinutes }) }}
+      </template>
       <template
         v-else-if="focusPhase === 'work' && focusTaskId !== menu.task.id"
       >
-        切换到这个任务
+        {{ t('widget.menu.switchTask') }}
       </template>
-      <template v-else> 查看进行中的专注 </template>
+      <template v-else> {{ t('widget.menu.viewFocus') }} </template>
     </button>
     <button
       type="button"
@@ -57,7 +62,7 @@ const emit = defineEmits<{
       role="menuitem"
       @click="emit('openTask', menu.task)"
     >
-      打开页面
+      {{ t('widget.menu.openPage') }}
     </button>
     <button
       type="button"
@@ -65,7 +70,7 @@ const emit = defineEmits<{
       role="menuitem"
       @click="emit('openColor', menu.task)"
     >
-      修改背景颜色
+      {{ t('widget.menu.changeColor') }}
     </button>
     <div class="widget-menu-line" />
     <button
@@ -74,7 +79,7 @@ const emit = defineEmits<{
       role="menuitem"
       @click="emit('delete', menu.task)"
     >
-      删除
+      {{ t('common.delete') }}
     </button>
   </div>
 </template>

@@ -3,7 +3,7 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::Connection;
 use serde_json::{Map, Number, Value};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
@@ -27,13 +27,33 @@ impl Default for DbState {
     }
 }
 
-#[derive(Default)]
 struct SystemState {
     shortcuts: Mutex<Vec<String>>,
+    tray_show: Mutex<Option<MenuItem<tauri::Wry>>>,
+    tray_hide: Mutex<Option<MenuItem<tauri::Wry>>>,
+    tray_quit: Mutex<Option<MenuItem<tauri::Wry>>>,
+    reminder_title: Mutex<String>,
+    reminder_sound: Mutex<bool>,
+    reminder_open: Mutex<String>,
+}
+
+impl Default for SystemState {
+    fn default() -> Self {
+        Self {
+            shortcuts: Mutex::new(Vec::new()),
+            tray_show: Mutex::new(None),
+            tray_hide: Mutex::new(None),
+            tray_quit: Mutex::new(None),
+            reminder_title: Mutex::new("任务提醒".to_string()),
+            reminder_sound: Mutex::new(true),
+            reminder_open: Mutex::new("打开待办".to_string()),
+        }
+    }
 }
 
 const MAIN_WINDOW: &str = "main";
 const REMINDER_EVENT: &str = "listdungeon-reminder-fired";
+const OPEN_TASK_EVENT: &str = "listdungeon-open-task";
 const UPDATE_PROGRESS_EVENT: &str = "listdungeon-update-progress";
 const FOCUS_COMMAND_EVENT: &str = "listdungeon-focus-command";
 const REMINDER_META_KEY: &str = "reminder_notified_v1";
@@ -291,41 +311,208 @@ fn set_process_app_id(app_id: &str) {
 }
 
 #[cfg(windows)]
-fn register_notification_identity(app_id: &str, display_name: &str) {
+fn register_notification_identity(app_id: &str, display_name: &str, icon: Option<&Path>) {
     let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
     let path = format!(r"Software\Classes\AppUserModelId\{app_id}");
     if let Ok((key, _)) = hkcu.create_subkey(&path) {
         let _ = key.set_value("DisplayName", &display_name);
-        if let Ok(exe) = std::env::current_exe() {
-            let icon = format!("file:///{}", exe.display().to_string().replace('\\', "/"));
-            let _ = key.set_value("IconUri", &icon);
+        // IconUri 必须是真实图片文件；指向 exe 时 Windows 会退回空白占位图。
+        if let Some(icon) = icon {
+            let uri = format!("file:///{}", icon.display().to_string().replace('\\', "/"));
+            let _ = key.set_value("IconUri", &uri);
         }
     }
+}
+
+/// Toast 的图标必须是绝对路径的图片文件，这里把打包进可执行文件的 PNG 落到缓存目录。
+#[cfg(windows)]
+fn toast_icon_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_cache_dir().ok()?.join("notifications");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return None;
+    }
+    let path = dir.join("listdungeon-toast.png");
+    if !path.exists() {
+        std::fs::write(&path, include_bytes!("../icons/128x128.png")).ok()?;
+    }
+    Some(path)
+}
+
+#[cfg(windows)]
+fn clean_legacy_uri_scheme() {
+    // 旧版本用 listdungeon:// 协议打开任务，会额外拉起一个进程（调试构建还会闪控制台）。
+    // 现在改为 Toast 进程内激活，清掉遗留的协议注册。
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let _ = hkcu.delete_subkey_all(r"Software\Classes\listdungeon");
+}
+
+#[cfg(windows)]
+static ACTIVE_TOASTS: Mutex<Vec<windows::UI::Notifications::ToastNotification>> =
+    Mutex::new(Vec::new());
+
+fn open_task_in_main(app: &tauri::AppHandle, task_id: &str) {
+    show_main_window(app);
+    let _ = app.emit(
+        OPEN_TASK_EVENT,
+        serde_json::json!({ "taskId": task_id }),
+    );
+}
+
+#[cfg(windows)]
+fn escape_toast_xml(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 /// Windows 通知必须带自己的 AppUserModelID，否则 notify-rust 会退回 PowerShell 的
 /// 身份，通知卡片就会显示成「Windows PowerShell」。开发态也注册一次，安装包则由
 /// NSIS 的快捷方式注册同一个 AUMID。
+///
+/// 提醒使用 reminder 场景常驻；Windows 要求 reminder 必须至少有一个按钮，
+/// 因此这里用系统自带的「关闭 / Dismiss」按钮（由系统本地化），而不是自绘按钮。
 #[tauri::command]
-fn notify_desktop(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
+fn notify_desktop(
+    app: tauri::AppHandle,
+    title: String,
+    body: String,
+    sound: Option<bool>,
+    persistent: Option<bool>,
+    task_id: Option<String>,
+) -> Result<(), String> {
     #[cfg(windows)]
     {
+        use windows::core::{IInspectable, Interface, HSTRING};
+        use windows::Data::Xml::Dom::XmlDocument;
+        use windows::Foundation::TypedEventHandler;
+        use windows::UI::Notifications::{
+            ToastActivatedEventArgs, ToastNotification, ToastNotificationManager,
+        };
+
         let app_id = app.config().identifier.clone();
         let display_name = app
             .config()
             .product_name
             .clone()
             .unwrap_or_else(|| "ListDungeon".to_string());
-        register_notification_identity(&app_id, &display_name);
-        tauri_winrt_notification::Toast::new(&app_id)
-            .title(&title)
-            .text1(&body)
-            .show()
-            .map_err(|error| format!("NOTIFY_FAILED: {error}"))
+        let icon = toast_icon_path(&app);
+        register_notification_identity(&app_id, &display_name, icon.as_deref());
+
+        let persistent = persistent.unwrap_or(false);
+        let sound = sound.unwrap_or(true);
+        let audio = if !sound {
+            r#"<audio silent="true"/>"#.to_string()
+        } else if persistent {
+            // 提醒使用系统闹钟铃声并循环，直到用户关闭通知。
+            r#"<audio src="ms-winsoundevent:Notification.Looping.Alarm" loop="true"/>"#
+                .to_string()
+        } else {
+            r#"<audio src="ms-winsoundevent:Notification.Default"/>"#.to_string()
+        };
+        let scenario = if persistent {
+            r#" scenario="reminder""#
+        } else {
+            ""
+        };
+        let task_id = task_id.filter(|id| !id.is_empty());
+        // 点通知正文也能打开任务；点击由进程内 Activated 事件处理，不再拉起新进程。
+        let launch = if persistent {
+            task_id
+                .as_deref()
+                .map(|id| format!(r#" launch="open:{}""#, escape_toast_xml(id)))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let actions = if persistent {
+            // 提醒里放「打开待办」按钮；同时保留系统自带的关闭按钮，
+            // 确保 Windows 始终把 reminder 当成常驻提醒处理。
+            match task_id.as_deref() {
+                Some(task_id) => format!(
+                    r#"<actions><action content="{}" arguments="open:{}"/><action content="" arguments="dismiss" activationType="system"/></actions>"#,
+                    escape_toast_xml(&current_reminder_open(&app)),
+                    escape_toast_xml(task_id),
+                ),
+                None => {
+                    r#"<actions><action content="" arguments="dismiss" activationType="system"/></actions>"#
+                        .to_string()
+                }
+            }
+        } else {
+            String::new()
+        };
+        let icon_xml = icon
+            .as_deref()
+            .map(|path| {
+                let uri = escape_toast_xml(
+                    &format!("file:///{}", path.display().to_string().replace('\\', "/")),
+                );
+                format!(
+                    r#"<image placement="appLogoOverride" hint-crop="circle" src="{uri}" alt="{}"/>"#,
+                    escape_toast_xml(&display_name)
+                )
+            })
+            .unwrap_or_default();
+
+        let xml = format!(
+            r#"<toast duration="long"{scenario}{launch}><visual><binding template="ToastGeneric">{icon_xml}<text>{title}</text><text>{body}</text></binding></visual>{audio}{actions}</toast>"#,
+            title = escape_toast_xml(&title),
+            body = escape_toast_xml(&body),
+        );
+
+        let doc = XmlDocument::new().map_err(|error| format!("NOTIFY_XML_FAILED: {error}"))?;
+        doc.LoadXml(&HSTRING::from(xml))
+            .map_err(|error| format!("NOTIFY_XML_FAILED: {error}"))?;
+        let toast = ToastNotification::CreateToastNotification(&doc)
+            .map_err(|error| format!("NOTIFY_BUILD_FAILED: {error}"))?;
+        // 桌面应用只要进程还活着就能收到进程内 Activated；这样点按钮/正文都不必
+        // 通过协议再拉起一个进程（调试构建会闪控制台）。
+        let activated_app = app.clone();
+        let handler =
+            TypedEventHandler::<ToastNotification, IInspectable>::new(move |sender, args| {
+                if let Some(sender) = sender.as_ref() {
+                    if let Ok(mut store) = ACTIVE_TOASTS.lock() {
+                        store.retain(|toast| toast != sender);
+                    }
+                }
+                if let Some(args) = args.as_ref() {
+                    if let Ok(args) = args.cast::<ToastActivatedEventArgs>() {
+                        if let Ok(arguments) = args.Arguments() {
+                            let arguments = arguments.to_string();
+                            if let Some(task_id) = arguments.strip_prefix("open:") {
+                                open_task_in_main(&activated_app, task_id);
+                            }
+                        }
+                    }
+                }
+                Ok(())
+            });
+        toast
+            .Activated(&handler)
+            .map_err(|error| format!("NOTIFY_ACTIVATE_FAILED: {error}"))?;
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(
+            app_id.as_str(),
+        ))
+        .map_err(|error| format!("NOTIFY_NOTIFIER_FAILED: {error}"))?;
+        let result = notifier
+            .Show(&toast)
+            .map_err(|error| format!("NOTIFY_FAILED: {error}"));
+        // ToastNotification 必须活到用户点击，否则进程内事件处理器会被释放。
+        // 只保留最近几条，避免长期运行累积。
+        if let Ok(mut store) = ACTIVE_TOASTS.lock() {
+            while store.len() >= 8 {
+                store.remove(0);
+            }
+            store.push(toast);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        result
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, title, body);
+        let _ = (app, title, body, sound, persistent, task_id);
         Err("NOTIFY_UNSUPPORTED".to_string())
     }
 }
@@ -369,6 +556,17 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let hide = MenuItem::with_id(app, "hide", "隐藏到托盘", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出 ListDungeon", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
+
+    let state = app.state::<SystemState>();
+    if let Ok(mut slot) = state.tray_show.lock() {
+        *slot = Some(show);
+    }
+    if let Ok(mut slot) = state.tray_hide.lock() {
+        *slot = Some(hide);
+    }
+    if let Ok(mut slot) = state.tray_quit.lock() {
+        *slot = Some(quit);
+    }
 
     let icon = match app.default_window_icon() {
         Some(icon) => icon.clone(),
@@ -574,7 +772,14 @@ fn reminder_tick(app: &tauri::AppHandle, conn: &Connection) -> Result<(), String
         }
         marks.insert(key, Value::from(now));
         changed = true;
-        let _ = notify_desktop(app.clone(), "冒险任务提醒".to_string(), title.clone());
+        let _ = notify_desktop(
+            app.clone(),
+            current_reminder_title(app),
+            title.clone(),
+            Some(current_reminder_sound(app)),
+            Some(true),
+            Some(task_id.clone()),
+        );
         let _ = app.emit(
             REMINDER_EVENT,
             serde_json::json!({
@@ -650,6 +855,84 @@ fn system_info(app: tauri::AppHandle, state: tauri::State<'_, SystemState>) -> S
             .map(|list| list.clone())
             .unwrap_or_default(),
     }
+}
+
+fn set_menu_text(
+    slot: &Mutex<Option<MenuItem<tauri::Wry>>>,
+    text: &str,
+) -> Result<(), String> {
+    let guard = slot
+        .lock()
+        .map_err(|_| "UI_TEXT_LOCK_FAILED".to_string())?;
+    if let Some(item) = guard.as_ref() {
+        item.set_text(text.to_string())
+            .map_err(|error| format!("UI_TEXT_SET_FAILED: {error}"))?;
+    }
+    Ok(())
+}
+
+/// 前端切换语言/普通模式时同步原生菜单、窗口标题和提醒标题。
+#[tauri::command]
+fn set_ui_texts(
+    app: tauri::AppHandle,
+    tray_show: String,
+    tray_hide: String,
+    tray_quit: String,
+    reminder_title: String,
+    reminder_open: String,
+    widget_title: String,
+    switcher_title: String,
+) -> Result<(), String> {
+    let state = app.state::<SystemState>();
+    set_menu_text(&state.tray_show, &tray_show)?;
+    set_menu_text(&state.tray_hide, &tray_hide)?;
+    set_menu_text(&state.tray_quit, &tray_quit)?;
+    if let Ok(mut title) = state.reminder_title.lock() {
+        *title = reminder_title;
+    }
+    if let Ok(mut open) = state.reminder_open.lock() {
+        *open = reminder_open;
+    }
+    if let Some(window) = app.get_webview_window(QUEST_WIDGET_LABEL) {
+        let _ = window.set_title(&widget_title);
+    }
+    if let Some(window) = app.get_webview_window(TASK_SWITCHER_LABEL) {
+        let _ = window.set_title(&switcher_title);
+    }
+    Ok(())
+}
+
+fn current_reminder_title(app: &tauri::AppHandle) -> String {
+    app.state::<SystemState>()
+        .reminder_title
+        .lock()
+        .map(|title| title.clone())
+        .unwrap_or_else(|_| "任务提醒".to_string())
+}
+
+fn current_reminder_sound(app: &tauri::AppHandle) -> bool {
+    app.state::<SystemState>()
+        .reminder_sound
+        .lock()
+        .map(|sound| *sound)
+        .unwrap_or(true)
+}
+
+fn current_reminder_open(app: &tauri::AppHandle) -> String {
+    app.state::<SystemState>()
+        .reminder_open
+        .lock()
+        .map(|label| label.clone())
+        .unwrap_or_else(|_| "打开待办".to_string())
+}
+
+/// 前端设置页切换「提醒时响铃」时同步给后台提醒线程。
+#[tauri::command]
+fn set_reminder_sound(app: tauri::AppHandle, sound: bool) -> Result<(), String> {
+    if let Ok(mut slot) = app.state::<SystemState>().reminder_sound.lock() {
+        *slot = sound;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -854,7 +1137,12 @@ pub fn run() {
                     .clone()
                     .unwrap_or_else(|| "ListDungeon".to_string());
                 set_process_app_id(&app_id);
-                register_notification_identity(&app_id, &display_name);
+                register_notification_identity(
+                    &app_id,
+                    &display_name,
+                    toast_icon_path(app.handle()).as_deref(),
+                );
+                clean_legacy_uri_scheme();
             }
 
             if let Err(error) = setup_tray(app) {
@@ -879,11 +1167,7 @@ pub fn run() {
             Ok(())
         })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            show_main_window(app);
         }))
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -918,6 +1202,8 @@ pub fn run() {
             file_write_text,
             file_read_base64,
             notify_desktop,
+            set_ui_texts,
+            set_reminder_sound,
             toggle_quest_widget,
             system_info,
             check_update,

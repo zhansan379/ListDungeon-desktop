@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { DAY_MS } from './time';
 
 /**
@@ -130,32 +131,32 @@ export function solarToLunar(date: string): LunarDate | null {
 }
 
 const SOLAR_FESTIVALS: Record<string, string> = {
-  '01-01': '元旦',
-  '02-14': '情人节',
-  '03-08': '妇女节',
-  '03-12': '植树节',
-  '05-01': '劳动节',
-  '05-04': '青年节',
-  '06-01': '儿童节',
-  '07-01': '建党节',
-  '08-01': '建军节',
-  '09-10': '教师节',
-  '10-01': '国庆节',
-  '12-24': '平安夜',
-  '12-25': '圣诞节',
+  '01-01': 'festivals.newYear',
+  '02-14': 'festivals.valentine',
+  '03-08': 'festivals.women',
+  '03-12': 'festivals.arbor',
+  '05-01': 'festivals.labor',
+  '05-04': 'festivals.youth',
+  '06-01': 'festivals.children',
+  '07-01': 'festivals.party',
+  '08-01': 'festivals.army',
+  '09-10': 'festivals.teachers',
+  '10-01': 'festivals.national',
+  '12-24': 'festivals.christmasEve',
+  '12-25': 'festivals.christmas',
 };
 
 const LUNAR_FESTIVALS: Record<string, string> = {
-  '1-1': '春节',
-  '1-15': '元宵节',
-  '2-2': '龙抬头',
-  '5-5': '端午节',
-  '7-7': '七夕',
-  '7-15': '中元节',
-  '8-15': '中秋节',
-  '9-9': '重阳节',
-  '12-8': '腊八节',
-  '12-23': '小年',
+  '1-1': 'festivals.spring',
+  '1-15': 'festivals.lantern',
+  '2-2': 'festivals.dragonHead',
+  '5-5': 'festivals.dragonBoat',
+  '7-7': 'festivals.qixi',
+  '7-15': 'festivals.ghost',
+  '8-15': 'festivals.midAutumn',
+  '9-9': 'festivals.doubleNinth',
+  '12-8': 'festivals.laba',
+  '12-23': 'festivals.littleNewYear',
 };
 
 /** 清明是节气也是节日，用 20/21 世纪的通式推算，误差在百年尺度内可接受。 */
@@ -181,11 +182,11 @@ export function festivalOf(date: string): string | null {
       const traditional = LUNAR_FESTIVALS[`${lunar.month}-${lunar.day}`];
       if (traditional) names.push(traditional);
       if (lunar.month === 12 && lunar.day === monthDays(lunar.year, 12)) {
-        names.push('除夕');
+        names.push('festivals.newYearEve');
       }
     }
   }
-  if (isQingming(year, month, day)) names.push('清明节');
+  if (isQingming(year, month, day)) names.push('festivals.qingming');
 
-  return names.length > 0 ? names.join('·') : null;
+  return names.length > 0 ? names.map((key) => t(key)).join('·') : null;
 }

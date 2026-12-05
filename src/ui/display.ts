@@ -2,13 +2,8 @@ import { localDate, shiftLocalDate } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
 import type { Difficulty } from '@/domain/types';
 import { xpForDifficultyValue } from '@/domain/xp';
-import { parseRepeatSpec, REPEAT_LABELS } from '@/domain/repeat';
-
-export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
-  easy: '轻松',
-  normal: '标准',
-  hard: '困难',
-};
+import { parseRepeatSpec } from '@/domain/repeat';
+import { t } from '@/i18n';
 
 export function difficultyOf(value: string): Difficulty {
   return value === 'easy' || value === 'hard' ? value : 'normal';
@@ -19,13 +14,13 @@ export function xpOfDifficulty(value: string): number {
 }
 
 export function formatDayLabel(epoch: number | null, now = Date.now()): string {
-  if (epoch === null) return '随时';
+  if (epoch === null) return t('common.anytime');
   const tz = getTimeZone();
   const date = localDate(epoch, tz);
   const today = localDate(now, tz);
-  if (date === today) return '今天';
-  if (date === shiftLocalDate(today, 1)) return '明天';
-  if (date === shiftLocalDate(today, -1)) return '昨天';
+  if (date === today) return t('common.today');
+  if (date === shiftLocalDate(today, 1)) return t('common.tomorrow');
+  if (date === shiftLocalDate(today, -1)) return t('common.yesterday');
   if (date.slice(0, 4) === today.slice(0, 4)) return date.slice(5);
   return date;
 }
@@ -44,16 +39,18 @@ export function formatClockText(epoch: number): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-const WEEKDAY_SUMMARY = ['一', '二', '三', '四', '五', '六', '日'];
+function weekdayShort(day: number): string {
+  return t(`domain.calendarWeekday${day - 1}`);
+}
 
 export function repeatLabel(
   rule: string | null | undefined,
   anchorMs = Date.now(),
 ): string {
   if (!rule || rule === 'none') return '';
-  if (rule === 'weekdays') return '工作日';
-  if (rule === 'yearly') return '每年';
-  if (rule === 'custom') return '自定义';
+  if (rule === 'weekdays') return t('domain.repeatWeekdays');
+  if (rule === 'yearly') return t('domain.repeatYearly');
+  if (rule === 'custom') return t('domain.repeatCustom');
   const parsed = parseRepeatSpec(rule, anchorMs, getTimeZone());
   if (!parsed) return '';
 
@@ -62,15 +59,18 @@ export function repeatLabel(
   }
   if (parsed.mode === 'weekly') {
     const days = parsed.days
-      .map((day) => WEEKDAY_SUMMARY[day - 1])
+      .map((day) => weekdayShort(day))
       .filter(Boolean)
       .join(',');
-    return days ? `每周${days}` : '每周';
+    return days ? t('common.everyWeek', { days }) : t('domain.repeatWeekly');
   }
   if (parsed.mode === 'monthly') {
-    return parsed.days.length ? `每月${parsed.days.join(',')}号` : '每月';
+    return parsed.days.length
+      ? t('common.everyMonth', { days: parsed.days.join(',') })
+      : t('domain.repeatMonthly');
   }
-  return REPEAT_LABELS[parsed.mode as keyof typeof REPEAT_LABELS] ?? '循环';
+  const mode = parsed.mode as string;
+  return t(`domain.repeat${mode.charAt(0).toUpperCase()}${mode.slice(1)}`);
 }
 
 export function formatBytes(bytes: number): string {
@@ -83,5 +83,7 @@ export function formatBytes(bytes: number): string {
 export function formatCount(value: number): string {
   if (value < 10000) return String(value);
   const unit = value / 10000;
-  return `${unit >= 10 ? Math.round(unit) : unit.toFixed(1)} 万`;
+  return t('common.countWan', {
+    value: unit >= 10 ? Math.round(unit) : unit.toFixed(1),
+  });
 }

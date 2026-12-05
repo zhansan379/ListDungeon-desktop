@@ -4,6 +4,7 @@ import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
+import { useI18n } from '@/i18n';
 import type { CardWithState } from '@/data/services/skillService';
 import type { DeckRow } from '@/data/rows';
 import { parseFlashcard, splitAnswerLineText } from '@/utils/flashcardMarkdown';
@@ -31,6 +32,7 @@ const BODY_MAX = 200000;
 
 const skill = useSkillStore();
 const { showToast } = useToast();
+const { t } = useI18n();
 
 /** 把分开存储的正面/背面拼回单框文本；已有答案线时也合并成一条。 */
 function composeBody(question: string, answer: string): string {
@@ -79,7 +81,7 @@ function setViewMode(next: 'edit' | 'preview'): void {
 
 function insert(text: string): void {
   if (body.value.length + text.length > BODY_MAX) {
-    showToast('内容超出长度上限');
+    showToast(t('skill.cardEdit.contentTooLong'));
     return;
   }
   const element = bodyRef.value;
@@ -98,19 +100,18 @@ function insertAnswerLine(): void {
 }
 
 function insertHighlight(): void {
-  insert('==高亮==');
+  insert(t('skill.cardEdit.highlightInsert'));
 }
 
 function insertCloze(): void {
-  insert('{{填空}}');
+  insert(`{{${t('skill.cardEdit.clozeWord')}}}`);
 }
 
-const CHOICE_TEMPLATES = {
-  single: '\n\n- [ ] 选项 A\n- [ ] 选项 B\n- [ ] 选项 C\n- [x] 正确选项\n',
-  multiple:
-    '\n\n- [x] 正确选项 A\n- [x] 正确选项 B\n- [ ] 错误选项 C\n- [ ] 错误选项 D\n',
-  judge: '\n\n- [x] 正确\n- [ ] 错误\n',
-} as const;
+function choiceTemplate(kind: 'single' | 'multiple' | 'judge'): string {
+  if (kind === 'single') return t('skill.cardEdit.choiceSingleTemplate');
+  if (kind === 'multiple') return t('skill.cardEdit.choiceMultipleTemplate');
+  return t('skill.cardEdit.choiceJudgeTemplate');
+}
 
 function toggleChoice(): void {
   choiceOpen.value = !choiceOpen.value;
@@ -118,7 +119,7 @@ function toggleChoice(): void {
 }
 
 function insertChoice(kind: 'single' | 'multiple' | 'judge'): void {
-  insert(CHOICE_TEMPLATES[kind]);
+  insert(choiceTemplate(kind));
   choiceOpen.value = false;
 }
 
@@ -132,7 +133,7 @@ function toggleImage(): void {
 }
 
 function insertImageMarkdown(url: string): void {
-  insert(`\n![图片](${url})\n`);
+  insert(`\n![${t('skill.cardEdit.imageAlt')}](${url})\n`);
   imageOpen.value = false;
   imageUrl.value = '';
 }
@@ -162,7 +163,7 @@ async function save(): Promise<void> {
   const nextFront = questionText.value;
   const nextBack = answerText.value;
   if (!nextFront) {
-    showToast('先写题面');
+    showToast(t('skill.cardEdit.frontRequired'));
     return;
   }
   const cardId = props.card?.card.id;
@@ -181,7 +182,7 @@ async function save(): Promise<void> {
           chapterId: chapterId.value || null,
         });
       }
-      showToast('卡片已保存');
+      showToast(t('skill.cardEdit.saved'));
     } else {
       const ok = await skill.addCard(
         nextFront,
@@ -189,10 +190,10 @@ async function save(): Promise<void> {
         chapterId.value || null,
       );
       if (!ok) {
-        showToast(skill.error || '卡片添加失败');
+        showToast(skill.error || t('skill.cardEdit.addFailed'));
         return;
       }
-      showToast('卡片已添加');
+      showToast(t('skill.cardEdit.added'));
     }
     emit('saved');
   } catch (errorValue) {
@@ -210,10 +211,18 @@ async function save(): Promise<void> {
         <div class="editor-head-row">
           <div class="editor-title-group">
             <h2 class="card-detail-title">
-              {{ mode === 'create' ? '新建卡片' : '编辑卡片' }}
+              {{
+                mode === 'create'
+                  ? t('skill.editor.newCard')
+                  : t('skill.preview.editCard')
+              }}
             </h2>
             <span class="editor-order">{{ order }} / {{ total }}</span>
-            <div class="editor-mode" role="group" aria-label="编辑或预览">
+            <div
+              class="editor-mode"
+              role="group"
+              :aria-label="t('skill.cardEdit.modeLabel')"
+            >
               <button
                 type="button"
                 class="editor-mode-btn"
@@ -221,7 +230,7 @@ async function save(): Promise<void> {
                 :aria-pressed="viewMode === 'edit'"
                 @click="setViewMode('edit')"
               >
-                编辑
+                {{ t('common.edit') }}
               </button>
               <button
                 type="button"
@@ -230,7 +239,7 @@ async function save(): Promise<void> {
                 :aria-pressed="viewMode === 'preview'"
                 @click="setViewMode('preview')"
               >
-                预览
+                {{ t('common.preview') }}
               </button>
             </div>
           </div>
@@ -239,26 +248,34 @@ async function save(): Promise<void> {
               type="button"
               class="editor-expand"
               :class="{ 'is-active': expanded }"
-              :aria-label="expanded ? '还原编辑区域' : '放大编辑区域'"
-              :title="expanded ? '还原编辑区域' : '放大编辑区域'"
+              :aria-label="
+                expanded
+                  ? t('skill.cardEdit.collapseEditor')
+                  : t('skill.cardEdit.expandEditor')
+              "
+              :title="
+                expanded
+                  ? t('skill.cardEdit.collapseEditor')
+                  : t('skill.cardEdit.expandEditor')
+              "
               :aria-pressed="expanded"
               @click="expanded = !expanded"
             >
               <PixelIcon name="expand" :size="16" aria-hidden="true" />
             </button>
             <PixelButton variant="ghost" size="sm" @click="emit('close')">
-              取消
+              {{ t('common.cancel') }}
             </PixelButton>
-            <PixelButton size="sm" :disabled="busy" @click="save"
-              >保存</PixelButton
-            >
+            <PixelButton size="sm" :disabled="busy" @click="save">{{
+              t('common.save')
+            }}</PixelButton>
           </div>
         </div>
 
         <div v-if="viewMode === 'preview'" class="editor-preview">
           <div class="preview-card">
             <div class="card-block is-question">
-              <div class="card-label">题面</div>
+              <div class="card-label">{{ t('skill.preview.front') }}</div>
               <MarkdownBody :html="preview.questionHtml" />
             </div>
             <FlashcardChoiceList
@@ -270,7 +287,7 @@ async function save(): Promise<void> {
               v-if="previewRevealed && hasAnswer"
               class="card-block is-answer"
             >
-              <div class="card-label">答案</div>
+              <div class="card-label">{{ t('skill.card.answer') }}</div>
               <MarkdownBody :html="preview.answerHtml" />
             </div>
           </div>
@@ -282,17 +299,27 @@ async function save(): Promise<void> {
               variant="ghost"
               @click="previewRevealed = !previewRevealed"
             >
-              {{ previewRevealed ? '收起答案' : '查看答案' }}
+              {{
+                previewRevealed
+                  ? t('skill.preview.collapseAnswer')
+                  : t('skill.preview.viewAnswer')
+              }}
             </PixelButton>
-            <span v-else class="preview-empty">这张卡还没有答案</span>
+            <span v-else class="preview-empty">{{
+              t('skill.card.noAnswer')
+            }}</span>
           </div>
         </div>
 
         <div v-else class="editor-edit-body">
           <div class="field editor-field">
             <div class="editor-field-head">
-              <span class="field-label">题面与答案</span>
-              <span class="editor-foot-hint">用单独一行 ? 分隔题面和答案</span>
+              <span class="field-label">{{
+                t('skill.cardEdit.fieldLabel')
+              }}</span>
+              <span class="editor-foot-hint">{{
+                t('skill.cardEdit.hint')
+              }}</span>
             </div>
             <div class="editor-sheet">
               <textarea
@@ -300,25 +327,27 @@ async function save(): Promise<void> {
                 v-model="body"
                 class="text-area body-area"
                 :maxlength="BODY_MAX"
-                placeholder="先写题面；另起一行输入 ?，下一行开始写答案"
+                :placeholder="t('skill.cardEdit.bodyPlaceholder')"
               />
             </div>
             <div class="editor-foot">
-              <span class="editor-count">{{ charCount }} 字</span>
+              <span class="editor-count">{{
+                t('skill.cardEdit.charCount', { count: charCount })
+              }}</span>
               <div class="editor-tools">
                 <button
                   type="button"
                   class="editor-tool"
                   @click="insertHighlight"
                 >
-                  高亮
+                  {{ t('skill.cardEdit.toolHighlight') }}
                 </button>
                 <button
                   type="button"
                   class="editor-tool"
                   @click="insertAnswerLine"
                 >
-                  答案线
+                  {{ t('skill.cardEdit.toolAnswerLine') }}
                 </button>
                 <button
                   type="button"
@@ -326,10 +355,10 @@ async function save(): Promise<void> {
                   :class="{ 'is-active': imageOpen }"
                   @click="toggleImage"
                 >
-                  图片
+                  {{ t('skill.cardEdit.toolImage') }}
                 </button>
                 <button type="button" class="editor-tool" @click="insertCloze">
-                  挖空
+                  {{ t('skill.cardEdit.toolCloze') }}
                 </button>
                 <button
                   type="button"
@@ -337,7 +366,7 @@ async function save(): Promise<void> {
                   :class="{ 'is-active': choiceOpen }"
                   @click="toggleChoice"
                 >
-                  选择题
+                  {{ t('skill.cardEdit.toolChoice') }}
                 </button>
               </div>
             </div>
@@ -349,21 +378,21 @@ async function save(): Promise<void> {
               class="editor-tool"
               @click="insertChoice('single')"
             >
-              单选题
+              {{ t('skill.cardEdit.single') }}
             </button>
             <button
               type="button"
               class="editor-tool"
               @click="insertChoice('multiple')"
             >
-              多选题
+              {{ t('skill.cardEdit.multiple') }}
             </button>
             <button
               type="button"
               class="editor-tool"
               @click="insertChoice('judge')"
             >
-              判断题
+              {{ t('skill.cardEdit.judge') }}
             </button>
           </div>
 
@@ -372,8 +401,8 @@ async function save(): Promise<void> {
               ref="imageInputRef"
               v-model="imageUrl"
               class="text-input image-input"
-              placeholder="图片链接"
-              aria-label="图片链接"
+              :placeholder="t('skill.cardEdit.imageUrlLabel')"
+              :aria-label="t('skill.cardEdit.imageUrlLabel')"
               @keydown.enter.prevent="insertImageUrl"
             />
             <div class="image-actions">
@@ -383,23 +412,27 @@ async function save(): Promise<void> {
                 :disabled="pickingImage"
                 @click="chooseLocalImage"
               >
-                {{ pickingImage ? '读取中…' : '本地图片' }}
+                {{
+                  pickingImage
+                    ? t('skill.cardEdit.processing')
+                    : t('skill.cardEdit.localImage')
+                }}
               </PixelButton>
               <PixelButton
                 size="sm"
                 :disabled="!imageUrl.trim()"
                 @click="insertImageUrl"
               >
-                插入链接
+                {{ t('skill.cardEdit.insertLink') }}
               </PixelButton>
               <PixelButton size="sm" variant="ghost" @click="imageOpen = false">
-                取消
+                {{ t('common.cancel') }}
               </PixelButton>
             </div>
           </div>
 
           <div v-if="chapters.length" class="field editor-chapters">
-            <span class="field-label">章节</span>
+            <span class="field-label">{{ t('skill.chapters.entity') }}</span>
             <div class="chapter-chips">
               <button
                 type="button"
@@ -407,7 +440,7 @@ async function save(): Promise<void> {
                 :class="{ 'is-active': chapterId === '' }"
                 @click="chapterId = ''"
               >
-                未分章
+                {{ t('skill.ungroupedChapter') }}
               </button>
               <button
                 v-for="chapter in chapters"

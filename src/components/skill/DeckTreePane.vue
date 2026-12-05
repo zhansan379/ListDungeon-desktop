@@ -4,6 +4,8 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import DeckGroupList from './DeckGroupList.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import { useSkillStore } from '@/stores/skill';
 import type { DeckSummary } from '@/data/services/skillService';
 import type { DeckGroupRow } from '@/data/rows';
@@ -27,6 +29,8 @@ const emit = defineEmits<{
 }>();
 
 const skill = useSkillStore();
+const { t } = useI18n();
+const { labels } = useUiMode();
 
 /** 分组顺序跟随后端，未分组的技能系永远排在最后。 */
 const buckets = computed(() => {
@@ -98,7 +102,7 @@ const {
     <div class="pane-new">
       <PixelButton variant="ghost" size="sm" block @click="emit('newDeck')">
         <PixelIcon name="plus" :size="14" aria-hidden="true" />
-        新建技能系
+        {{ labels.newDeck }}
       </PixelButton>
     </div>
 
@@ -111,7 +115,7 @@ const {
         @click="emit('paneChange', 'favorites')"
       >
         <PixelIcon name="star" :size="13" aria-hidden="true" />
-        收藏
+        {{ t('skill.favorites.title') }}
       </button>
       <button
         type="button"
@@ -121,15 +125,15 @@ const {
         @click="emit('paneChange', 'builtin')"
       >
         <PixelIcon name="cards" :size="13" aria-hidden="true" />
-        内置题库
+        {{ t('skill.index.builtinLibrary') }}
       </button>
     </nav>
 
     <div class="pane-head">
-      <span class="pane-title">技能系</span>
+      <span class="pane-title">{{ labels.deck }}</span>
       <button type="button" class="mini-btn" @click="emit('newGroup')">
         <PixelIcon name="plus" :size="12" aria-hidden="true" />
-        分组
+        {{ t('skill.groups.entity') }}
       </button>
     </div>
 
@@ -152,20 +156,24 @@ const {
           class="group-head"
           :title="
             bucket.group
-              ? `${bucket.group.name}（拖动可调整分组顺序）`
+              ? t('skill.groups.dragHint', { name: bucket.group.name })
               : undefined
           "
           @pointerdown="
             bucket.group ? onGroupPointerDown(bucket.key, $event) : undefined
           "
         >
-          <span class="group-name">{{ bucket.group?.name ?? '未分组' }}</span>
+          <span class="group-name">{{
+            bucket.group?.name ?? t('common.ungrouped')
+          }}</span>
           <button
             v-if="bucket.group"
             type="button"
             class="deck-menu-btn"
-            :aria-label="`分组菜单：${bucket.group.name}`"
-            :title="`分组菜单：${bucket.group.name}`"
+            :aria-label="
+              t('skill.groups.menuLabel', { name: bucket.group.name })
+            "
+            :title="t('skill.groups.menuLabel', { name: bucket.group.name })"
             @click="openGroupMenu(bucket.group.id, $event)"
           >
             <PixelIcon name="more" :size="16" aria-hidden="true" />
@@ -191,8 +199,8 @@ const {
       </section>
 
       <div v-if="decks.length === 0" class="empty">
-        <div class="empty-title">还没有技能系</div>
-        <div>新建一个，或从内置题库导入。</div>
+        <div class="empty-title">{{ labels.noDecks }}</div>
+        <div>{{ t('skill.emptyDecksHint') }}</div>
       </div>
     </div>
   </section>

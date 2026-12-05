@@ -2,6 +2,8 @@
  * 图片选择：桌面端用系统文件选择器，读成 data URL 直接嵌进卡片 Markdown。
  * 这样导出备份时图片也在 JSON 里，不依赖额外资源目录。
  */
+import { t } from '@/i18n';
+
 export async function pickImageAsDataUrl(): Promise<string | null> {
   const { isTauriRuntime } = await import('./env');
   if (!isTauriRuntime()) {
@@ -13,7 +15,10 @@ export async function pickImageAsDataUrl(): Promise<string | null> {
     multiple: false,
     directory: false,
     filters: [
-      { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] },
+      {
+        name: t('platform.imageFilterName'),
+        extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
+      },
     ],
   });
   if (!selected || Array.isArray(selected)) return null;

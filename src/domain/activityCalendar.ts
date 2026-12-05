@@ -1,8 +1,16 @@
+import { t } from '@/i18n';
 import { shiftLocalDate } from './time';
 import type { DailyStat } from './types';
 
 /** 周一 → 周日，和日历列顺序一致。 */
 export const CALENDAR_WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
+
+/** 当前语言下的周一 → 周日短名。 */
+export function calendarWeekdays(): string[] {
+  return Array.from({ length: 7 }, (_, index) =>
+    t(`domain.calendarWeekday${index}`),
+  );
+}
 
 export interface CalendarCell {
   localDate: string;
@@ -89,7 +97,9 @@ export function buildActivityCalendar(
       }
 
       if (date.endsWith('-01')) {
-        monthLabel = `${Number(date.slice(5, 7))}月`;
+        monthLabel = t('domain.monthShort', {
+          month: Number(date.slice(5, 7)),
+        });
       }
 
       const stat = byDate.get(date);

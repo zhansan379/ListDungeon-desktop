@@ -13,6 +13,8 @@ import {
   type ActiveFocusTimer,
 } from '@/domain/focus';
 import { listenFocusChanged } from '@/platform/focusSync';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
 const TICK_MS = 500;
 const REFRESH_MS = 1_000;
@@ -22,6 +24,8 @@ const STARTING_TIMEOUT_MS = 5_000;
 
 /** 悬浮窗的专注计时显示；数据仍来自主窗口写入的 focus_session。 */
 export function useWidgetFocus(options: { isActive: () => boolean }) {
+  const { t } = useI18n();
+  const { labels } = useUiMode();
   const timer = ref<ActiveFocusTimer | null>(null);
   const now = ref(Date.now());
   const starting = ref(false);
@@ -74,13 +78,19 @@ export function useWidgetFocus(options: { isActive: () => boolean }) {
 
   const status = computed(() => {
     const value = timer.value;
-    if (!value) return starting.value ? '开始中' : '等待开始';
-    if (value.phase === 'break') {
-      return running.value ? '休息中' : '休息已暂停';
+    if (!value) {
+      return starting.value
+        ? t('widget.focus.starting')
+        : t('widget.focus.waiting');
     }
-    if (!running.value) return '已暂停';
-    if (isFlow.value) return '心流中';
-    return '进行中';
+    if (value.phase === 'break') {
+      return running.value
+        ? t('focus.page.onBreak')
+        : t('widget.focus.breakPaused');
+    }
+    if (!running.value) return t('focus.page.paused');
+    if (isFlow.value) return labels.value.flowing;
+    return t('focus.page.running');
   });
 
   async function refresh(): Promise<void> {

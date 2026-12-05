@@ -10,14 +10,33 @@ export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in w;
 }
 
+export interface SystemNotificationOptions {
+  /** 是否播放提示音；默认 true。 */
+  sound?: boolean;
+  /** 是否停留在屏幕上直到用户关闭；默认 false。 */
+  persistent?: boolean;
+  /** 关联任务；提供后通知里的按钮会打开该任务。 */
+  taskId?: string;
+}
+
 export async function sendSystemNotification(
   title: string,
   body: string,
+  options: SystemNotificationOptions = {},
 ): Promise<boolean> {
+  const sound = options.sound ?? true;
+  const persistent = options.persistent ?? false;
+
   if (isTauri()) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      await invoke('notify_desktop', { title, body });
+      await invoke('notify_desktop', {
+        title,
+        body,
+        sound,
+        persistent,
+        taskId: options.taskId ?? null,
+      });
       return true;
     } catch (error) {
       console.warn('[ListDungeon] 自定义通知失败，回退系统插件', error);
@@ -38,7 +57,11 @@ export async function sendSystemNotification(
       typeof Notification !== 'undefined' &&
       Notification.permission === 'granted'
     ) {
-      new Notification(title, { body });
+      new Notification(title, {
+        body,
+        requireInteraction: persistent,
+        silent: !sound,
+      });
       return true;
     }
   } catch {

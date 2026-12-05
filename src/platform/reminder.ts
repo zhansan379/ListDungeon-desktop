@@ -1,6 +1,8 @@
 import type { AppDatabase } from '@/data/sqlite/appDatabase';
 import { isTauri, sendSystemNotification } from './notification';
 import { storage } from './storage';
+import { t } from '@/i18n';
+import { currentUiText } from '@/i18n/uiMode';
 
 export interface ReminderTask {
   id: string;
@@ -14,8 +16,29 @@ export interface ReminderSyncResult {
 }
 
 const NOTIFIED_KEY = 'listdungeon.notifiedReminders';
+const SOUND_KEY = 'listdungeon.reminderSound';
 const NATIVE_EVENT = 'listdungeon-reminder-fired';
 const POLL_MS = 30_000;
+
+/** 提醒时是否播放提示音；默认开启。 */
+export function isReminderSoundEnabled(): boolean {
+  return storage.getJson<boolean>(SOUND_KEY, true);
+}
+
+async function applyReminderSound(enabled: boolean): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_reminder_sound', { sound: enabled });
+  } catch (error) {
+    console.warn('[ListDungeon] 同步提醒声音设置失败', error);
+  }
+}
+
+export async function setReminderSound(enabled: boolean): Promise<void> {
+  storage.setJson(SOUND_KEY, enabled);
+  await applyReminderSound(enabled);
+}
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let targets: ReminderTask[] = [];
@@ -56,7 +79,10 @@ async function ensurePermission(): Promise<boolean> {
 async function showBrowserReminder(task: ReminderTask): Promise<void> {
   const granted = await ensurePermission();
   if (granted) {
-    await sendSystemNotification('冒险任务提醒', task.title);
+    await sendSystemNotification(currentUiText().reminderTitle, task.title, {
+      sound: isReminderSoundEnabled(),
+      persistent: true,
+    });
   }
   for (const listener of listeners) listener(task);
 }
@@ -142,6 +168,7 @@ export async function syncReminders(
 
 export function initReminderChannel(): void {
   if (isTauri()) {
+    void applyReminderSound(isReminderSoundEnabled());
     void listenNativeReminders();
     return;
   }
@@ -159,8 +186,8 @@ export function probeNativeReminder(): boolean {
 
 export function reminderSupportText(): string {
   return isTauri()
-    ? 'Rust 后台检查 · 隐藏窗口也会提醒'
-    : '浏览器通知 · 仅页面打开时生效';
+    ? t('platform.reminderBackendRust')
+    : t('platform.reminderBackendBrowser');
 }
 
 export interface TestReminderResult {
@@ -171,12 +198,17 @@ export interface TestReminderResult {
 export async function scheduleTestReminder(): Promise<TestReminderResult> {
   if (!isTauri()) {
     const granted = await ensurePermission();
-    if (!granted) return { ok: false, message: '通知权限未开启' };
+    if (!granted)
+      return { ok: false, message: t('platform.reminderPermissionDenied') };
   }
-  const sent = await sendSystemNotification('测试提醒', '提醒通道正常。');
+  const sent = await sendSystemNotification(
+    t('platform.notificationTestTitle'),
+    t('platform.notificationTestBody'),
+    { sound: isReminderSoundEnabled(), persistent: true },
+  );
   return sent
-    ? { ok: true, message: '已发送测试通知' }
-    : { ok: false, message: '系统通知发送失败' };
+    ? { ok: true, message: t('platform.reminderTestSent') }
+    : { ok: false, message: t('platform.reminderTestFailed') };
 }
 
 export function handleReminderClick(payload: unknown): void {

@@ -32,12 +32,12 @@ import {
 import {
   MAX_TASK_TAG_LENGTH,
   TASK_TAG_COLORS,
-  TASK_TAG_COLOR_LABELS,
   type TaskTagColor,
   normalizeTaskTagName,
 } from '@/domain/taskMeta';
 import { reloadTaskTags } from '@/composables/useTaskTags';
 import { notifyQuestsChanged } from '@/platform/questSync';
+import { isReminderSoundEnabled, setReminderSound } from '@/platform/reminder';
 import {
   exportBackupFile,
   makeBackupFilename,
@@ -71,7 +71,11 @@ import {
 import { formatBytes, formatCount, formatDateTime } from '@/ui/display';
 import { messageOf } from '@/utils/error';
 import { useToast } from '@/composables/useToast';
+import { LOCALE_OPTIONS, setLocale, useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
+const { t, locale } = useI18n();
+const { isAdventure, setAdventure } = useUiMode();
 const theme = useThemeStore();
 const settingsStore = useSettingsStore();
 const questView = useQuestViewPrefsStore();
@@ -90,15 +94,16 @@ const busy = ref<'' | 'export' | 'import' | 'clear'>('');
 const desktopSupported = isDesktopSystemSupported();
 const autostartEnabled = ref(false);
 const autostartBusy = ref(false);
+const reminderSound = ref(isReminderSoundEnabled());
 const systemVersion = ref(APP_VERSION);
 const shortcuts = ref<string[]>([]);
-const shortcutRows = [
-  { label: '显示/隐藏主窗口', keys: SHORTCUT_MAIN },
-  { label: '显示/隐藏待办悬浮窗', keys: SHORTCUT_WIDGET },
-  { label: '全屏切换任务', keys: SHORTCUT_TASK_SWITCHER },
-  { label: '暂停 / 继续专注', keys: SHORTCUT_FOCUS_TOGGLE },
-  { label: '结束当前专注', keys: SHORTCUT_FOCUS_FINISH },
-];
+const shortcutRows = computed(() => [
+  { label: t('settings.shortcutMain'), keys: SHORTCUT_MAIN },
+  { label: t('settings.shortcutWidget'), keys: SHORTCUT_WIDGET },
+  { label: t('settings.shortcutSwitcher'), keys: SHORTCUT_TASK_SWITCHER },
+  { label: t('settings.shortcutFocusToggle'), keys: SHORTCUT_FOCUS_TOGGLE },
+  { label: t('settings.shortcutFocusFinish'), keys: SHORTCUT_FOCUS_FINISH },
+]);
 const updateBusy = ref<'idle' | 'check' | 'install'>('idle');
 const updateStatus = ref('');
 const updateInfo = ref<UpdateInfo | null>(null);
@@ -109,7 +114,12 @@ const dataMessage = ref('');
 const dataError = ref('');
 const stats = reactive({ task: 0, card: 0, review: 0 });
 const sizeText = ref('—');
-const lastBackupText = ref('—');
+const lastBackupAt = ref<number | null>(null);
+const lastBackupText = computed(() =>
+  lastBackupAt.value
+    ? formatDateTime(lastBackupAt.value)
+    : t('settings.neverBackedUp'),
+);
 const plan = reactive({
   newLearned: 0,
   reviewed: 0,
@@ -124,6 +134,11 @@ const tagError = ref('');
 const newTagName = ref('');
 const tagEditName = ref('');
 const tagEditDraft = ref('');
+
+function tagColorLabel(color: TaskTagColor): string {
+  const key = `color${color.charAt(0).toUpperCase()}${color.slice(1)}`;
+  return t(`settings.${key}`);
+}
 
 const TAG_PREVIEW = 8;
 const MOTTO_PREVIEW = 8;
@@ -163,28 +178,30 @@ function saveMotto(value: string): void {
     ? mottoStore.update(mottoEditId.value, value)
     : mottoStore.add(value);
   if (!saved) {
-    mottoError.value = '内容为空或与已有语句重复';
+    mottoError.value = t('settings.mottoDuplicate');
     return;
   }
   mottoError.value = '';
   mottoDialogVisible.value = false;
   mottosExpanded.value = true;
-  showToast(mottoEditId.value ? '已保存' : '已添加');
+  showToast(
+    mottoEditId.value ? t('settings.mottoSaved') : t('settings.mottoAdded'),
+  );
 }
 
 async function removeMotto(item: MottoItem): Promise<void> {
   if (mottoItems.value.length <= 1) {
-    mottoError.value = '至少保留一句励志语句';
+    mottoError.value = t('settings.mottoKeepOne');
     return;
   }
   const ok = await confirmModal({
-    title: '删除励志语句',
-    content: `「${item.text}」删除后不可恢复。`,
-    confirmText: '删除',
+    title: t('settings.mottoDeleteTitle'),
+    content: t('settings.mottoDeleteContent', { text: item.text }),
+    confirmText: t('common.delete'),
   });
   if (!ok) return;
   if (!mottoStore.remove(item.id)) {
-    mottoError.value = '至少保留一句励志语句';
+    mottoError.value = t('settings.mottoKeepOne');
     return;
   }
   mottoError.value = '';
@@ -192,14 +209,14 @@ async function removeMotto(item: MottoItem): Promise<void> {
 
 async function resetMottos(): Promise<void> {
   const ok = await confirmModal({
-    title: '恢复默认语句',
-    content: '会用内置的 12 句替换当前列表，自定义内容将丢失。',
-    confirmText: '恢复默认',
+    title: t('settings.mottoRestoreTitle'),
+    content: t('settings.mottoRestoreContent'),
+    confirmText: t('settings.mottoRestoreConfirm'),
   });
   if (!ok) return;
   mottoStore.reset();
   mottoError.value = '';
-  showToast('已恢复默认语句');
+  showToast(t('settings.mottoRestored'));
 }
 
 async function refreshTags(): Promise<void> {
@@ -216,7 +233,7 @@ async function createTag(): Promise<void> {
   const name = normalizeTaskTagName(newTagName.value);
   if (!name || tagBusy.value) return;
   if (taskTags.value.some((tag) => tag.name === name)) {
-    tagError.value = '这个标签已经存在';
+    tagError.value = t('settings.tagExists');
     return;
   }
   tagBusy.value = true;
@@ -292,11 +309,11 @@ async function removeTag(name: string): Promise<void> {
   if (tagBusy.value) return;
   const target = taskTags.value.find((tag) => tag.name === name);
   const ok = await confirmModal({
-    title: '删除标签',
+    title: t('settings.tagDeleteTitle'),
     content: target?.count
-      ? `删除「${name}」会同时从 ${target.count} 个任务上移除，标签本身也不再保留。`
-      : `「${name}」还没有任务使用，删除后不可恢复。`,
-    confirmText: '删除',
+      ? t('settings.tagDeleteUsed', { name, count: target.count })
+      : t('settings.tagDeleteUnused', { name }),
+    confirmText: t('common.delete'),
   });
   if (!ok) return;
 
@@ -316,15 +333,15 @@ async function removeTag(name: string): Promise<void> {
 }
 
 const retentionOptions = [
-  { value: 0.85, label: '0.85 轻松' },
-  { value: 0.9, label: '0.90 均衡' },
-  { value: 0.95, label: '0.95 稳固' },
+  { value: 0.85, labelKey: 'settings.retentionRelaxed' },
+  { value: 0.9, labelKey: 'settings.retentionBalanced' },
+  { value: 0.95, labelKey: 'settings.retentionSolid' },
 ];
 
 const newPresets = [
-  { value: 5, label: '轻松' },
-  { value: 10, label: '标准' },
-  { value: 20, label: '冲刺' },
+  { value: 5, labelKey: 'settings.presetRelaxed' },
+  { value: 10, labelKey: 'settings.presetStandard' },
+  { value: 20, labelKey: 'settings.presetSprint' },
 ];
 
 const limitDialogValue = computed(() =>
@@ -335,10 +352,18 @@ const limitDialogValue = computed(() =>
 
 const planUsage = computed(() => {
   const parts = [
-    `今日新学 ${plan.newLearned}/${settings.value.dailyNewLimit}`,
-    `复习 ${plan.reviewed}/${settings.value.reviewDailyLimit}`,
+    t('settings.planTodayNew', {
+      learned: plan.newLearned,
+      limit: settings.value.dailyNewLimit,
+    }),
+    t('settings.planReview', {
+      reviewed: plan.reviewed,
+      limit: settings.value.reviewDailyLimit,
+    }),
   ];
-  if (plan.newPoolCount > 0) parts.push(`排队 ${plan.newPoolCount}`);
+  if (plan.newPoolCount > 0) {
+    parts.push(t('settings.planQueue', { count: plan.newPoolCount }));
+  }
   return parts.join(' · ');
 });
 
@@ -382,8 +407,7 @@ async function refreshData(): Promise<void> {
 }
 
 function refreshBackupTime(): void {
-  const last = readLastBackupAt();
-  lastBackupText.value = last ? formatDateTime(last) : '从未备份';
+  lastBackupAt.value = readLastBackupAt();
 }
 
 function saveLimit(value: number): void {
@@ -396,35 +420,42 @@ function saveLimit(value: number): void {
 async function exportBackup(): Promise<void> {
   if (busy.value) return;
   busy.value = 'export';
-  dataMessage.value = '正在生成备份…';
+  dataMessage.value = t('settings.generating');
   try {
     const db = await getDatabase();
     const bundle = await exportBundle(db, makeCommandContext());
     const json = serializeBundle(bundle);
     const location = await exportBackupFile(makeBackupFilename(), json);
     if (!location) {
-      dataMessage.value = '已取消导出';
+      dataMessage.value = t('settings.exportCanceled');
       return;
     }
     markBackupExported();
     refreshBackupTime();
-    dataMessage.value = `已导出 ${bundle.data.task.length} 个任务、${bundle.data.card.length} 张卡、${bundle.data.actionEvent.length} 条记录 · ${formatBytes(json.length)}`;
+    dataMessage.value = t('settings.exportDone', {
+      tasks: bundle.data.task.length,
+      cards: bundle.data.card.length,
+      events: bundle.data.actionEvent.length,
+      size: formatBytes(json.length),
+    });
   } catch (error) {
-    dataMessage.value = `导出失败：${messageOf(error)}`;
+    dataMessage.value = t('settings.exportFailed', {
+      error: messageOf(error),
+    });
   } finally {
     busy.value = '';
   }
 }
 
 function importErrorText(error: unknown): string {
-  if (error instanceof SyntaxError) return '文件不是有效的 JSON';
+  if (error instanceof SyntaxError) return t('settings.errNotJson');
   const message = messageOf(error);
-  if (message === 'IMPORT_FORMAT_INVALID') return '这不是 ListDungeon 备份文件';
-  if (message === 'IMPORT_DATA_MISSING') return '备份文件缺少数据';
+  if (message === 'IMPORT_FORMAT_INVALID') return t('settings.errNotBackup');
+  if (message === 'IMPORT_DATA_MISSING') return t('settings.errMissingData');
   if (message.startsWith('IMPORT_DATA_INVALID'))
-    return '备份文件的数据格式不正确';
+    return t('settings.errInvalidData');
   if (message.startsWith('IMPORT_SCHEMA_UNSUPPORTED')) {
-    return '备份来自更新的版本，请先升级应用';
+    return t('settings.errNewerVersion');
   }
   return message;
 }
@@ -432,30 +463,39 @@ function importErrorText(error: unknown): string {
 async function importBackup(): Promise<void> {
   if (busy.value) return;
   busy.value = 'import';
-  dataMessage.value = '选择备份文件…';
+  dataMessage.value = t('settings.chooseBackup');
   try {
     const picked = await pickBackupFile();
     if (!picked) {
-      dataMessage.value = '已取消导入';
+      dataMessage.value = t('settings.importCanceled');
       return;
     }
     const bundle = parseBundle(picked.text);
     const ok = await confirmModal({
-      title: '导入数据',
-      content: `将合并 ${bundle.data.task.length} 个任务、${bundle.data.card.length} 张卡。重复记录不会重复发经验。`,
-      confirmText: '导入',
+      title: t('settings.importConfirmTitle'),
+      content: t('settings.importConfirmContent', {
+        tasks: bundle.data.task.length,
+        cards: bundle.data.card.length,
+      }),
+      confirmText: t('settings.importConfirmAction'),
     });
     if (!ok) {
-      dataMessage.value = '已取消导入';
+      dataMessage.value = t('settings.importCanceled');
       return;
     }
     const db = await getDatabase();
     const summary = await importBundle(db, bundle, 'merge');
-    dataMessage.value = `导入完成：新记录 ${summary.eventsAdded} 条，复习 ${summary.reviewsAdded} 条，更新 ${summary.entitiesUpdated} 项`;
+    dataMessage.value = t('settings.importDone', {
+      events: summary.eventsAdded,
+      reviews: summary.reviewsAdded,
+      entities: summary.entitiesUpdated,
+    });
     await refreshData();
     await refreshPlan();
   } catch (error) {
-    dataMessage.value = `导入失败：${importErrorText(error)}`;
+    dataMessage.value = t('settings.importFailed', {
+      error: importErrorText(error),
+    });
   } finally {
     busy.value = '';
   }
@@ -464,23 +504,24 @@ async function importBackup(): Promise<void> {
 async function clearAllData(): Promise<void> {
   if (busy.value) return;
   const ok = await confirmModal({
-    title: '清空全部数据',
-    content:
-      '会删除所有任务、技能卡、复习、专注和成长记录；学习计划、外观等设置会保留。此操作不可恢复，建议先导出备份。',
-    confirmText: '清空数据',
+    title: t('settings.clearDataTitle'),
+    content: t('settings.clearDataContent'),
+    confirmText: t('settings.clearDataConfirm'),
     danger: true,
   });
   if (!ok) return;
 
   busy.value = 'clear';
-  dataMessage.value = '正在清空数据…';
+  dataMessage.value = t('settings.clearingDataMessage');
   try {
     const db = await getDatabase();
     await resetUserData(db);
-    dataMessage.value = '已清空，正在重新加载…';
+    dataMessage.value = t('settings.clearedReloading');
     window.location.reload();
   } catch (errorValue) {
-    dataMessage.value = `清空失败：${messageOf(errorValue)}`;
+    dataMessage.value = t('settings.clearDataFailed', {
+      error: messageOf(errorValue),
+    });
     busy.value = '';
   }
 }
@@ -501,13 +542,18 @@ async function toggleAutostart(): Promise<void> {
   const next = !autostartEnabled.value;
   const ok = await setAutostartEnabled(next);
   if (ok) autostartEnabled.value = next;
-  else updateStatus.value = '修改开机自启失败';
+  else updateStatus.value = t('settings.autostartFailed');
   autostartBusy.value = false;
+}
+
+function toggleReminderSound(): void {
+  reminderSound.value = !reminderSound.value;
+  void setReminderSound(reminderSound.value);
 }
 
 function openUpdateEndpoint(): void {
   if (!updateSupported()) {
-    updateStatus.value = '仅桌面端支持自动更新';
+    updateStatus.value = t('settings.updateDesktopOnly');
     return;
   }
   updateEndpointInput.value = getUpdateEndpoint();
@@ -518,30 +564,32 @@ function saveUpdateEndpoint(value: string): void {
   setUpdateEndpoint(value);
   endpointLabel.value = updateEndpointLabel();
   updateEndpointDialog.value = false;
-  updateStatus.value = value.trim() ? '更新源已保存' : '已清除更新源';
+  updateStatus.value = value.trim()
+    ? t('settings.updateSourceSaved')
+    : t('settings.updateSourceCleared');
   updateInfo.value = null;
 }
 
 async function checkUpdate(): Promise<void> {
   if (updateBusy.value !== 'idle') return;
   if (!updateSupported()) {
-    updateStatus.value = '仅桌面端支持自动更新';
+    updateStatus.value = t('settings.updateDesktopOnly');
     return;
   }
   if (!getUpdateEndpoint()) {
     openUpdateEndpoint();
-    updateStatus.value = '先设置更新源';
+    updateStatus.value = t('settings.updateSetSourceFirst');
     return;
   }
   updateBusy.value = 'check';
-  updateStatus.value = '正在检查更新…';
+  updateStatus.value = t('settings.checkingUpdates');
   updateInfo.value = null;
   try {
     const info = await checkForUpdate();
     updateInfo.value = info;
     updateStatus.value = info
-      ? `发现新版本 v${info.version}`
-      : '已经是最新版本';
+      ? t('settings.updateAvailable', { version: info.version })
+      : t('settings.updateLatest');
   } catch (error) {
     updateStatus.value = updateErrorText(error);
   } finally {
@@ -553,13 +601,13 @@ async function installAvailableUpdate(): Promise<void> {
   const info = updateInfo.value;
   if (!info || updateBusy.value !== 'idle') return;
   const ok = await confirmModal({
-    title: '安装更新',
-    content: `将下载并安装 v${info.version}，应用会自动重启。`,
-    confirmText: '下载并安装',
+    title: t('settings.updateInstallTitle'),
+    content: t('settings.updateInstallContent', { version: info.version }),
+    confirmText: t('platform.downloadInstall'),
   });
   if (!ok) return;
   updateBusy.value = 'install';
-  updateStatus.value = '正在下载并安装…';
+  updateStatus.value = t('settings.downloadingUpdate');
   try {
     await installUpdate();
   } catch (error) {
@@ -585,7 +633,7 @@ onMounted(() => {
         <div class="settings-col">
           <section class="panel">
             <div class="panel-title">
-              学习计划
+              {{ t('settings.studyPlan') }}
               <span v-if="savedHint" class="saved-hint">{{ savedHint }}</span>
             </div>
 
@@ -594,7 +642,7 @@ onMounted(() => {
               class="setting-row"
               @click="limitDialog = 'new'"
             >
-              <span class="setting-label">每天新学（张/天）</span>
+              <span class="setting-label">{{ t('settings.newPerDay') }}</span>
               <span class="setting-value">
                 <span class="setting-number">{{ settings.dailyNewLimit }}</span>
                 <span class="setting-chevron">
@@ -617,7 +665,7 @@ onMounted(() => {
                 }"
                 @click="settingsStore.setDailyNewLimit(preset.value)"
               >
-                {{ preset.label }} {{ preset.value }}
+                {{ t(preset.labelKey) }} {{ preset.value }}
               </button>
             </div>
             <div v-if="plan.ready" class="plan-usage">{{ planUsage }}</div>
@@ -627,11 +675,11 @@ onMounted(() => {
               class="setting-row"
               @click="limitDialog = 'review'"
             >
-              <span class="setting-label">每日复习上限</span>
+              <span class="setting-label">{{ t('settings.reviewLimit') }}</span>
               <span class="setting-value">
-                <span v-if="settings.reviewLimitAuto" class="setting-tag"
-                  >自动</span
-                >
+                <span v-if="settings.reviewLimitAuto" class="setting-tag">{{
+                  t('settings.auto')
+                }}</span>
                 <span class="setting-number">{{
                   settings.reviewDailyLimit
                 }}</span>
@@ -650,11 +698,13 @@ onMounted(() => {
               class="link-btn"
               @click="settingsStore.setReviewLimitAuto(true)"
             >
-              恢复自动（新学上限 × 10）
+              {{ t('settings.restoreAuto') }}
             </button>
 
             <div class="setting-block">
-              <span class="setting-label">目标保留率</span>
+              <span class="setting-label">{{
+                t('settings.targetRetention')
+              }}</span>
               <div class="preset-row">
                 <button
                   v-for="option in retentionOptions"
@@ -666,12 +716,10 @@ onMounted(() => {
                   }"
                   @click="settingsStore.setTargetRetention(option.value)"
                 >
-                  {{ option.label }}
+                  {{ t(option.labelKey) }}
                 </button>
               </div>
-              <div class="hint">
-                FSRS 调度参数：保留率越高，单卡间隔越短、复习越频繁。
-              </div>
+              <div class="hint">{{ t('settings.retentionHint') }}</div>
             </div>
 
             <div v-if="settingsError" class="setting-error">
@@ -680,28 +728,28 @@ onMounted(() => {
           </section>
 
           <section class="panel">
-            <div class="panel-title">数据</div>
+            <div class="panel-title">{{ t('settings.data') }}</div>
             <div class="data-stats">
               <div class="data-stat">
                 <span class="data-num">{{ formatCount(stats.task) }}</span>
-                <span class="data-label">任务</span>
+                <span class="data-label">{{ t('settings.statTasks') }}</span>
               </div>
               <div class="data-stat">
                 <span class="data-num">{{ formatCount(stats.card) }}</span>
-                <span class="data-label">卡片</span>
+                <span class="data-label">{{ t('settings.statCards') }}</span>
               </div>
               <div class="data-stat">
                 <span class="data-num">{{ formatCount(stats.review) }}</span>
-                <span class="data-label">复习记录</span>
+                <span class="data-label">{{ t('settings.statReviews') }}</span>
               </div>
             </div>
 
             <div class="data-row">
-              <span class="data-row-label">数据库占用</span>
+              <span class="data-row-label">{{ t('settings.dbSize') }}</span>
               <span class="data-row-value">{{ sizeText }}</span>
             </div>
             <div class="data-row">
-              <span class="data-row-label">上次备份</span>
+              <span class="data-row-label">{{ t('settings.lastBackup') }}</span>
               <span class="data-row-value">{{ lastBackupText }}</span>
             </div>
 
@@ -713,7 +761,11 @@ onMounted(() => {
                 :disabled="busy !== ''"
                 @click="exportBackup"
               >
-                {{ busy === 'export' ? '导出中…' : '导出为文件' }}
+                {{
+                  busy === 'export'
+                    ? t('settings.exporting')
+                    : t('settings.exportFile')
+                }}
               </PixelButton>
               <PixelButton
                 size="sm"
@@ -721,7 +773,11 @@ onMounted(() => {
                 :disabled="busy !== ''"
                 @click="importBackup"
               >
-                {{ busy === 'import' ? '导入中…' : '从文件导入' }}
+                {{
+                  busy === 'import'
+                    ? t('settings.importing')
+                    : t('settings.importFile')
+                }}
               </PixelButton>
               <PixelButton
                 size="sm"
@@ -729,10 +785,14 @@ onMounted(() => {
                 :disabled="busy !== ''"
                 @click="clearAllData"
               >
-                {{ busy === 'clear' ? '清空中…' : '清空全部数据' }}
+                {{
+                  busy === 'clear'
+                    ? t('settings.clearingShort')
+                    : t('settings.clearData')
+                }}
               </PixelButton>
             </div>
-            <div class="hint">清空不可恢复，建议先导出备份。</div>
+            <div class="hint">{{ t('settings.clearHint') }}</div>
 
             <div v-if="dataMessage" class="data-message">{{ dataMessage }}</div>
           </section>
@@ -741,7 +801,7 @@ onMounted(() => {
         <div class="settings-col">
           <section class="panel">
             <div class="panel-title">
-              标签
+              {{ t('settings.tags') }}
               <span v-if="taskTags.length" class="title-count">{{
                 taskTags.length
               }}</span>
@@ -751,15 +811,15 @@ onMounted(() => {
                 v-model="newTagName"
                 class="tag-input"
                 :maxlength="MAX_TASK_TAG_LENGTH"
-                placeholder="新标签，最多 8 字"
-                aria-label="新标签名称"
+                :placeholder="t('settings.tagPlaceholder')"
+                :aria-label="t('settings.tagName')"
               />
               <button
                 type="submit"
                 class="tag-add"
                 :disabled="tagBusy || !newTagName.trim()"
               >
-                添加
+                {{ t('common.add') }}
               </button>
             </form>
 
@@ -775,7 +835,7 @@ onMounted(() => {
                   v-model="tagEditDraft"
                   class="tag-input tag-edit-input"
                   :maxlength="MAX_TASK_TAG_LENGTH"
-                  :aria-label="`重命名标签 ${tag.name}`"
+                  :aria-label="t('settings.tagRename', { name: tag.name })"
                   @blur="commitTagRename"
                   @keydown.enter.prevent="commitTagRename"
                   @keydown.esc.prevent="cancelTagEdit"
@@ -784,18 +844,21 @@ onMounted(() => {
                   v-else
                   type="button"
                   class="tag-name"
-                  :title="`重命名 ${tag.name}`"
+                  :title="t('settings.tagRenameTitle', { name: tag.name })"
                   @click="startTagEdit(tag.name)"
                 >
                   {{ tag.name }}
                 </button>
-                <span class="tag-usage" :title="`${tag.count} 个任务在用`">
+                <span
+                  class="tag-usage"
+                  :title="t('settings.tagUsage', { count: tag.count })"
+                >
                   {{ tag.count }}
                 </span>
                 <div
                   class="tag-colors"
                   role="group"
-                  :aria-label="`${tag.name} 的颜色`"
+                  :aria-label="t('settings.tagColor', { name: tag.name })"
                 >
                   <button
                     v-for="color in TASK_TAG_COLORS"
@@ -806,7 +869,11 @@ onMounted(() => {
                       `is-${color}`,
                       { 'is-active': tag.color === color },
                     ]"
-                    :aria-label="`${TASK_TAG_COLOR_LABELS[color]}色`"
+                    :aria-label="
+                      t('settings.tagColorName', {
+                        color: tagColorLabel(color),
+                      })
+                    "
                     :aria-pressed="tag.color === color"
                     @click="pickTagColor(tag.name, color)"
                   />
@@ -814,34 +881,34 @@ onMounted(() => {
                 <button
                   type="button"
                   class="tag-delete"
-                  :aria-label="`删除标签 ${tag.name}`"
-                  title="删除标签"
+                  :aria-label="t('settings.tagDelete', { name: tag.name })"
+                  :title="t('settings.tagDeleteTitle')"
                   @click="removeTag(tag.name)"
                 >
                   <PixelIcon name="trash" :size="14" aria-hidden="true" />
                 </button>
               </div>
             </div>
-            <div v-else class="hint">
-              还没有标签。可以先建一个空标签，之后再挂到任务上。
-            </div>
+            <div v-else class="hint">{{ t('settings.tagEmpty') }}</div>
             <button
               v-if="taskTags.length > TAG_PREVIEW"
               type="button"
               class="link-btn"
               @click="tagsExpanded = !tagsExpanded"
             >
-              {{ tagsExpanded ? '收起' : `展开全部 ${taskTags.length} 个标签` }}
+              {{
+                tagsExpanded
+                  ? t('common.collapse')
+                  : t('settings.tagExpand', { count: taskTags.length })
+              }}
             </button>
-            <div class="hint list-hint">
-              改名成已有标签会自动合并；删除会从所有任务上移除。
-            </div>
+            <div class="hint list-hint">{{ t('settings.tagHint') }}</div>
             <div v-if="tagError" class="setting-error">{{ tagError }}</div>
           </section>
 
           <section class="panel">
             <div class="panel-title">
-              励志语句
+              {{ t('settings.mottos') }}
               <span class="title-count">{{ mottoItems.length }}</span>
             </div>
             <div v-if="mottoItems.length" class="motto-list">
@@ -853,7 +920,7 @@ onMounted(() => {
                 <button
                   type="button"
                   class="motto-text"
-                  :title="`编辑「${item.text}」`"
+                  :title="t('settings.mottoEditTitle', { text: item.text })"
                   @click="openMottoEdit(item)"
                 >
                   {{ item.text }}
@@ -861,26 +928,32 @@ onMounted(() => {
                 <button
                   type="button"
                   class="motto-delete"
-                  :aria-label="`删除励志语句 ${item.text}`"
-                  title="删除语句"
+                  :aria-label="
+                    t('settings.mottoDeleteAria', { text: item.text })
+                  "
+                  :title="t('mottos.delete')"
                   @click="removeMotto(item)"
                 >
                   <PixelIcon name="trash" :size="14" aria-hidden="true" />
                 </button>
               </div>
             </div>
-            <div v-else class="hint">还没有励志语句。</div>
+            <div v-else class="hint">{{ t('settings.mottosEmpty') }}</div>
             <button
               v-if="mottoItems.length > MOTTO_PREVIEW"
               type="button"
               class="link-btn"
               @click="mottosExpanded = !mottosExpanded"
             >
-              {{ mottosExpanded ? '收起' : `展开全部 ${mottoItems.length} 句` }}
+              {{
+                mottosExpanded
+                  ? t('common.collapse')
+                  : t('settings.mottoExpand', { count: mottoItems.length })
+              }}
             </button>
             <div class="panel-actions">
               <PixelButton size="sm" @click="openMottoCreate">
-                添加语句
+                {{ t('settings.mottoAdd') }}
               </PixelButton>
               <button
                 v-if="mottoCustomized"
@@ -888,7 +961,7 @@ onMounted(() => {
                 class="link-btn"
                 @click="resetMottos"
               >
-                恢复默认
+                {{ t('settings.mottoRestore') }}
               </button>
             </div>
             <div v-if="mottoError" class="setting-error">{{ mottoError }}</div>
@@ -897,7 +970,7 @@ onMounted(() => {
 
         <div class="settings-col">
           <section class="panel">
-            <div class="panel-title">任务</div>
+            <div class="panel-title">{{ t('settings.tasks') }}</div>
             <button
               type="button"
               class="setting-row"
@@ -905,7 +978,7 @@ onMounted(() => {
               :aria-checked="questView.quadrantEnabled"
               @click="questView.setQuadrantEnabled(!questView.quadrantEnabled)"
             >
-              <span class="setting-label">启用四象限</span>
+              <span class="setting-label">{{ t('settings.quadrant') }}</span>
               <span
                 class="setting-switch"
                 :class="{ 'is-on': questView.quadrantEnabled }"
@@ -913,13 +986,11 @@ onMounted(() => {
                 <span class="setting-switch-knob" />
               </span>
             </button>
-            <div class="hint">
-              开启后，任务编辑器可选重要 / 紧急象限；右键菜单可直接移动任务。
-            </div>
+            <div class="hint">{{ t('settings.quadrantHint') }}</div>
           </section>
 
           <section class="panel">
-            <div class="panel-title">外观</div>
+            <div class="panel-title">{{ t('settings.appearance') }}</div>
             <div class="option-list">
               <button
                 v-for="item in THEME_OPTIONS"
@@ -929,14 +1000,51 @@ onMounted(() => {
                 :class="{ 'is-active': theme.theme === item.id }"
                 @click="theme.setTheme(item.id)"
               >
-                <span class="option-label">{{ item.name }}</span>
+                <span class="option-label">{{
+                  item.id === 'paper'
+                    ? t('common.themePaper')
+                    : t('common.themeAdaptly')
+                }}</span>
                 <span class="option-radio" />
               </button>
             </div>
+
+            <div class="setting-block">
+              <span class="setting-label">{{ t('settings.language') }}</span>
+              <div class="option-list">
+                <button
+                  v-for="item in LOCALE_OPTIONS"
+                  :key="item.value"
+                  type="button"
+                  class="option-row"
+                  :class="{ 'is-active': locale === item.value }"
+                  @click="setLocale(item.value)"
+                >
+                  <span class="option-label">{{ item.label }}</span>
+                  <span class="option-radio" />
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="isAdventure"
+              @click="setAdventure(!isAdventure)"
+            >
+              <span class="setting-label">{{
+                t('settings.adventureMode')
+              }}</span>
+              <span class="setting-switch" :class="{ 'is-on': isAdventure }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+            <div class="hint">{{ t('settings.adventureHint') }}</div>
           </section>
 
           <section class="panel">
-            <div class="panel-title">系统</div>
+            <div class="panel-title">{{ t('settings.system') }}</div>
 
             <button
               type="button"
@@ -946,7 +1054,7 @@ onMounted(() => {
               :disabled="!desktopSupported || autostartBusy"
               @click="toggleAutostart"
             >
-              <span class="setting-label">开机自启</span>
+              <span class="setting-label">{{ t('settings.autostart') }}</span>
               <span
                 class="setting-switch"
                 :class="{ 'is-on': autostartEnabled }"
@@ -954,14 +1062,28 @@ onMounted(() => {
                 <span class="setting-switch-knob" />
               </span>
             </button>
-            <div class="hint">
-              自启时在后台打开并隐藏到托盘；关闭主窗口也会留在托盘。
-            </div>
+            <div class="hint">{{ t('settings.autostartHint') }}</div>
 
             <div class="system-line">
-              <span>后台提醒</span>
-              <span>每 20 秒检查一次，窗口隐藏也会通知</span>
+              <span>{{ t('settings.backgroundReminder') }}</span>
+              <span>{{ t('settings.reminderInterval') }}</span>
             </div>
+
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="reminderSound"
+              @click="toggleReminderSound"
+            >
+              <span class="setting-label">{{
+                t('settings.reminderSound')
+              }}</span>
+              <span class="setting-switch" :class="{ 'is-on': reminderSound }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+            <div class="hint">{{ t('settings.reminderSoundHint') }}</div>
 
             <div class="shortcut-list">
               <div
@@ -977,13 +1099,15 @@ onMounted(() => {
               v-if="desktopSupported && shortcuts.length < shortcutRows.length"
               class="setting-error"
             >
-              部分全局快捷键注册失败，可能被其他应用占用。
+              {{ t('settings.shortcutsFailed') }}
             </div>
 
             <div class="setting-block">
               <div class="system-line">
-                <span>软件更新</span>
-                <span>当前 v{{ systemVersion }}</span>
+                <span>{{ t('settings.softwareUpdate') }}</span>
+                <span>{{
+                  t('settings.currentVersion', { version: systemVersion })
+                }}</span>
               </div>
               <div class="update-actions">
                 <PixelButton
@@ -993,10 +1117,10 @@ onMounted(() => {
                 >
                   {{
                     updateBusy === 'check'
-                      ? '检查中…'
+                      ? t('settings.checkingUpdate')
                       : updateBusy === 'install'
-                        ? '安装中…'
-                        : '检查更新'
+                        ? t('settings.installingUpdate')
+                        : t('settings.checkUpdate')
                   }}
                 </PixelButton>
                 <PixelButton
@@ -1006,14 +1130,18 @@ onMounted(() => {
                   :disabled="updateBusy !== 'idle'"
                   @click="installAvailableUpdate"
                 >
-                  下载并安装 v{{ updateInfo.version }}
+                  {{
+                    t('settings.installVersion', {
+                      version: updateInfo.version,
+                    })
+                  }}
                 </PixelButton>
                 <PixelButton
                   size="sm"
                   variant="ghost"
                   @click="openUpdateEndpoint"
                 >
-                  更新源：{{ endpointLabel }}
+                  {{ t('settings.updateSource', { label: endpointLabel }) }}
                 </PixelButton>
               </div>
               <div v-if="updateStatus" class="update-status">
@@ -1027,10 +1155,10 @@ onMounted(() => {
 
     <PromptDialog
       :visible="updateEndpointDialog"
-      title="更新源"
+      :title="t('settings.updateSourceTitle')"
       :text-value="updateEndpointInput"
-      placeholder="https://example.com/latest.json"
-      confirm-text="保存"
+      :placeholder="t('settings.updateSourcePlaceholder')"
+      :confirm-text="t('settings.saving')"
       @close="updateEndpointDialog = false"
       @confirm-text="saveUpdateEndpoint"
     />
@@ -1038,21 +1166,29 @@ onMounted(() => {
     <PromptDialog
       :visible="limitDialog !== ''"
       mode="number"
-      :title="limitDialog === 'review' ? '每日复习上限' : '每日新增上限'"
+      :title="
+        limitDialog === 'review'
+          ? t('settings.limitReviewTitle')
+          : t('settings.limitNewTitle')
+      "
       :number-value="limitDialogValue"
       :max="limitDialog === 'review' ? 1000 : 100"
-      unit="卡/天"
+      :unit="t('settings.limitUnit')"
       @close="limitDialog = ''"
       @confirm-number="saveLimit"
     />
 
     <PromptDialog
       :visible="mottoDialogVisible"
-      :title="mottoEditId ? '编辑励志语句' : '添加励志语句'"
+      :title="
+        mottoEditId
+          ? t('settings.mottoDialogEdit')
+          : t('settings.mottoDialogAdd')
+      "
       :text-value="mottoDraft"
-      placeholder="一句短句，最多 60 字"
+      :placeholder="t('settings.mottoLimit')"
       :maxlength="MAX_MOTTO_LENGTH"
-      confirm-text="保存"
+      :confirm-text="t('settings.saving')"
       @close="mottoDialogVisible = false"
       @confirm-text="saveMotto"
     />

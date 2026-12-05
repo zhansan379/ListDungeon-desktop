@@ -6,12 +6,7 @@ import { MAX_TASK_TAGS, parseTaskTags } from '@/domain/taskMeta';
 import { reloadTaskTags, useTaskTags } from '@/composables/useTaskTags';
 import type { Difficulty } from '@/domain/types';
 import { firstOccurrence } from '@/domain/repeat';
-import {
-  QUADRANTS,
-  parseQuadrant,
-  quadrantMeta,
-  type Quadrant,
-} from '@/domain/quadrant';
+import { QUADRANTS, parseQuadrant, type Quadrant } from '@/domain/quadrant';
 import { localDate, localDateToEpoch } from '@/domain/time';
 import {
   updateTask,
@@ -31,17 +26,18 @@ import DueDatePicker from '@/components/quest/DueDatePicker.vue';
 import RepeatPicker from '@/components/quest/RepeatPicker.vue';
 import DateTimePicker from '@/components/quest/DateTimePicker.vue';
 import {
-  REMINDER_QUICK_OPTIONS,
+  reminderQuickOptions,
   type ReminderQuickKey,
 } from '@/ui/taskPickerOptions';
 import {
-  DIFFICULTY_LABELS,
   difficultyOf,
   formatDateTime,
   formatDayLabel,
   repeatLabel,
   xpOfDifficulty,
 } from '@/ui/display';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 
 const props = defineProps<{
   task: TaskListItem | null;
@@ -60,6 +56,8 @@ const emit = defineEmits<{
   changed: [];
 }>();
 
+const { t } = useI18n();
+const { labels, showXp, isAdventure } = useUiMode();
 const { showToast } = useToast();
 const questView = useQuestViewPrefsStore();
 const zone = getTimeZone();
@@ -94,24 +92,43 @@ const xp = computed(() =>
   props.task ? xpOfDifficulty(props.task.difficulty) : 0,
 );
 const quadrant = computed(() => parseQuadrant(props.task?.quadrant));
-const quadrantLabel = computed(
-  () => quadrantMeta(quadrant.value)?.label ?? '未分类',
+
+function quadrantLabelOf(value: Quadrant | null): string {
+  return value
+    ? t(`domain.quadrant${value.toUpperCase()}`)
+    : t('quest.editor.unclassified');
+}
+
+const quadrantLabel = computed(() => quadrantLabelOf(quadrant.value));
+
+const quadrantOptions = computed(() =>
+  QUADRANTS.map((item) => ({
+    key: item.key,
+    label: t(`domain.quadrant${item.key.toUpperCase()}`),
+    action: t(`domain.quadrant${item.key.toUpperCase()}Action`),
+  })),
 );
 
-const difficultyOptions = (['easy', 'normal', 'hard'] as const).map(
-  (value) => ({
+const difficultyOptions = computed(() =>
+  (['easy', 'normal', 'hard'] as const).map((value) => ({
     value,
-    label: DIFFICULTY_LABELS[value],
-  }),
+    label: t(
+      `quest.editor.difficulty${value.charAt(0).toUpperCase()}${value.slice(1)}`,
+    ),
+  })),
 );
 
 const difficultyLabel = computed(
-  () => DIFFICULTY_LABELS[difficulty.value] ?? '',
+  () =>
+    difficultyOptions.value.find((option) => option.value === difficulty.value)
+      ?.label ?? '',
 );
 
 const suggestedTags = computed(() =>
   tagUsage.value.filter((item) => !tags.value.includes(item.name)).slice(0, 5),
 );
+
+const reminderOptions = computed(() => reminderQuickOptions());
 
 const startDateValue = computed(() =>
   props.task?.start_at ? localDate(props.task.start_at, zone) : '',
@@ -137,8 +154,10 @@ const repeatText = computed(() => {
   return repeatLabel(rule, anchor);
 });
 const focusText = computed(() => {
-  if (!props.focusActive) return '开始专注';
-  return props.focusIsThis ? '查看专注' : '查看进行中的专注';
+  if (!props.focusActive) return t('quest.index.startFocus');
+  return props.focusIsThis
+    ? t('quest.index.viewFocus')
+    : t('quest.index.viewActiveFocus');
 });
 
 function growTitle(): void {
@@ -275,7 +294,7 @@ async function addTag(value?: string): Promise<void> {
     return;
   }
   if (tags.value.length >= MAX_TASK_TAGS) {
-    showToast(`最多 ${MAX_TASK_TAGS} 个标签`);
+    showToast(t('quest.editor.maxTags', { count: MAX_TASK_TAGS }));
     return;
   }
   const ok = await patchTask({ tags: [...tags.value, tag] });
@@ -416,7 +435,7 @@ async function onReminderQuick(key: ReminderQuickKey): Promise<void> {
 
 function openCustomReminder(): void {
   const current = props.task?.remind_at ?? 0;
-  remindDraft.value = current > Date.now() ? current : Date.now() + 30 * 60_000;
+  remindDraft.value = current > Date.now() ? current : Date.now();
   picker.value = 'reminderCustom';
 }
 
@@ -448,8 +467,14 @@ function onDetailKeydown(event: KeyboardEvent): void {
     <div class="detail-empty-mark">
       <PixelIcon name="sparkle" :size="32" aria-hidden="true" />
     </div>
-    <div class="empty-title">从左侧选择一条冒险任务</div>
-    <div>点击左侧圆圈完成任务；右键打开快捷菜单。</div>
+    <div class="empty-title">
+      {{
+        isAdventure
+          ? t('quest.editor.detailEmptyTitleAdventure')
+          : t('quest.editor.detailEmptyTitle')
+      }}
+    </div>
+    <div>{{ t('quest.editor.detailEmptyHint') }}</div>
   </div>
 
   <div v-else class="detail">
@@ -458,8 +483,8 @@ function onDetailKeydown(event: KeyboardEvent): void {
         <button
           type="button"
           class="detail-close"
-          aria-label="关闭详情"
-          title="关闭"
+          :aria-label="t('quest.editor.closeDetail')"
+          :title="t('common.close')"
           @click="emit('close')"
         >
           <PixelIcon name="close" :size="16" aria-hidden="true" />
@@ -473,7 +498,11 @@ function onDetailKeydown(event: KeyboardEvent): void {
           :class="{ 'is-done': done }"
           role="checkbox"
           :aria-checked="done"
-          :aria-label="done ? '撤销完成' : '完成任务'"
+          :aria-label="
+            done
+              ? t('quest.editor.undoComplete')
+              : t('quest.editor.completeTask')
+          "
           :disabled="busy"
           @click="emit('toggle', task)"
         >
@@ -485,7 +514,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
           class="detail-title-input"
           rows="1"
           :title="task.title"
-          aria-label="任务标题"
+          :aria-label="t('quest.editor.taskTitleAria')"
           @input="growTitle"
           @blur="saveTitle"
           @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
@@ -493,8 +522,8 @@ function onDetailKeydown(event: KeyboardEvent): void {
         <button
           type="button"
           class="detail-icon-btn"
-          aria-label="置顶"
-          title="置顶"
+          :aria-label="t('quest.editor.pin')"
+          :title="t('quest.editor.pin')"
           @click="emit('pin', task)"
         >
           <PixelIcon name="pin" :size="18" aria-hidden="true" />
@@ -504,10 +533,14 @@ function onDetailKeydown(event: KeyboardEvent): void {
       <div class="detail-quick">
         <div class="detail-summary">
           <span class="detail-state" :class="{ 'is-done': done }">
-            {{ done ? '已完成' : '进行中' }}
+            {{
+              done
+                ? t('quest.editor.statusDone')
+                : t('quest.editor.statusActive')
+            }}
           </span>
           <span>{{ difficultyLabel }}</span>
-          <span>{{ xp }} XP</span>
+          <span v-if="showXp">{{ xp }} XP</span>
           <span v-if="dueText">{{ dueText }}</span>
           <span v-if="questView.quadrantEnabled && quadrant">
             {{ quadrantLabel }}
@@ -539,8 +572,8 @@ function onDetailKeydown(event: KeyboardEvent): void {
             :aria-checked="step.done === 1"
             :aria-label="
               step.done === 1
-                ? `撤销完成：${step.title}`
-                : `完成：${step.title}`
+                ? t('quest.editor.stepUndoAria', { title: step.title })
+                : t('quest.editor.stepDoneAria', { title: step.title })
             "
             @click="emit('stepToggle', step.id)"
           >
@@ -555,7 +588,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
             class="step-input"
             rows="1"
             :value="step.title"
-            :aria-label="`子步骤：${step.title}`"
+            :aria-label="t('quest.editor.stepLabelAria', { title: step.title })"
             @blur="renameStep(step, $event)"
             @keydown.enter.prevent="
               ($event.target as HTMLTextAreaElement).blur()
@@ -564,8 +597,10 @@ function onDetailKeydown(event: KeyboardEvent): void {
           <button
             type="button"
             class="step-delete"
-            :aria-label="`删除步骤：${step.title}`"
-            title="删除步骤"
+            :aria-label="
+              t('quest.editor.deleteStepAria', { title: step.title })
+            "
+            :title="t('quest.editor.deleteStep')"
             @click="deleteStep(step)"
           >
             <PixelIcon name="trash" :size="16" aria-hidden="true" />
@@ -578,8 +613,8 @@ function onDetailKeydown(event: KeyboardEvent): void {
             ref="newStepRef"
             v-model="newStep"
             class="step-input"
-            placeholder="下一步"
-            aria-label="新子步骤"
+            :placeholder="t('quest.editor.nextStep')"
+            :aria-label="t('quest.editor.newStepAria')"
             @blur="commitStep"
             @keydown.enter.prevent="commitStep"
             @keydown.esc.prevent="cancelAddStep"
@@ -592,7 +627,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
             :size="16"
             aria-hidden="true"
           />
-          下一步
+          {{ t('quest.editor.nextStep') }}
         </button>
       </div>
 
@@ -604,7 +639,9 @@ function onDetailKeydown(event: KeyboardEvent): void {
             @click="togglePicker('reminder')"
           >
             <PixelIcon name="alarm" :size="18" aria-hidden="true" />
-            <span class="detail-row-label">提醒我</span>
+            <span class="detail-row-label">{{
+              t('quest.editor.remindMe')
+            }}</span>
             <span v-if="task.remind_at" class="detail-row-value">
               {{ formatDateTime(task.remind_at) }}
             </span>
@@ -614,7 +651,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
           >
             <template v-if="picker === 'reminder'">
               <button
-                v-for="option in REMINDER_QUICK_OPTIONS"
+                v-for="option in reminderOptions"
                 :key="option.key"
                 type="button"
                 class="picker-item"
@@ -639,7 +676,9 @@ function onDetailKeydown(event: KeyboardEvent): void {
             @click="togglePicker('start')"
           >
             <PixelIcon name="play" :size="18" aria-hidden="true" />
-            <span class="detail-row-label">添加开始日期</span>
+            <span class="detail-row-label">{{
+              t('quest.editor.addStartDate')
+            }}</span>
             <span v-if="startText" class="detail-row-value">{{
               startText
             }}</span>
@@ -647,7 +686,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
           <PickerMenu :open="picker === 'start'">
             <DueDatePicker
               :due-date="startDateValue"
-              label="开始日期"
+              :label="t('quest.editor.startDate')"
               @change="onStartChange"
             />
           </PickerMenu>
@@ -656,7 +695,9 @@ function onDetailKeydown(event: KeyboardEvent): void {
         <div class="detail-row-wrap">
           <button type="button" class="detail-row" @click="togglePicker('due')">
             <PixelIcon name="calendar" :size="18" aria-hidden="true" />
-            <span class="detail-row-label">添加截止日期</span>
+            <span class="detail-row-label">{{
+              t('quest.editor.addDueDate')
+            }}</span>
             <span v-if="dueText" class="detail-row-value">{{ dueText }}</span>
           </button>
           <PickerMenu :open="picker === 'due'">
@@ -671,7 +712,9 @@ function onDetailKeydown(event: KeyboardEvent): void {
             @click="togglePicker('repeat')"
           >
             <PixelIcon name="repeat" :size="18" aria-hidden="true" />
-            <span class="detail-row-label">重复</span>
+            <span class="detail-row-label">{{
+              t('quest.editor.fieldRepeat')
+            }}</span>
             <span v-if="task.repeat_rule !== 'none'" class="detail-row-value">
               {{ repeatText }}
             </span>
@@ -692,12 +735,14 @@ function onDetailKeydown(event: KeyboardEvent): void {
             @click="togglePicker('quadrant')"
           >
             <PixelIcon name="quest" :size="18" aria-hidden="true" />
-            <span class="detail-row-label">四象限</span>
+            <span class="detail-row-label">{{
+              t('quest.editor.fieldQuadrant')
+            }}</span>
             <span class="detail-row-value">{{ quadrantLabel }}</span>
           </button>
           <PickerMenu :open="picker === 'quadrant'" up>
             <button
-              v-for="item in QUADRANTS"
+              v-for="item in quadrantOptions"
               :key="item.key"
               type="button"
               class="picker-item"
@@ -713,13 +758,13 @@ function onDetailKeydown(event: KeyboardEvent): void {
               :class="{ 'is-active': quadrant === null }"
               @click="setQuadrant(null)"
             >
-              未分类
+              {{ t('quest.editor.unclassified') }}
             </button>
           </PickerMenu>
         </div>
 
         <div class="detail-attr">
-          <span class="detail-attr-label">难度</span>
+          <span class="detail-attr-label">{{ labels.difficultyLabel }}</span>
           <div ref="difficultySegRef" class="segmented detail-difficulty">
             <button
               v-for="option in difficultyOptions"
@@ -733,11 +778,13 @@ function onDetailKeydown(event: KeyboardEvent): void {
               {{ option.label }}
             </button>
           </div>
-          <span class="detail-attr-note">{{ xp }} XP</span>
+          <span v-if="showXp" class="detail-attr-note">{{ xp }} XP</span>
         </div>
 
         <div class="detail-attr is-tags">
-          <span class="detail-attr-label">标签</span>
+          <span class="detail-attr-label">{{
+            t('quest.editor.fieldTags')
+          }}</span>
           <div class="detail-tag-area">
             <div class="detail-tag-row">
               <span
@@ -754,7 +801,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
                 <button
                   type="button"
                   class="detail-tag-remove"
-                  :aria-label="`移除标签：${tag}`"
+                  :aria-label="t('quest.editor.removeTagAria', { tag })"
                   @click="removeTag(tag)"
                 >
                   <PixelIcon name="close" :size="10" aria-hidden="true" />
@@ -765,8 +812,8 @@ function onDetailKeydown(event: KeyboardEvent): void {
                 v-model="tagDraft"
                 class="detail-tag-input"
                 maxlength="8"
-                placeholder="添加标签，回车"
-                aria-label="添加标签"
+                :placeholder="t('quest.editor.tagInputPlaceholder')"
+                :aria-label="t('quest.editor.tagInputAria')"
                 @keydown.enter.prevent="addTag()"
               />
             </div>
@@ -795,24 +842,33 @@ function onDetailKeydown(event: KeyboardEvent): void {
         v-model="noteDraft"
         class="detail-note-input"
         rows="3"
-        placeholder="添加备注"
-        aria-label="备注"
+        :placeholder="t('quest.editor.notePlaceholder')"
+        :aria-label="t('quest.editor.noteAria')"
         @blur="saveNote"
       />
     </div>
 
     <footer class="detail-footer">
       <span class="detail-time">
-        创建于 {{ formatDateTime(task.created_at) }}
+        {{
+          t('quest.editor.createdAt', {
+            time: formatDateTime(task.created_at),
+          })
+        }}
         <template v-if="done && task.completed_at">
-          · 完成于 {{ formatDateTime(task.completed_at) }}
+          ·
+          {{
+            t('quest.editor.completedAt', {
+              time: formatDateTime(task.completed_at),
+            })
+          }}
         </template>
       </span>
       <button
         type="button"
         class="detail-delete"
-        aria-label="删除任务"
-        title="删除任务"
+        :aria-label="t('quest.index.deleteTask')"
+        :title="t('quest.index.deleteTask')"
         @click="emit('remove', task)"
       >
         <PixelIcon name="trash" :size="18" aria-hidden="true" />
@@ -1175,8 +1231,10 @@ function onDetailKeydown(event: KeyboardEvent): void {
 
 .detail-attr {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  row-gap: 6px;
   padding: 9px 12px;
   border-top: 1px solid var(--ld-line);
   font-size: var(--ld-fs-body-sm);

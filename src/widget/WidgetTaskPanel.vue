@@ -9,6 +9,8 @@ import { parseTaskTags } from '@/domain/taskMeta';
 import { useTaskTags } from '@/composables/useTaskTags';
 import { useQuadrantEnabled } from '@/composables/useQuadrantEnabled';
 import { sortTagCounts, summarizeTaskTags } from '@/domain/tagStats';
+import { useI18n } from '@/i18n';
+import { useUiMode } from '@/i18n/uiMode';
 import {
   QUADRANTS,
   matchesQuadrantFilter,
@@ -37,6 +39,9 @@ const emit = defineEmits<{
   clearError: [];
 }>();
 
+const { t } = useI18n();
+const { labels, showXp } = useUiMode();
+
 const ALL_KEY = '@all';
 const UNTAGGED_KEY = '@untagged';
 const TAG_PREFIX = 'tag:';
@@ -56,15 +61,42 @@ const QUADRANT_DOTS: Record<Quadrant, string> = {
 };
 
 const TASK_COLORS = [
-  { key: 'red', label: '红色' },
-  { key: 'orange', label: '橙色' },
-  { key: 'yellow', label: '黄色' },
-  { key: 'green', label: '绿色' },
-  { key: 'blue', label: '蓝色' },
-  { key: 'purple', label: '紫色' },
+  { key: 'red' },
+  { key: 'orange' },
+  { key: 'yellow' },
+  { key: 'green' },
+  { key: 'blue' },
+  { key: 'purple' },
 ] as const;
 
 type TaskColorKey = (typeof TASK_COLORS)[number]['key'];
+
+const COLOR_LABEL_KEYS: Record<TaskColorKey, string> = {
+  red: 'widget.color.red',
+  orange: 'widget.color.orange',
+  yellow: 'widget.color.yellow',
+  green: 'widget.color.green',
+  blue: 'widget.color.blue',
+  purple: 'widget.color.purple',
+};
+
+const QUADRANT_LABEL_KEYS: Record<Quadrant, string> = {
+  q1: 'domain.quadrantQ1',
+  q2: 'domain.quadrantQ2',
+  q3: 'domain.quadrantQ3',
+  q4: 'domain.quadrantQ4',
+};
+
+const QUADRANT_ACTION_KEYS: Record<Quadrant, string> = {
+  q1: 'domain.quadrantQ1Action',
+  q2: 'domain.quadrantQ2Action',
+  q3: 'domain.quadrantQ3Action',
+  q4: 'domain.quadrantQ4Action',
+};
+
+function colorLabel(key: TaskColorKey): string {
+  return t(COLOR_LABEL_KEYS[key]);
+}
 
 interface CategoryTab {
   key: string;
@@ -118,7 +150,7 @@ const { tags: tagDefinitions, colorOf: tagColorOf } = useTaskTags();
 
 const allTab = computed<CategoryTab>(() => ({
   key: ALL_KEY,
-  label: '全部',
+  label: t('common.all'),
   count: tasks.value.length,
 }));
 
@@ -128,17 +160,17 @@ const quadrantTabs = computed<CategoryTab[]>(() => {
   const summary = summarizeQuadrants(tasks.value);
   const tabs: CategoryTab[] = QUADRANTS.map((meta) => ({
     key: `${QUADRANT_PREFIX}${meta.key}`,
-    label: meta.action,
+    label: t(QUADRANT_ACTION_KEYS[meta.key]),
     count: summary.counts[meta.key],
     color: QUADRANT_DOTS[meta.key],
-    hint: meta.label,
+    hint: t(QUADRANT_LABEL_KEYS[meta.key]),
   }));
   if (summary.unclassified > 0) {
     tabs.push({
       key: UNCLASSIFIED_QUADRANT_KEY,
-      label: '未分类',
+      label: t('quest.editor.unclassified'),
       count: summary.unclassified,
-      hint: '未分类',
+      hint: t('quest.editor.unclassified'),
     });
   }
   return tabs;
@@ -161,7 +193,11 @@ const tagTabs = computed<CategoryTab[]>(() => {
     color: tagColorOf(tag),
   }));
   if (summary.untagged > 0) {
-    tabs.push({ key: UNTAGGED_KEY, label: '无标签', count: summary.untagged });
+    tabs.push({
+      key: UNTAGGED_KEY,
+      label: t('widget.task.untagged'),
+      count: summary.untagged,
+    });
   }
   return tabs;
 });
@@ -203,8 +239,12 @@ const tabTasks = computed(() => {
 
 const emptyText = computed(() =>
   activeTab.value === ALL_KEY
-    ? '今天没有待办，享受片刻清闲。'
-    : '这个分类还没有待办。',
+    ? t('widget.task.emptyAll')
+    : t('widget.task.emptyCategory'),
+);
+
+const recordWord = computed(() =>
+  showXp.value ? labels.value.xpLabel : t('common.records'),
 );
 
 function selectTab(key: string): void {
@@ -412,15 +452,25 @@ onUnmounted(() => {
       :class="{ 'is-hidden': !railVisible }"
       :inert="!railVisible"
       :aria-hidden="!railVisible"
-      aria-label="标签分类"
+      :aria-label="t('widget.task.railLabel')"
     >
       <div class="widget-rail-inner">
         <button
           type="button"
           class="widget-tab"
           :class="{ 'is-active': activeTab === allTab.key }"
-          :title="`${allTab.label} · ${allTab.count} 项`"
-          :aria-label="`${allTab.label}，${allTab.count} 项`"
+          :title="
+            t('widget.task.tabCount', {
+              label: allTab.label,
+              count: allTab.count,
+            })
+          "
+          :aria-label="
+            t('widget.task.tabCount', {
+              label: allTab.label,
+              count: allTab.count,
+            })
+          "
           :aria-pressed="activeTab === allTab.key"
           @click="selectTab(allTab.key)"
         >
@@ -433,8 +483,18 @@ onUnmounted(() => {
           type="button"
           class="widget-tab"
           :class="{ 'is-active': activeTab === tab.key }"
-          :title="`${tab.hint ?? tab.label} · ${tab.count} 项`"
-          :aria-label="`${tab.hint ?? tab.label}，${tab.count} 项`"
+          :title="
+            t('widget.task.tabCount', {
+              label: tab.hint ?? tab.label,
+              count: tab.count,
+            })
+          "
+          :aria-label="
+            t('widget.task.tabCount', {
+              label: tab.hint ?? tab.label,
+              count: tab.count,
+            })
+          "
           :aria-pressed="activeTab === tab.key"
           @click="selectTab(tab.key)"
         >
@@ -459,8 +519,18 @@ onUnmounted(() => {
           type="button"
           class="widget-tab"
           :class="{ 'is-active': activeTab === tab.key }"
-          :title="`${tab.hint ?? tab.label} · ${tab.count} 项`"
-          :aria-label="`${tab.hint ?? tab.label}，${tab.count} 项`"
+          :title="
+            t('widget.task.tabCount', {
+              label: tab.hint ?? tab.label,
+              count: tab.count,
+            })
+          "
+          :aria-label="
+            t('widget.task.tabCount', {
+              label: tab.hint ?? tab.label,
+              count: tab.count,
+            })
+          "
           :aria-pressed="activeTab === tab.key"
           @click="selectTab(tab.key)"
         >
@@ -481,7 +551,7 @@ onUnmounted(() => {
           <PixelIcon name="list" :size="12" />
         </span>
         <span class="widget-section-name">{{
-          activeTabMeta?.label ?? '全部'
+          activeTabMeta?.label ?? t('common.all')
         }}</span>
         <span class="widget-section-count">{{ tabTasks.length }}</span>
       </div>
@@ -496,8 +566,8 @@ onUnmounted(() => {
           class="widget-add-input"
           type="text"
           maxlength="80"
-          placeholder="添加待办，回车保存"
-          aria-label="添加待办"
+          :placeholder="t('widget.task.addPlaceholder')"
+          :aria-label="t('widget.task.addLabel')"
           autocomplete="off"
           :disabled="adding"
         />
@@ -509,7 +579,7 @@ onUnmounted(() => {
 
       <div class="widget-list" @scroll="closeMenu">
         <div v-if="loading && tasks.length === 0" class="widget-empty">
-          正在读取待办…
+          {{ t('widget.task.loading') }}
         </div>
         <ul v-else-if="tabTasks.length > 0" class="widget-tasks">
           <li
@@ -534,7 +604,7 @@ onUnmounted(() => {
               }"
               role="checkbox"
               :aria-checked="completing.includes(task.id)"
-              :aria-label="`完成任务：${task.title}`"
+              :aria-label="t('widget.task.completeAria', { title: task.title })"
               @click="onComplete(task)"
             >
               <PixelIcon
@@ -563,8 +633,8 @@ onUnmounted(() => {
                   :aria-checked="step.done === 1"
                   :aria-label="
                     step.done === 1
-                      ? `撤销完成步骤：${step.title}`
-                      : `完成步骤：${step.title}`
+                      ? t('widget.task.stepUndoAria', { title: step.title })
+                      : t('widget.task.stepDoneAria', { title: step.title })
                   "
                   @click="onToggleStep(step.id)"
                 >
@@ -610,8 +680,8 @@ onUnmounted(() => {
     <WidgetDialog
       v-if="colorTarget"
       :visible="true"
-      title="背景颜色"
-      close-label="关闭颜色选择"
+      :title="t('widget.color.title')"
+      :close-label="t('widget.color.close')"
       @close="colorTarget = null"
     >
       <div class="widget-color-grid">
@@ -621,8 +691,8 @@ onUnmounted(() => {
           :class="{
             'is-selected': colorOf(colorTarget.id) === 'none',
           }"
-          title="无颜色"
-          aria-label="无颜色"
+          :title="t('widget.color.none')"
+          :aria-label="t('widget.color.none')"
           @click="setTaskColor(colorTarget.id, 'none')"
         >
           <PixelIcon name="close" :size="10" aria-hidden="true" />
@@ -638,8 +708,8 @@ onUnmounted(() => {
               'is-selected': colorOf(colorTarget.id) === color.key,
             },
           ]"
-          :title="color.label"
-          :aria-label="color.label"
+          :title="colorLabel(color.key)"
+          :aria-label="colorLabel(color.key)"
           @click="setTaskColor(colorTarget.id, color.key)"
         />
       </div>
@@ -648,12 +718,17 @@ onUnmounted(() => {
     <WidgetDialog
       v-if="deleteTarget"
       :visible="true"
-      title="删除任务"
-      close-label="关闭删除确认"
+      :title="t('widget.delete.title')"
+      :close-label="t('widget.delete.close')"
       @close="deleteTarget = null"
     >
       <p class="widget-dialog-text">
-        「{{ deleteTarget.title }}」会移出列表；历史与经验保留。
+        {{
+          t('widget.delete.message', {
+            title: deleteTarget.title,
+            record: recordWord,
+          })
+        }}
       </p>
       <template #actions>
         <button
@@ -662,7 +737,7 @@ onUnmounted(() => {
           data-autofocus
           @click="deleteTarget = null"
         >
-          取消
+          {{ t('common.cancel') }}
         </button>
         <button
           type="button"
@@ -670,7 +745,7 @@ onUnmounted(() => {
           :disabled="deleting"
           @click="confirmDelete"
         >
-          {{ deleting ? '删除中…' : '删除' }}
+          {{ deleting ? t('widget.delete.deleting') : t('common.delete') }}
         </button>
       </template>
     </WidgetDialog>
