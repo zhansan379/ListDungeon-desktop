@@ -17,6 +17,16 @@ const shell = {
   restore: 'Restore',
   close: 'Close',
   closeToTray: 'Close to tray',
+  sync: 'Sync',
+  syncUnconfigured: 'Sync (not configured)',
+  syncConfigureFirst:
+    'Set the account and app password in Settings → Data → Cloud sync first',
+  syncing: 'Syncing…',
+  syncFailed: 'Sync failed: {error}',
+  syncNoop: 'Already up to date',
+  syncPulled: 'Pulled remote updates',
+  syncPushed: 'Uploaded local updates',
+  syncBoth: 'Merged both sides',
   page: {
     skillsFavorites: 'Favorites',
     skillsBuiltin: 'Built-in decks',

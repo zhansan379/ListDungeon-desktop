@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
@@ -53,7 +53,8 @@ import {
   saveWebDavConfig,
   testWebDavConnection,
 } from '@/platform/syncClient';
-import { SyncError, type WebDavConfig } from '@/data/transfer/webdavSync';
+import type { WebDavConfig } from '@/data/transfer/webdavSync';
+import { syncErrorCodeText, syncErrorText } from '@/platform/syncMessages';
 import { confirmModal } from '@/platform/confirm';
 import { APP_VERSION } from '@/platform/appContext';
 import {
@@ -432,50 +433,12 @@ function persistWebDav(): void {
   saveWebDavConfig(webdav);
 }
 
-function syncErrorTextFromCode(code: string): string {
-  switch (code) {
-    case 'SYNC_NOT_CONFIGURED':
-      return t('settings.syncErrNotConfigured');
-    case 'SYNC_SERVER_INVALID':
-      return t('settings.syncErrServer');
-    case 'SYNC_AUTH_FAILED':
-    case 'SYNC_FORBIDDEN':
-      return t('settings.syncErrAuth');
-    case 'SYNC_QUOTA_EXCEEDED':
-      return t('settings.syncErrQuota');
-    case 'SYNC_SERVER_ERROR':
-    case 'SYNC_HTTP_ERROR':
-      return t('settings.syncErrHttp');
-    case 'SYNC_PASSPHRASE_REQUIRED':
-      return t('settings.syncErrPassRequired');
-    case 'SYNC_DECRYPT_FAILED':
-      return t('settings.syncErrDecrypt');
-    case 'SYNC_CRYPTO_UNAVAILABLE':
-      return t('settings.syncErrCrypto');
-    case 'SYNC_CONFLICT':
-      return t('settings.syncErrConflict');
-    case 'SYNC_FORMAT_INVALID':
-    case 'SYNC_VERSION_UNSUPPORTED':
-      return t('settings.syncErrData');
-    default:
-      return code;
-  }
-}
-
-function syncErrorText(error: unknown): string {
-  if (error instanceof SyncError) return syncErrorTextFromCode(error.code);
-  const message = messageOf(error);
-  if (message.startsWith('IMPORT_')) return t('settings.syncErrData');
-  if (message.startsWith('WEBDAV_')) return t('settings.syncErrNetwork');
-  return message;
-}
-
 async function refreshSyncState(): Promise<void> {
   try {
     const state = await loadWebDavSyncState();
     syncLastAt.value = state.lastSyncAt;
     if (state.lastError) {
-      syncError.value = syncErrorTextFromCode(state.lastError);
+      syncError.value = syncErrorCodeText(state.lastError);
     }
   } catch {
     // 同步状态读不到时保持空态
@@ -740,7 +703,15 @@ async function installAvailableUpdate(): Promise<void> {
   }
 }
 
+function onExternalSync(): void {
+  void refreshSyncState();
+  void refreshData();
+  void refreshPlan();
+  void refreshTags();
+}
+
 onMounted(() => {
+  window.addEventListener('listdungeon-sync-completed', onExternalSync);
   refreshBackupTime();
   void refreshSyncState();
   void refreshData();
@@ -748,6 +719,10 @@ onMounted(() => {
   void refreshTags();
   void settingsStore.load();
   void refreshSystem();
+});
+
+onUnmounted(() => {
+  window.removeEventListener('listdungeon-sync-completed', onExternalSync);
 });
 </script>
 
