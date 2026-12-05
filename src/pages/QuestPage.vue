@@ -741,6 +741,7 @@ watch(
             :show-quadrant="questView.quadrantEnabled"
             :busy="busy"
             :filtered="activeTags.length > 0 || Boolean(query.trim())"
+            :detail-open="detailOpen"
             @select="selectTask"
             @toggle="toggleTask"
             @menu="openMenu"

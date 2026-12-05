@@ -36,12 +36,15 @@ const props = withDefaults(
     showQuadrant?: boolean;
     busy?: boolean;
     filtered?: boolean;
+    /** 详情面板是否展开：跨日任务换一天点击时据此判断是保留还是重新打开。 */
+    detailOpen?: boolean;
   }>(),
   {
     dateMode: 'completed',
     showQuadrant: false,
     busy: false,
     filtered: false,
+    detailOpen: true,
   },
 );
 
@@ -356,7 +359,12 @@ function selectDay(cell: CalendarDay): void {
 
 /** 点日历里的任务标签：选中该日期，同时打开任务详情。 */
 function selectTaskAt(cell: CalendarDay, task: TaskListItem): void {
+  // 跨日/重复任务在每一天都有一段，先记住点击前是不是同一个实例。
+  const sameTask = task.id === props.selectedId;
+  const sameDate = cell.date === selectedDate.value;
   selectDay(cell);
+  // 同任务换一天只是换了实例，不该被页面当成「再点一次」把详情收起来。
+  if (sameTask && !sameDate && props.detailOpen) return;
   emit('select', task);
 }
 
