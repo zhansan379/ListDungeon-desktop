@@ -16,6 +16,7 @@ const { t } = useI18n();
 
 type DrawTool = 'pen' | 'line' | 'rect' | 'ellipse' | 'arrow' | 'text';
 type Tool = DrawTool | 'select' | 'eraser';
+type ResizeHandle = 'n' | 's' | 'w' | 'e' | 'nw' | 'ne' | 'sw' | 'se';
 
 interface Point {
   x: number;
@@ -61,6 +62,16 @@ const COLORS = [
   '#7d6aa8',
 ];
 const WIDTHS = [2, 4, 6];
+/** 橡皮直径，dot 只是按钮里圆点的大小 */
+const ERASER_SIZES = [
+  { size: 14, dot: 7 },
+  { size: 28, dot: 13 },
+  { size: 44, dot: 20 },
+];
+/** 命中缩放手柄的半径（画布坐标） */
+const HANDLE_HIT = 9;
+/** 文本框缩放到的最小宽度 */
+const MIN_TEXT_BOX = 56;
 
 const tools: Array<{ id: Tool; icon: string; labelKey: string }> = [
   { id: 'pen', icon: 'pen', labelKey: 'note.toolPen' },
@@ -79,6 +90,8 @@ const selectedIds = ref<Set<number>>(new Set());
 const tool = ref<Tool>('pen');
 const color = ref(COLORS[0] as string);
 const strokeWidth = ref(3);
+const eraserSize = ref(ERASER_SIZES[1]!.size);
+const hoverPoint = ref<Point | null>(null);
 const undoStack = ref<DrawObject[][]>([]);
 const redoStack = ref<DrawObject[][]>([]);
 const marquee = ref<Bounds | null>(null);
@@ -128,11 +141,30 @@ const canInsert = computed(
 let dpr = 1;
 let nextId = 1;
 let activePointer: number | null = null;
-let dragMode: 'draw' | 'erase' | 'marquee' | 'move' | null = null;
+let dragMode:
+  'draw' | 'erase' | 'marquee' | 'move' | 'resize' | 'scale' | null = null;
 let liveObject: DrawObject | null = null;
 let dragStart: Point | null = null;
 let marqueeStart: Point | null = null;
 let moveOrigins = new Map<number, Point[]>();
+let resizeState: {
+  objectId: number;
+  handle: ResizeHandle;
+  box: Bounds;
+  fontSize: number;
+  boxWidth: number;
+} | null = null;
+let scaleState: {
+  handle: ResizeHandle;
+  box: Bounds;
+  entries: Array<{
+    id: number;
+    points: Point[];
+    width: number;
+    fontSize?: number;
+    boxWidth?: number;
+  }>;
+} | null = null;
 
 function cloneObjects(source: DrawObject[] = objects.value): DrawObject[] {
   return source.map((item) => ({
@@ -516,6 +548,99 @@ function distanceToSegment(point: Point, a: Point, b: Point): number {
   return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
 }
 
+/** 文字对象实际占用的换行框：宽度是排版宽度，高度由行数决定。 */
+function textBoxRect(object: DrawObject): Bounds {
+  if (object.textHeight === undefined || !object.lines) {
+    measureTextObject(object);
+  }
+  const origin = object.points[0] ?? { x: 0, y: 0 };
+  return {
+    x: origin.x,
+    y: origin.y,
+    width: object.boxWidth ?? TEXT_BOX_WIDTH,
+    height: object.textHeight ?? 0,
+  };
+}
+
+function textResizeHandles(
+  object: DrawObject,
+): Array<{ handle: ResizeHandle; point: Point }> {
+  const box = textBoxRect(object);
+  const centerY = box.y + box.height / 2;
+  return [
+    { handle: 'nw', point: { x: box.x, y: box.y } },
+    { handle: 'ne', point: { x: box.x + box.width, y: box.y } },
+    { handle: 'sw', point: { x: box.x, y: box.y + box.height } },
+    { handle: 'se', point: { x: box.x + box.width, y: box.y + box.height } },
+    { handle: 'w', point: { x: box.x, y: centerY } },
+    { handle: 'e', point: { x: box.x + box.width, y: centerY } },
+  ];
+}
+
+function hitResizeHandle(
+  point: Point,
+  object: DrawObject,
+): ResizeHandle | null {
+  return hitHandleAt(point, textResizeHandles(object));
+}
+
+/** 圈选任意内容时，统一按外接框给 8 个缩放手柄。 */
+function scaleHandles(
+  box: Bounds,
+): Array<{ handle: ResizeHandle; point: Point }> {
+  const centerX = box.x + box.width / 2;
+  const centerY = box.y + box.height / 2;
+  const handles: Array<{ handle: ResizeHandle; point: Point }> = [
+    { handle: 'nw', point: { x: box.x, y: box.y } },
+    { handle: 'ne', point: { x: box.x + box.width, y: box.y } },
+    { handle: 'sw', point: { x: box.x, y: box.y + box.height } },
+    { handle: 'se', point: { x: box.x + box.width, y: box.y + box.height } },
+  ];
+  // 太扁或太窄的选区没有对应方向的缩放意义，省掉那两个手柄。
+  if (box.width >= 8) {
+    handles.push(
+      { handle: 'w', point: { x: box.x, y: centerY } },
+      { handle: 'e', point: { x: box.x + box.width, y: centerY } },
+    );
+  }
+  if (box.height >= 8) {
+    handles.push(
+      { handle: 'n', point: { x: centerX, y: box.y } },
+      { handle: 's', point: { x: centerX, y: box.y + box.height } },
+    );
+  }
+  return handles;
+}
+
+function hitHandleAt(
+  point: Point,
+  handles: Array<{ handle: ResizeHandle; point: Point }>,
+): ResizeHandle | null {
+  for (const item of handles) {
+    if (
+      Math.hypot(point.x - item.point.x, point.y - item.point.y) <= HANDLE_HIT
+    )
+      return item.handle;
+  }
+  return null;
+}
+
+/** 单行文字对象选中后，拖左右边框也能直接改宽度。 */
+function hitBoxBorder(point: Point, object: DrawObject): ResizeHandle | null {
+  const box = textBoxRect(object);
+  if (point.y < box.y - HANDLE_HIT) return null;
+  if (point.y > box.y + box.height + HANDLE_HIT) return null;
+  if (Math.abs(point.x - box.x) <= HANDLE_HIT) return 'w';
+  if (Math.abs(point.x - (box.x + box.width)) <= HANDLE_HIT) return 'e';
+  return null;
+}
+
+function circleHitsBounds(center: Point, radius: number, box: Bounds): boolean {
+  const nearestX = Math.max(box.x, Math.min(center.x, box.x + box.width));
+  const nearestY = Math.max(box.y, Math.min(center.y, box.y + box.height));
+  return Math.hypot(center.x - nearestX, center.y - nearestY) <= radius;
+}
+
 function pointInBounds(point: Point, box: Bounds, pad = 0): boolean {
   return (
     point.x >= box.x - pad &&
@@ -588,6 +713,183 @@ function rectIntersects(a: Bounds, b: Bounds): boolean {
     a.y < b.y + b.height &&
     a.y + a.height > b.y
   );
+}
+
+/** 把任意图形拆成折线：橡皮按线段切割时需要统一的几何表示。 */
+function objectPolylines(object: DrawObject): Point[][] {
+  const first = object.points[0];
+  const last = object.points[object.points.length - 1];
+  if (!first || !last) return [];
+  if (object.tool === 'pen') return [object.points];
+  if (object.tool === 'line') return [[first, last]];
+  if (object.tool === 'arrow') {
+    return [[first, last], ...arrowHeadLines(first, last, object.width)];
+  }
+  if (object.tool === 'rect') {
+    const box = normalizeBounds(first, last);
+    return [
+      [
+        { x: box.x, y: box.y },
+        { x: box.x + box.width, y: box.y },
+        { x: box.x + box.width, y: box.y + box.height },
+        { x: box.x, y: box.y + box.height },
+        { x: box.x, y: box.y },
+      ],
+    ];
+  }
+  const box = normalizeBounds(first, last);
+  const steps = 72;
+  const points: Point[] = [];
+  for (let step = 0; step <= steps; step += 1) {
+    const angle = (step / steps) * Math.PI * 2;
+    points.push({
+      x: box.x + box.width / 2 + Math.cos(angle) * (box.width / 2),
+      y: box.y + box.height / 2 + Math.sin(angle) * (box.height / 2),
+    });
+  }
+  return [points];
+}
+
+function arrowHeadLines(from: Point, to: Point, width: number): Point[][] {
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  const head = Math.max(10, width * 3);
+  return [Math.PI / 6, -Math.PI / 6].map((offset) => [
+    { x: to.x, y: to.y },
+    {
+      x: to.x - Math.cos(angle + offset) * head,
+      y: to.y - Math.sin(angle + offset) * head,
+    },
+  ]);
+}
+
+function lerpPoint(a: Point, b: Point, t: number): Point {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+function samePoint(a: Point, b: Point): boolean {
+  return Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
+}
+
+/** 线段落在橡皮圆外的参数区间，圆内的部分会被切掉。 */
+function segmentOutsideCircle(
+  a: Point,
+  b: Point,
+  center: Point,
+  radius: number,
+): Array<[number, number]> {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const fx = a.x - center.x;
+  const fy = a.y - center.y;
+  const lengthSq = dx * dx + dy * dy;
+  const c = fx * fx + fy * fy - radius * radius;
+  if (lengthSq === 0) {
+    return c <= 0 ? [] : [[0, 1]];
+  }
+  const bCoef = 2 * (fx * dx + fy * dy);
+  const disc = bCoef * bCoef - 4 * lengthSq * c;
+  if (disc <= 0) return c <= 0 ? [] : [[0, 1]];
+  const root = Math.sqrt(disc);
+  const t1 = (-bCoef - root) / (2 * lengthSq);
+  const t2 = (-bCoef + root) / (2 * lengthSq);
+  const intervals: Array<[number, number]> = [];
+  if (t1 > 0) intervals.push([0, Math.min(t1, 1)]);
+  if (t2 < 1) intervals.push([Math.max(t2, 0), 1]);
+  return intervals.filter(([start, end]) => end - start > 1e-6);
+}
+
+/** 按橡皮圆裁一条折线，返回被圆切开的若干段。 */
+function clipPolyline(
+  points: Point[],
+  center: Point,
+  radius: number,
+): Point[][] {
+  const runs: Point[][] = [];
+  let run: Point[] | null = null;
+  const finishRun = () => {
+    if (run && run.length > 1) runs.push(run);
+    run = null;
+  };
+  for (let index = 1; index < points.length; index += 1) {
+    const a = points[index - 1]!;
+    const b = points[index]!;
+    const intervals = segmentOutsideCircle(a, b, center, radius);
+    if (intervals.length === 0) {
+      finishRun();
+      continue;
+    }
+    for (const [start, end] of intervals) {
+      const from = lerpPoint(a, b, start);
+      const to = lerpPoint(a, b, end);
+      if (run && samePoint(run[run.length - 1]!, from)) {
+        run.push(to);
+      } else {
+        finishRun();
+        run = [from, to];
+      }
+    }
+  }
+  finishRun();
+  return runs;
+}
+
+function polylineLength(points: Point[]): number {
+  let total = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    total += Math.hypot(
+      points[index]!.x - points[index - 1]!.x,
+      points[index]!.y - points[index - 1]!.y,
+    );
+  }
+  return total;
+}
+
+function polylineHitsCircle(
+  points: Point[],
+  center: Point,
+  radius: number,
+): boolean {
+  for (let index = 1; index < points.length; index += 1) {
+    if (distanceToSegment(center, points[index - 1]!, points[index]!) <= radius)
+      return true;
+  }
+  return false;
+}
+
+/**
+ * 橡皮擦一个对象：没碰到返回 null；碰到则返回擦剩下的笔迹。
+ * 图形被擦过之后会退化成同色同粗细的笔迹段，视觉不变但可以继续局部擦除。
+ */
+function eraseObject(
+  object: DrawObject,
+  center: Point,
+  radius: number,
+): DrawObject[] | null {
+  if (object.tool === 'text') {
+    return circleHitsBounds(center, radius + 2, objectBounds(object))
+      ? []
+      : null;
+  }
+  const effective = radius + object.width / 2;
+  const polylines = objectPolylines(object);
+  if (!polylines.some((line) => polylineHitsCircle(line, center, effective))) {
+    return null;
+  }
+  const pieces: DrawObject[] = [];
+  for (const line of polylines) {
+    for (const run of clipPolyline(line, center, effective)) {
+      if (polylineLength(run) < 0.75) continue;
+      pieces.push({
+        id: nextId,
+        tool: 'pen',
+        color: object.color,
+        width: object.width,
+        points: run,
+      });
+      nextId += 1;
+    }
+  }
+  return pieces;
 }
 
 function growTextEditor(): void {
@@ -676,29 +978,45 @@ function onDoubleClick(event: MouseEvent): void {
   }
 }
 
+function drawHandle(ctx: CanvasRenderingContext2D, point: Point): void {
+  ctx.beginPath();
+  ctx.rect(point.x - 3.5, point.y - 3.5, 7, 7);
+  ctx.fill();
+  ctx.stroke();
+}
+
 function drawSelection(ctx: CanvasRenderingContext2D): void {
   const selected = objects.value.filter((item) =>
     selectedIds.value.has(item.id),
   );
-  const bounds = unionBounds(selected);
-  if (!bounds) return;
+  if (selected.length === 0) return;
   ctx.save();
   ctx.strokeStyle = '#e0a232';
   ctx.lineWidth = 1.5;
   ctx.setLineDash([5, 4]);
+  ctx.fillStyle = '#fffdf7';
+  const singleText =
+    selected.length === 1 && selected[0]!.tool === 'text' ? selected[0]! : null;
+  if (singleText) {
+    // 单个文字显示排版框和缩放手柄，拖四边改宽、拖角同时缩放字号。
+    const box = textBoxRect(singleText);
+    ctx.strokeRect(box.x, box.y, box.width, box.height);
+    ctx.setLineDash([]);
+    for (const item of textResizeHandles(singleText)) {
+      drawHandle(ctx, item.point);
+    }
+    ctx.restore();
+    return;
+  }
+  const bounds = unionBounds(selected);
+  if (!bounds) {
+    ctx.restore();
+    return;
+  }
   ctx.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
   ctx.setLineDash([]);
-  ctx.fillStyle = '#fffdf7';
-  for (const [x, y] of [
-    [bounds.x, bounds.y],
-    [bounds.x + bounds.width, bounds.y],
-    [bounds.x, bounds.y + bounds.height],
-    [bounds.x + bounds.width, bounds.y + bounds.height],
-  ] as const) {
-    ctx.beginPath();
-    ctx.rect(x - 3, y - 3, 6, 6);
-    ctx.fill();
-    ctx.stroke();
+  for (const item of scaleHandles(bounds)) {
+    drawHandle(ctx, item.point);
   }
   ctx.restore();
 }
@@ -738,16 +1056,56 @@ function redraw(): void {
     );
     ctx.restore();
   }
+
+  if (tool.value === 'eraser' && hoverPoint.value) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(59, 58, 54, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(
+      hoverPoint.value.x,
+      hoverPoint.value.y,
+      eraserSize.value / 2,
+      0,
+      Math.PI * 2,
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function eraseAt(point: Point): void {
-  const hit = hitObject(point, 'stroke');
-  if (!hit) return;
-  objects.value = objects.value.filter((item) => item.id !== hit.id);
-  if (selectedIds.value.has(hit.id)) {
-    const next = new Set(selectedIds.value);
-    next.delete(hit.id);
-    selectedIds.value = next;
+  const radius = eraserSize.value / 2;
+  const remaining: DrawObject[] = [];
+  let changed = false;
+  for (const object of objects.value) {
+    if (
+      !circleHitsBounds(
+        point,
+        radius + object.width / 2 + 2,
+        objectBounds(object),
+      )
+    ) {
+      remaining.push(object);
+      continue;
+    }
+    const pieces = eraseObject(object, point, radius);
+    if (pieces === null) {
+      remaining.push(object);
+      continue;
+    }
+    changed = true;
+    remaining.push(...pieces);
+  }
+  if (!changed) return;
+  objects.value = remaining;
+  if (selectedIds.value.size > 0) {
+    const alive = new Set(remaining.map((item) => item.id));
+    const kept = [...selectedIds.value].filter((id) => alive.has(id));
+    if (kept.length !== selectedIds.value.size) {
+      selectedIds.value = new Set(kept);
+    }
   }
 }
 
@@ -758,6 +1116,121 @@ function beginMove(point: Point, list: DrawObject[]): void {
     list.map((item) => [item.id, item.points.map((p) => ({ ...p }))]),
   );
   snapshot();
+}
+
+function beginResize(
+  point: Point,
+  object: DrawObject,
+  handle: ResizeHandle,
+): void {
+  dragMode = 'resize';
+  dragStart = point;
+  resizeState = {
+    objectId: object.id,
+    handle,
+    box: textBoxRect(object),
+    fontSize: object.fontSize ?? 20,
+    boxWidth: object.boxWidth ?? TEXT_BOX_WIDTH,
+  };
+  snapshot();
+}
+
+/** 左右边只改排版宽度让文字重排；四角按宽度比例同时缩放字号。 */
+function applyResize(object: DrawObject, point: Point): void {
+  const state = resizeState;
+  const origin = object.points[0];
+  if (!state || !origin) return;
+  const left = state.handle.includes('w');
+  const top = state.handle.includes('n');
+  const corner = state.handle.length === 2;
+  const anchorX = left ? state.box.x + state.box.width : state.box.x;
+  const rawWidth = left ? anchorX - point.x : point.x - anchorX;
+  const width = Math.max(MIN_TEXT_BOX, Math.min(canvasWidth - 8, rawWidth));
+  object.boxWidth = width;
+  object.fontSize = corner
+    ? Math.max(8, Math.min(160, state.fontSize * (width / state.boxWidth)))
+    : state.fontSize;
+  measureTextObject(object);
+  const height = object.textHeight ?? state.box.height;
+  origin.x = left ? anchorX - width : anchorX;
+  origin.y = top ? state.box.y + state.box.height - height : state.box.y;
+  origin.x = Math.max(0, Math.min(canvasWidth - width, origin.x));
+  origin.y = Math.max(0, Math.min(canvasHeight - height, origin.y));
+}
+
+function beginScale(
+  point: Point,
+  list: DrawObject[],
+  box: Bounds,
+  handle: ResizeHandle,
+): void {
+  dragMode = 'scale';
+  dragStart = point;
+  scaleState = {
+    handle,
+    box: { ...box },
+    entries: list.map((item) => ({
+      id: item.id,
+      points: item.points.map((itemPoint) => ({ ...itemPoint })),
+      width: item.width,
+      fontSize: item.fontSize,
+      boxWidth: item.boxWidth,
+    })),
+  };
+  snapshot();
+}
+
+function clampScale(value: number): number {
+  return Math.max(0.05, Math.min(20, value));
+}
+
+/** 圈选缩放：按外接框的比例变换所有点，文字跟着缩放字号并重排。 */
+function applyScale(point: Point): void {
+  const state = scaleState;
+  if (!state) return;
+  const box = state.box;
+  const handle = state.handle;
+  const left = handle.includes('w');
+  const top = handle.includes('n');
+  const anchorX = left ? box.x + box.width : box.x;
+  const anchorY = top ? box.y + box.height : box.y;
+  const scaleX =
+    box.width >= 8 && (left || handle.includes('e'))
+      ? clampScale(
+          Math.abs(
+            (left ? box.x + box.width - point.x : point.x - box.x) / box.width,
+          ),
+        )
+      : 1;
+  const scaleY =
+    box.height >= 8 && (top || handle.includes('s'))
+      ? clampScale(
+          Math.abs(
+            (top ? box.y + box.height - point.y : point.y - box.y) / box.height,
+          ),
+        )
+      : 1;
+  const widthScale = Math.max(0.25, Math.min(8, Math.sqrt(scaleX * scaleY)));
+  for (const entry of state.entries) {
+    const object = objects.value.find((item) => item.id === entry.id);
+    if (!object) continue;
+    object.points = entry.points.map((itemPoint) => ({
+      x: anchorX + (itemPoint.x - anchorX) * scaleX,
+      y: anchorY + (itemPoint.y - anchorY) * scaleY,
+    }));
+    object.width = Math.max(0.5, entry.width * widthScale);
+    if (object.tool === 'text') {
+      object.fontSize = Math.max(
+        8,
+        Math.min(160, (entry.fontSize ?? 20) * Math.min(scaleX, scaleY)),
+      );
+      object.boxWidth = Math.max(
+        8,
+        (entry.boxWidth ?? TEXT_BOX_WIDTH) * scaleX,
+      );
+      measureTextObject(object);
+    }
+  }
 }
 
 function onPointerDown(event: PointerEvent): void {
@@ -785,6 +1258,30 @@ function onPointerDown(event: PointerEvent): void {
   }
 
   if (tool.value === 'select') {
+    const selected = objects.value.filter((item) =>
+      selectedIds.value.has(item.id),
+    );
+    const singleText =
+      selected.length === 1 && selected[0]!.tool === 'text'
+        ? selected[0]!
+        : null;
+    if (singleText) {
+      const handle =
+        hitResizeHandle(point, singleText) ?? hitBoxBorder(point, singleText);
+      if (handle) {
+        beginResize(point, singleText, handle);
+        redraw();
+        return;
+      }
+    } else if (selected.length > 0) {
+      const bounds = unionBounds(selected);
+      const handle = bounds ? hitHandleAt(point, scaleHandles(bounds)) : null;
+      if (handle && bounds) {
+        beginScale(point, selected, bounds, handle);
+        redraw();
+        return;
+      }
+    }
     const hit = hitObject(point, 'bounds');
     if (hit) {
       if (!selectedIds.value.has(hit.id)) {
@@ -838,8 +1335,19 @@ function onPointerDown(event: PointerEvent): void {
 }
 
 function onPointerMove(event: PointerEvent): void {
-  if (activePointer !== event.pointerId) return;
   const point = getPoint(event);
+  if (tool.value === 'eraser') {
+    hoverPoint.value = point;
+    if (activePointer !== event.pointerId) {
+      redraw();
+      return;
+    }
+  }
+
+  if (activePointer !== event.pointerId) {
+    if (tool.value === 'select') updateHoverCursor(point);
+    return;
+  }
 
   if (dragMode === 'draw' && liveObject) {
     if (liveObject.tool === 'pen') {
@@ -875,7 +1383,53 @@ function onPointerMove(event: PointerEvent): void {
       }));
     }
     redraw();
+    return;
   }
+
+  if (dragMode === 'resize' && resizeState) {
+    const object = objects.value.find(
+      (item) => item.id === resizeState?.objectId,
+    );
+    if (object) applyResize(object, point);
+    redraw();
+    return;
+  }
+
+  if (dragMode === 'scale') {
+    applyScale(point);
+    redraw();
+  }
+}
+
+function resizeCursor(handle: ResizeHandle): string {
+  if (handle === 'n' || handle === 's') return 'ns-resize';
+  if (handle === 'w' || handle === 'e') return 'ew-resize';
+  if (handle === 'ne' || handle === 'sw') return 'nesw-resize';
+  return 'nwse-resize';
+}
+
+/** 圈选模式下给手柄和对象换鼠标指针，提示这里可以缩放或拖动。 */
+function updateHoverCursor(point: Point): void {
+  const canvas = canvasEl.value;
+  if (!canvas) return;
+  const selected = objects.value.filter((item) =>
+    selectedIds.value.has(item.id),
+  );
+  const singleText =
+    selected.length === 1 && selected[0]!.tool === 'text' ? selected[0]! : null;
+  let handle: ResizeHandle | null = null;
+  if (singleText) {
+    handle =
+      hitResizeHandle(point, singleText) ?? hitBoxBorder(point, singleText);
+  } else if (selected.length > 0) {
+    const bounds = unionBounds(selected);
+    if (bounds) handle = hitHandleAt(point, scaleHandles(bounds));
+  }
+  canvas.style.cursor = handle
+    ? resizeCursor(handle)
+    : hitObject(point, 'bounds')
+      ? 'move'
+      : 'crosshair';
 }
 
 function endPointer(event: PointerEvent): void {
@@ -905,12 +1459,21 @@ function endPointer(event: PointerEvent): void {
   marqueeStart = null;
   marquee.value = null;
   moveOrigins = new Map();
+  resizeState = null;
+  scaleState = null;
+  redraw();
+}
+
+function onPointerLeave(): void {
+  hoverPoint.value = null;
+  if (canvasEl.value) canvasEl.value.style.cursor = '';
   redraw();
 }
 
 function selectTool(next: Tool): void {
   tool.value = next;
   if (next !== 'select') selectedIds.value = new Set();
+  if (canvasEl.value) canvasEl.value.style.cursor = '';
   redraw();
 }
 
@@ -1001,6 +1564,7 @@ function exportDrawing(): void {
 
 function reset(): void {
   clearBackground();
+  if (canvasEl.value) canvasEl.value.style.cursor = '';
   objects.value = [];
   selectedIds.value = new Set();
   undoStack.value = [];
@@ -1016,6 +1580,9 @@ function reset(): void {
   dragStart = null;
   marqueeStart = null;
   moveOrigins = new Map();
+  resizeState = null;
+  scaleState = null;
+  hoverPoint.value = null;
   textEditor.value = null;
   textDraft.value = '';
 }
@@ -1108,6 +1675,7 @@ onUnmounted(() => {
           @pointermove="onPointerMove"
           @pointerup="endPointer"
           @pointercancel="endPointer"
+          @pointerleave="onPointerLeave"
           @dblclick="onDoubleClick"
         />
         <textarea
@@ -1162,7 +1730,24 @@ onUnmounted(() => {
           />
         </div>
 
-        <div class="draw-group">
+        <div v-if="tool === 'eraser'" class="draw-group">
+          <button
+            v-for="item in ERASER_SIZES"
+            :key="item.size"
+            type="button"
+            class="draw-width draw-eraser"
+            :class="{ 'is-active': eraserSize === item.size }"
+            :aria-label="`${t('note.eraserSize')} ${item.size}px`"
+            :title="`${t('note.eraserSize')} ${item.size}px`"
+            @click="eraserSize = item.size"
+          >
+            <span
+              :style="{ width: `${item.dot}px`, height: `${item.dot}px` }"
+            />
+          </button>
+        </div>
+
+        <div v-else class="draw-group">
           <button
             v-for="size in WIDTHS"
             :key="size"
@@ -1365,6 +1950,14 @@ onUnmounted(() => {
   height: 3px;
   background-color: currentColor;
   border-radius: 2px;
+}
+
+/* 橡皮用空心圆点表示直径，和画笔的实心横条区分开。 */
+.draw-eraser span {
+  height: auto;
+  background-color: transparent;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
 }
 
 .draw-history {

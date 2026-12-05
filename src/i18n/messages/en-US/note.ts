@@ -29,6 +29,7 @@ const note = {
   toolEraser: 'Eraser',
   drawColor: 'Brush color',
   drawWidth: 'Brush width',
+  eraserSize: 'Eraser size',
   undo: 'Undo',
   redo: 'Redo',
   clear: 'Clear',

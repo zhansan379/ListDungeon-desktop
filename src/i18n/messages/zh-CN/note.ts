@@ -29,6 +29,7 @@ const note = {
   toolEraser: '橡皮',
   drawColor: '画笔颜色',
   drawWidth: '画笔粗细',
+  eraserSize: '橡皮大小',
   undo: '撤销',
   redo: '重做',
   clear: '清空',
