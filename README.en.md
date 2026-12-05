@@ -58,7 +58,7 @@ Tray icon, close-to-tray, launch at startup, global shortcuts (`Ctrl+Alt+L/W/T/P
 
 **Local-first**
 
-Native SQLite with WAL on Windows. Writes use event sourcing, deletes use tombstones, and undo uses compensating events. JSON backup export and merge import are built in. Development uses a separate mock database, so preview data never touches production data.
+Native SQLite with WAL on Windows. Writes use event sourcing, deletes use tombstones, and undo uses compensating events. JSON backup export and merge import are built in, and devices can sync over WebDAV (e.g. Jianguoyun). Development uses a separate mock database, so preview data never touches production data.
 
 **Bilingual and themed**
 
@@ -94,6 +94,15 @@ npm run tauri:build -- --bundles nsis
 | Development | `%APPDATA%\com.listdungeon.desktop\listdungeon-mock.db` |
 
 Do not copy `.db` files between devices. Use Settings → Data → Export / Import instead.
+
+### Cloud sync (WebDAV)
+
+Settings → Data → Cloud sync accepts a WebDAV URL (Jianguoyun: `https://dav.jianguoyun.com/dav`), account and app password. Press **Sync now** to merge both devices.
+
+- Remote file: `ListDungeon/listdungeon-sync.json`
+- Encryption: with a passphrase, the remote file uses PBKDF2 + AES-GCM; the passphrase is never stored
+- Scope: tasks, skills, reviews and focus records; theme and widget preferences stay per device
+- Merge: entities use `updated_at + updated_by`, reviews and events are unioned, so repeated syncs never grant XP twice
 
 ## Tech stack
 

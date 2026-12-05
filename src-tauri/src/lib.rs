@@ -268,6 +268,64 @@ fn db_bytes(
     Ok(total)
 }
 
+#[derive(serde::Serialize)]
+struct WebDavResponse {
+    status: u16,
+    body: String,
+    etag: Option<String>,
+}
+
+/// WebDAV 请求必须走 Rust：WebView 的 fetch 会被 CORS 拦截，
+/// 而且 PROPFIND / MKCOL 本来就不是浏览器允许的简单请求。
+#[allow(deprecated)]
+#[tauri::command]
+async fn webdav_request(
+    method: String,
+    url: String,
+    headers: Vec<(String, String)>,
+    body: Option<String>,
+    username: Option<String>,
+    password: Option<String>,
+) -> Result<WebDavResponse, String> {
+    // 与更新插件共用 ring，避免再引入一套 aws-lc / cmake 构建链。
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(45))
+        .build()
+        .map_err(|error| format!("WEBDAV_CLIENT_FAILED: {error}"))?;
+    let method = reqwest::Method::from_bytes(method.as_bytes())
+        .map_err(|error| format!("WEBDAV_METHOD_INVALID: {error}"))?;
+
+    let mut request = client.request(method, &url);
+    for (name, value) in headers {
+        request = request.header(name, value);
+    }
+    if let Some(username) = username {
+        request = request.basic_auth(username, password);
+    }
+    if let Some(body) = body {
+        request = request.body(body);
+    }
+
+    let response = request
+        .send()
+        .await
+        .map_err(|error| format!("WEBDAV_REQUEST_FAILED: {error}"))?;
+    let status = response.status().as_u16();
+    let etag = response
+        .headers()
+        .get(reqwest::header::ETAG)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let body = response
+        .text()
+        .await
+        .map_err(|error| format!("WEBDAV_BODY_FAILED: {error}"))?;
+    Ok(WebDavResponse { status, body, etag })
+}
+
 #[tauri::command]
 fn file_read_text(path: String) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|error| format!("FILE_READ_FAILED: {error}"))
@@ -1198,6 +1256,7 @@ pub fn run() {
             db_get,
             db_close,
             db_bytes,
+            webdav_request,
             file_read_text,
             file_write_text,
             file_read_base64,

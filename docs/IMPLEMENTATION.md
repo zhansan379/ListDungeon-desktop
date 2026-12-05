@@ -88,3 +88,11 @@ src/stores  src/components  src/pages       ← 重写的 UI 层
 1. 先完成 Rust 首次编译与首次建库（v1 → v20），确认 `%APPDATA%\com.listdungeon.desktop\listdungeon-mock.db` 能正常写入。
 2. 用手机导出的 JSON 跑一次真实导入，核对任务/卡片/XP/等级/连续天数。
 3. 再接托盘、Rust 侧提醒、开机自启与全局快捷键，最后做 NSIS 安装包验收。
+
+## 10. 2026-12-05 WebDAV 云同步
+
+- 新增 `src/data/transfer/webdavSync.ts`（平台无关）：单文件同步、先拉后推、内容哈希比对、PBKDF2 + AES-GCM 可选加密、ETag / `If-Match` 冲突重试、`sync_state` 记录上次同步与错误。
+- 新增 `src/platform/webdav.ts`：桌面端通过 Rust `webdav_request` 发请求（WebView 的 fetch 会被 CORS 拦截，且 WebDAV 需要 MKCOL / PROPFIND 这类方法）；Rust 侧复用更新插件已有的 rustls + ring，不引入第二套 TLS 栈。
+- 新增 `src/platform/syncClient.ts`：配置读写（`listdungeon.webdav`）与同步入口；设置页「数据」下方新增「云同步」面板，支持测试连接、立即同步、加密口令与上次同步时间。
+- 同步范围与导出包一致；`meta` 设置与 localStorage 界面偏好不参与同步。
+- 测试：`tests/webdavSync.test.ts` 覆盖首次上传、双向合并、重复同步不上传、加密口令、412 冲突重试、真实 HTTP 与连接测试。
