@@ -265,6 +265,9 @@ CREATE TABLE IF NOT EXISTS note (
   content    TEXT NOT NULL DEFAULT '',
   color      TEXT NOT NULL DEFAULT 'yellow',
   sort_order INTEGER NOT NULL DEFAULT 0,
+  pos_x      INTEGER,
+  pos_y      INTEGER,
+  z_index    INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER

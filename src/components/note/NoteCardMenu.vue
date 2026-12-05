@@ -13,12 +13,16 @@ const props = defineProps<{
     y: number;
   } | null;
   groups: NoteGroupRow[];
+  /** 自由画布模式额外提供遮挡层级操作 */
+  canvas?: boolean;
 }>();
 
 const emit = defineEmits<{
   close: [];
   color: [noteId: string, color: NoteColor];
   move: [noteId: string, groupId: string | null];
+  front: [noteId: string];
+  back: [noteId: string];
   remove: [noteId: string];
 }>();
 
@@ -67,6 +71,23 @@ watch(
       @mouseleave="emit('close')"
       @contextmenu.prevent
     >
+      <template v-if="canvas">
+        <button
+          type="button"
+          class="ctx-item"
+          @click="emit('front', menu.noteId)"
+        >
+          {{ t('note.bringToFront') }}
+        </button>
+        <button
+          type="button"
+          class="ctx-item"
+          @click="emit('back', menu.noteId)"
+        >
+          {{ t('note.sendToBack') }}
+        </button>
+        <div class="ctx-divider" />
+      </template>
       <div class="note-card-menu-label">{{ t('note.color') }}</div>
       <div class="note-card-colors">
         <button

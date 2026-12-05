@@ -7,6 +7,7 @@ import {
   listNoteGroups,
   listNotes,
   renameNoteGroup,
+  setNotePlacements,
   setNoteSortOrders,
   updateNote,
 } from '../src/data/services/noteService';
@@ -88,10 +89,29 @@ describe('notes', () => {
     expect(rows.find((note) => note.id === first.id)?.updated_at).toBe(T0);
   });
 
+  it('stores canvas placement without changing order or updated_at', async () => {
+    const { db } = await openTestDb();
+    const note = await createNote(db, null, 'yellow', T0);
+    await setNotePlacements(db, [
+      { id: note.id, pos_x: 128, pos_y: 256, z_index: 3 },
+    ]);
+
+    const [saved] = await listNotes(db);
+    expect(saved?.pos_x).toBe(128);
+    expect(saved?.pos_y).toBe(256);
+    expect(saved?.z_index).toBe(3);
+    // 画布拖动属于摆放，不是编辑，排序时间戳应保持不变。
+    expect(saved?.updated_at).toBe(T0);
+  });
+
   it('round-trips notes and groups through export/import', async () => {
     const { db } = await openTestDb();
     const group = await createNoteGroup(db, '灵感', T0);
-    const note = await createNote(db, group.id, 'purple', T0 + 1_000);
+    const note = await createNote(db, group.id, 'purple', T0 + 1_000, {
+      pos_x: 64,
+      pos_y: 96,
+      z_index: 2,
+    });
     await updateNote(
       db,
       note.id,
@@ -110,6 +130,9 @@ describe('notes', () => {
     const [imported] = await listNotes(target.db);
     expect(imported?.content).toBe('<u>记一笔</u>');
     expect(imported?.color).toBe('purple');
+    expect(imported?.pos_x).toBe(64);
+    expect(imported?.pos_y).toBe(96);
+    expect(imported?.z_index).toBe(2);
     expect((await listNoteGroups(target.db))[0]?.name).toBe('灵感');
   });
 });

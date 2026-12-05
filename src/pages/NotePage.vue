@@ -5,6 +5,7 @@ import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import NoteCanvas from '@/components/note/NoteCanvas.vue';
 import NoteCardMenu from '@/components/note/NoteCardMenu.vue';
+import NoteFreeCanvas from '@/components/note/NoteFreeCanvas.vue';
 import PromptDialog from '@/components/PromptDialog.vue';
 import { useNoteStore } from '@/stores/note';
 import { useFeatureFlags } from '@/platform/features';
@@ -12,7 +13,11 @@ import { confirmModal } from '@/platform/confirm';
 import { listenNotesChanged } from '@/platform/noteSync';
 import { openNoteWidget } from '@/platform/noteWidget';
 import { noteColorSpec } from '@/domain/note';
-import { notePreviewInfo, type NotePreviewInfo } from '@/utils/noteHtml';
+import {
+  notePreviewInfo,
+  sanitizeNoteHtml,
+  type NotePreviewInfo,
+} from '@/utils/noteHtml';
 import type { NoteRow } from '@/data/rows';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 import { useI18n } from '@/i18n';
@@ -56,6 +61,8 @@ interface DragState {
   active: boolean;
 }
 
+type NoteViewMode = 'canvas' | 'board';
+
 const cardMenu = ref<{
   noteId: string;
   groupId: string | null;
@@ -74,9 +81,11 @@ const groupDraft = ref('');
 const dragNoteId = ref<string | null>(null);
 const dragPlacement = ref<{ laneKey: string; index: number } | null>(null);
 const focusedLaneKey = ref<string | null>(null);
+const viewMode = ref<NoteViewMode>('canvas');
 const editorOpen = ref(false);
 const boardEl = ref<HTMLElement | null>(null);
 const editorEl = ref<HTMLElement | null>(null);
+const freeCanvasRef = ref<InstanceType<typeof NoteFreeCanvas> | null>(null);
 
 let unsubscribeNotes: (() => void) | null = null;
 let drag: DragState | null = null;
@@ -125,6 +134,26 @@ const visibleLanes = computed(() => {
   return lanes.value.filter((lane) => lane.key === key);
 });
 
+const focusedLane = computed(
+  () => lanes.value.find((lane) => lane.key === focusedLaneKey.value) ?? null,
+);
+
+const isCanvasMode = computed(
+  () => focusedLane.value !== null && viewMode.value === 'canvas',
+);
+
+/** 画布直接渲染原始富文本，位置/层级由便签行上的字段决定。 */
+const canvasCards = computed(() => {
+  const lane = focusedLane.value;
+  if (!lane) return [];
+  return lane.cards.map((card) => ({
+    note: card.note,
+    html: sanitizeNoteHtml(card.note.content),
+    label: cardLabel(card),
+    time: formatTime(card.note.updated_at),
+  }));
+});
+
 /** 拖动期间把被拖便签临时放进目标槽位，用于实时让位和 FLIP 补间。 */
 const displayLanes = computed(() => {
   const noteId = dragNoteId.value;
@@ -147,8 +176,26 @@ const displayLanes = computed(() => {
   });
 });
 
+const boardLanes = computed(() =>
+  isCanvasMode.value
+    ? focusedLane.value
+      ? [focusedLane.value]
+      : []
+    : displayLanes.value,
+);
+
 function toggleLaneFocus(key: string): void {
-  focusedLaneKey.value = focusedLaneKey.value === key ? null : key;
+  if (focusedLaneKey.value === key) {
+    focusedLaneKey.value = null;
+    return;
+  }
+  focusedLaneKey.value = key;
+  // 每次打开分组默认进入自由画布；列表样式仍可随时切回。
+  viewMode.value = 'canvas';
+}
+
+function toggleViewMode(): void {
+  viewMode.value = viewMode.value === 'canvas' ? 'board' : 'canvas';
 }
 
 function formatTime(value: number): string {
@@ -217,10 +264,52 @@ function openLaneMenu(lane: NoteLane, event: MouseEvent): void {
 
 async function newNote(groupId: string | null): Promise<void> {
   cardMenu.value = null;
-  const note = await store.createNote(groupId);
+  const placement =
+    isCanvasMode.value && focusedLane.value?.id === groupId
+      ? (freeCanvasRef.value?.suggestPosition() ?? undefined)
+      : undefined;
+  const note = await store.createNote(groupId, placement);
   if (!note) return;
   store.selectNote(note.id);
   editorOpen.value = true;
+}
+
+function newNoteFromToolbar(): void {
+  void newNote(focusedLane.value?.id ?? null);
+}
+
+function setFreeCanvasRef(el: unknown): void {
+  freeCanvasRef.value =
+    (el as InstanceType<typeof NoteFreeCanvas> | null) ?? null;
+}
+
+function onCanvasSelect(noteId: string | null): void {
+  store.selectNote(noteId);
+}
+
+function onCanvasEdit(noteId: string): void {
+  store.selectNote(noteId);
+  editorOpen.value = true;
+}
+
+function onCanvasPlace(
+  items: Array<{ id: string; x: number; y: number }>,
+): void {
+  void store.placeNotes(items);
+}
+
+function onCanvasFront(noteId: string): void {
+  cardMenu.value = null;
+  void store.bringNoteToFront(noteId);
+}
+
+function onCanvasBack(noteId: string): void {
+  cardMenu.value = null;
+  void store.sendNoteToBack(noteId);
+}
+
+function onCanvasMenu(note: NoteRow, event: MouseEvent): void {
+  openMenu(note, event);
 }
 
 function onCanvasContent(noteId: string, html: string): void {
@@ -685,10 +774,28 @@ onUnmounted(() => {
         <PixelIcon name="plus" :size="14" aria-hidden="true" />
         {{ t('note.groupNew') }}
       </PixelButton>
-      <PixelButton size="sm" @click="newNote(null)">
+      <PixelButton size="sm" @click="newNoteFromToolbar">
         <PixelIcon name="plus" :size="14" aria-hidden="true" />
         {{ t('note.new') }}
       </PixelButton>
+      <button
+        v-if="focusedLane"
+        type="button"
+        class="notes-icon-btn"
+        :aria-label="
+          isCanvasMode ? t('note.switchToBoard') : t('note.switchToCanvas')
+        "
+        :title="
+          isCanvasMode ? t('note.switchToBoard') : t('note.switchToCanvas')
+        "
+        @click="toggleViewMode"
+      >
+        <PixelIcon
+          :name="isCanvasMode ? 'board' : 'note'"
+          :size="16"
+          aria-hidden="true"
+        />
+      </button>
       <button
         type="button"
         class="notes-icon-btn"
@@ -703,17 +810,21 @@ onUnmounted(() => {
     <div
       ref="boardEl"
       class="notes-board page-scroll"
-      :class="{ 'is-dragging': dragNoteId !== null }"
+      :class="{ 'is-dragging': dragNoteId !== null, 'is-canvas': isCanvasMode }"
       @click.self="store.selectNote(null)"
     >
       <p v-if="store.error" class="note-error" role="alert">
         {{ store.error }}
       </p>
-      <div class="notes-grid" :class="{ 'is-focused': focusedLaneKey }">
+      <div
+        class="notes-grid"
+        :class="{ 'is-focused': focusedLaneKey, 'is-canvas': isCanvasMode }"
+      >
         <section
-          v-for="lane in displayLanes"
+          v-for="lane in boardLanes"
           :key="lane.key"
           class="note-lane"
+          :class="{ 'note-lane-canvas': isCanvasMode }"
           :data-lane-key="lane.key"
         >
           <header class="note-lane-head">
@@ -755,7 +866,24 @@ onUnmounted(() => {
             </div>
           </header>
 
-          <TransitionGroup tag="div" name="note-card" class="note-lane-cards">
+          <NoteFreeCanvas
+            v-if="isCanvasMode"
+            :ref="setFreeCanvasRef"
+            :cards="canvasCards"
+            :active-note-id="store.activeNoteId"
+            @select="onCanvasSelect"
+            @edit="onCanvasEdit"
+            @menu="onCanvasMenu"
+            @place="onCanvasPlace"
+            @create="newNote(lane.id)"
+          />
+
+          <TransitionGroup
+            v-else
+            tag="div"
+            name="note-card"
+            class="note-lane-cards"
+          >
             <button
               v-for="card in lane.cards"
               :key="card.note.id"
@@ -840,9 +968,12 @@ onUnmounted(() => {
     <NoteCardMenu
       :menu="cardMenu"
       :groups="store.groups"
+      :canvas="isCanvasMode"
       @close="cardMenu = null"
       @color="onCardMenuColor"
       @move="moveNote"
+      @front="onCanvasFront"
+      @back="onCanvasBack"
       @remove="removeNote"
     />
 
@@ -926,6 +1057,34 @@ onUnmounted(() => {
 
 .notes-board {
   padding: var(--ld-space-10) var(--ld-space-28) var(--ld-space-40);
+}
+
+.notes-board.is-canvas {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: var(--ld-space-16);
+}
+
+.notes-grid.is-canvas {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.note-lane-canvas {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+
+.note-lane-canvas .note-free {
+  margin-top: var(--ld-space-10);
 }
 
 .note-error {

@@ -54,6 +54,13 @@ const note = {
   laneAdd: 'New note in {name}',
   laneMenu: 'Group actions',
   moveTo: 'Move to',
+  switchToCanvas: 'Switch to canvas',
+  switchToBoard: 'Switch to list',
+  bringToFront: 'Bring to front',
+  sendToBack: 'Send to back',
+  zoomIn: 'Zoom in',
+  zoomOut: 'Zoom out',
+  zoomReset: 'Reset to 100%',
   disabled: 'Notes are turned off in Settings.',
   settings: 'Notes',
   settingsHint:

@@ -23,11 +23,18 @@ export async function listNoteGroups(db: AppDatabase): Promise<NoteGroupRow[]> {
   );
 }
 
+export interface NotePlacement {
+  pos_x?: number | null;
+  pos_y?: number | null;
+  z_index?: number;
+}
+
 export async function createNote(
   db: AppDatabase,
   groupId: string | null,
   color: NoteColor,
   now = Date.now(),
+  placement: NotePlacement = {},
 ): Promise<NoteRow> {
   const row: NoteRow = {
     id: ulid(now),
@@ -35,20 +42,28 @@ export async function createNote(
     content: '',
     color,
     sort_order: 0,
+    pos_x: placement.pos_x ?? null,
+    pos_y: placement.pos_y ?? null,
+    z_index: placement.z_index ?? 0,
     created_at: now,
     updated_at: now,
     deleted_at: null,
   };
   await db.write((tx) =>
     tx.exec(
-      `INSERT INTO note (id, group_id, content, color, sort_order, created_at, updated_at, deleted_at)
-       VALUES (?,?,?,?,?,?,?,NULL)`,
+      `INSERT INTO note (
+         id, group_id, content, color, sort_order, pos_x, pos_y, z_index,
+         created_at, updated_at, deleted_at
+       ) VALUES (?,?,?,?,?,?,?,?,?,?,NULL)`,
       [
         row.id,
         row.group_id,
         row.content,
         row.color,
         row.sort_order,
+        row.pos_x,
+        row.pos_y,
+        row.z_index,
         row.created_at,
         row.updated_at,
       ],
@@ -61,6 +76,9 @@ export interface NotePatch {
   content?: string;
   color?: string;
   group_id?: string | null;
+  pos_x?: number | null;
+  pos_y?: number | null;
+  z_index?: number;
 }
 
 export async function updateNote(
@@ -83,6 +101,18 @@ export async function updateNote(
   if (patch.group_id !== undefined) {
     fields.push('group_id = ?');
     params.push(patch.group_id);
+  }
+  if (patch.pos_x !== undefined) {
+    fields.push('pos_x = ?');
+    params.push(patch.pos_x);
+  }
+  if (patch.pos_y !== undefined) {
+    fields.push('pos_y = ?');
+    params.push(patch.pos_y);
+  }
+  if (patch.z_index !== undefined) {
+    fields.push('z_index = ?');
+    params.push(patch.z_index);
   }
   if (fields.length === 0) return;
   fields.push('updated_at = ?');
@@ -109,6 +139,45 @@ export async function setNoteSortOrders(
         item.sort_order,
         item.id,
       ]);
+    }
+  });
+}
+
+export interface NotePlacementUpdate extends NotePlacement {
+  id: string;
+}
+
+/**
+ * 画布位置/层级只影响视觉摆放，不推进 updated_at，
+ * 也不会改变看板里按编辑时间或手动 order 排列的顺序。
+ */
+export async function setNotePlacements(
+  db: AppDatabase,
+  updates: NotePlacementUpdate[],
+): Promise<void> {
+  if (updates.length === 0) return;
+  await db.write(async (tx) => {
+    for (const item of updates) {
+      const fields: string[] = [];
+      const params: unknown[] = [];
+      if (item.pos_x !== undefined) {
+        fields.push('pos_x = ?');
+        params.push(item.pos_x);
+      }
+      if (item.pos_y !== undefined) {
+        fields.push('pos_y = ?');
+        params.push(item.pos_y);
+      }
+      if (item.z_index !== undefined) {
+        fields.push('z_index = ?');
+        params.push(item.z_index);
+      }
+      if (fields.length === 0) continue;
+      params.push(item.id);
+      await tx.exec(
+        `UPDATE note SET ${fields.join(', ')} WHERE id = ?`,
+        params,
+      );
     }
   });
 }

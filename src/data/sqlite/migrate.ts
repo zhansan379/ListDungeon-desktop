@@ -5,7 +5,7 @@ import { SCHEMA } from './schema';
  * 预发布阶段：不做历史版本兼容。
  * 结构变更时直接改 schema.ts 并 +1；版本不一致的旧库会在 migrate 时丢弃重建。
  */
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 async function readVersion(raw: RawSql): Promise<number> {
   try {
@@ -67,14 +67,30 @@ export async function migrate(raw: RawSql): Promise<void> {
     return;
   }
 
-  // v24 -> v25：便签看板需要记住拖动后的顺序，给 note 表补 sort_order。
-  // 旧便签默认为 0，会继续按更新时间倒序展示；不销毁任何已有数据。
+  // v24 -> v26：便签看板需要记住拖动后的顺序与画布坐标。
+  // 旧便签默认为 0 / NULL，会继续按更新时间倒序展示；不销毁任何已有数据。
   if (current === 24) {
     await raw.exec(
       'ALTER TABLE note ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0',
     );
+    await raw.exec('ALTER TABLE note ADD COLUMN pos_x INTEGER');
+    await raw.exec('ALTER TABLE note ADD COLUMN pos_y INTEGER');
+    await raw.exec(
+      'ALTER TABLE note ADD COLUMN z_index INTEGER NOT NULL DEFAULT 0',
+    );
     await raw.exec(
       'CREATE INDEX IF NOT EXISTS ix_note_group_order ON note(group_id, sort_order)',
+    );
+    await writeVersion(raw, SCHEMA_VERSION);
+    return;
+  }
+
+  // v25 -> v26：自由画布需要保存便签位置和遮挡层级。
+  if (current === 25) {
+    await raw.exec('ALTER TABLE note ADD COLUMN pos_x INTEGER');
+    await raw.exec('ALTER TABLE note ADD COLUMN pos_y INTEGER');
+    await raw.exec(
+      'ALTER TABLE note ADD COLUMN z_index INTEGER NOT NULL DEFAULT 0',
     );
     await writeVersion(raw, SCHEMA_VERSION);
     return;

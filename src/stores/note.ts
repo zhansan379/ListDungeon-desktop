@@ -10,8 +10,11 @@ import {
   listNoteGroups,
   listNotes,
   renameNoteGroup as renameNoteGroupRow,
+  setNotePlacements,
   setNoteSortOrders,
   updateNote,
+  type NotePlacement,
+  type NotePlacementUpdate,
 } from '@/data/services/noteService';
 import { defaultNoteColor, isNoteColor, type NoteColor } from '@/domain/note';
 import { getDatabase } from '@/platform/db';
@@ -208,14 +211,34 @@ export const useNoteStore = defineStore('note', () => {
     await flush();
   }
 
+  /** 同组便签里最大的遮挡层级，新便签默认压在现有便签上面。 */
+  function nextZIndex(groupId: string | null): number {
+    let max = 0;
+    for (const note of notes.value) {
+      if (note.group_id === groupId && note.z_index > max) max = note.z_index;
+    }
+    return max + 1;
+  }
+
   async function createNote(
     groupId: string | null = groupFilter.value === 'all'
       ? null
       : groupFilter.value,
+    placement?: { x: number; y: number },
   ): Promise<NoteRow | null> {
     try {
       const database = await ensureDb();
-      const row = await createNoteRow(database, groupId, defaultNoteColor());
+      const row = await createNoteRow(
+        database,
+        groupId,
+        defaultNoteColor(),
+        Date.now(),
+        {
+          pos_x: placement ? Math.round(placement.x) : null,
+          pos_y: placement ? Math.round(placement.y) : null,
+          z_index: nextZIndex(groupId),
+        },
+      );
       notes.value = [row, ...notes.value];
       activeNoteId.value = row.id;
       await notifyNotesChanged();
@@ -286,6 +309,73 @@ export const useNoteStore = defineStore('note', () => {
     } catch (errorValue) {
       error.value = messageOf(errorValue);
     }
+  }
+
+  async function persistPlacements(
+    updates: NotePlacementUpdate[],
+  ): Promise<void> {
+    if (updates.length === 0) return;
+    try {
+      await setNotePlacements(await ensureDb(), updates);
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
+  /** 画布拖动：只改位置，不推进 updated_at，也不动 sort_order。 */
+  async function setNotePlacement(
+    id: string,
+    patch: NotePlacement,
+  ): Promise<void> {
+    const row = notes.value.find((note) => note.id === id);
+    if (!row) return;
+    if (patch.pos_x !== undefined) row.pos_x = patch.pos_x;
+    if (patch.pos_y !== undefined) row.pos_y = patch.pos_y;
+    if (patch.z_index !== undefined) row.z_index = patch.z_index;
+    await persistPlacements([{ id, ...patch }]);
+  }
+
+  /** 批量写画布位置：自动排版和框选式移动只发一次库写。 */
+  async function placeNotes(
+    items: Array<{ id: string; x: number; y: number }>,
+  ): Promise<void> {
+    const updates: NotePlacementUpdate[] = [];
+    for (const item of items) {
+      const row = notes.value.find((note) => note.id === item.id);
+      if (!row) continue;
+      const x = Math.round(item.x);
+      const y = Math.round(item.y);
+      row.pos_x = x;
+      row.pos_y = y;
+      updates.push({ id: item.id, pos_x: x, pos_y: y });
+    }
+    await persistPlacements(updates);
+  }
+
+  async function bringNoteToFront(id: string): Promise<void> {
+    const row = notes.value.find((note) => note.id === id);
+    if (!row) return;
+    let max = Number.NEGATIVE_INFINITY;
+    for (const note of notes.value) {
+      if (note.id !== id && note.group_id === row.group_id) {
+        max = Math.max(max, note.z_index);
+      }
+    }
+    if (max === Number.NEGATIVE_INFINITY || row.z_index > max) return;
+    await setNotePlacement(id, { z_index: max + 1 });
+  }
+
+  async function sendNoteToBack(id: string): Promise<void> {
+    const row = notes.value.find((note) => note.id === id);
+    if (!row) return;
+    let min = Number.POSITIVE_INFINITY;
+    for (const note of notes.value) {
+      if (note.id !== id && note.group_id === row.group_id) {
+        min = Math.min(min, note.z_index);
+      }
+    }
+    if (min === Number.POSITIVE_INFINITY || row.z_index < min) return;
+    await setNotePlacement(id, { z_index: min - 1 });
   }
 
   async function removeNote(id: string): Promise<void> {
@@ -371,6 +461,10 @@ export const useNoteStore = defineStore('note', () => {
     setColor,
     moveNoteGroup,
     reorderNotes,
+    setNotePlacement,
+    placeNotes,
+    bringNoteToFront,
+    sendNoteToBack,
     removeNote,
     createGroup,
     renameGroup,

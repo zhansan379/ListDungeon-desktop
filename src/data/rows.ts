@@ -72,6 +72,11 @@ export interface NoteRow {
   color: string;
   /** 同组内的手动排序，越小越靠前 */
   sort_order: number;
+  /** 自由画布坐标；NULL = 尚未在画布上排过位置 */
+  pos_x: number | null;
+  pos_y: number | null;
+  /** 自由画布的遮挡层级，越大越靠上 */
+  z_index: number;
   created_at: number;
   updated_at: number;
   deleted_at: number | null;
