@@ -30,6 +30,10 @@
 
 > Regenerate the GIFs with `npm run docs:gifs` (start `npm run dev -- --port 1421 --strictPort` first).
 
+## Download
+
+Windows 10 / 11 x64: [latest installer](https://github.com/zhansan379/ListDungeon-desktop/releases/latest) (`ListDungeon_1.0.0_x64-setup.exe`).
+
 ## Features
 
 **Tasks**
@@ -258,7 +262,6 @@ tests/          # Domain and data tests (Node 24 node:sqlite)
 - [UI audit](docs/UI-AUDIT.md)
 - [Local AI data API](docs/AI-API.md) (Chinese)
 - [Incremental cloud sync](docs/SYNC.md) (Chinese)
-- [Migration notes](ListDungeon-Windows-迁移复用开发文档.md) (Chinese)
 - [Screenshots](docs/screenshots/)
 
 ## License

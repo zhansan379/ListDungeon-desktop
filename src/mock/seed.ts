@@ -12,7 +12,7 @@ import {
 import { MOCK_ENABLED, MOCK_SEED_VERSION } from './config';
 import { currentLocale } from '@/i18n';
 
-const APP_VERSION = '0.1.0-mock';
+const APP_VERSION = '1.0.0-mock';
 
 type Difficulty = 'easy' | 'normal' | 'hard';
 interface Moment {

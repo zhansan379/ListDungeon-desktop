@@ -30,6 +30,10 @@
 
 > GIF 可用 `npm run docs:gifs` 重新生成（先运行 `npm run dev -- --port 1421 --strictPort`）。
 
+## 下载
+
+Windows 10 / 11 x64：[下载最新安装包](https://github.com/zhansan379/ListDungeon-desktop/releases/latest)（`ListDungeon_1.0.0_x64-setup.exe`）。
+
 ## 功能
 
 **任务**
@@ -258,7 +262,6 @@ tests/          # 领域与数据层测试（Node 24 node:sqlite）
 - [UI 审计](docs/UI-AUDIT.md)
 - [本地 AI 数据接口](docs/AI-API.md)
 - [增量云同步](docs/SYNC.md)
-- [迁移复用开发文档](ListDungeon-Windows-迁移复用开发文档.md)
 - [界面截图](docs/screenshots/)
 
 ## License
