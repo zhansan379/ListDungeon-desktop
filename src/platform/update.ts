@@ -21,7 +21,19 @@ export interface UpdateInfo {
 
 export function getUpdateEndpoint(): string {
   const stored = (storage.get(ENDPOINT_KEY) ?? '').trim();
-  return stored || DEFAULT_UPDATE_ENDPOINT;
+  if (!stored) return DEFAULT_UPDATE_ENDPOINT;
+  // 旧版更新源输入框 maxlength=80，会把内置默认地址截成 .../lates，
+  // 保存后必然 404。识别出「默认地址的前缀」就丢弃，回到内置默认源。
+  if (
+    stored.length >= 60 &&
+    stored.length < DEFAULT_UPDATE_ENDPOINT.length &&
+    DEFAULT_UPDATE_ENDPOINT.startsWith(stored) &&
+    stored.includes('/releases/')
+  ) {
+    storage.remove(ENDPOINT_KEY);
+    return DEFAULT_UPDATE_ENDPOINT;
+  }
+  return stored;
 }
 
 export function setUpdateEndpoint(value: string): void {

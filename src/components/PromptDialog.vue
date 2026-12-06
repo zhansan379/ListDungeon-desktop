@@ -21,6 +21,8 @@ const props = withDefaults(
     max?: number;
     unit?: string;
     maxlength?: number;
+    /** 允许提交空值（用于「清空后恢复默认」这类设置） */
+    allowEmpty?: boolean;
   }>(),
   {
     mode: 'text',
@@ -32,6 +34,7 @@ const props = withDefaults(
     max: 999,
     unit: '',
     maxlength: 80,
+    allowEmpty: false,
   },
 );
 
@@ -56,7 +59,7 @@ watch(
 function confirm(): void {
   if (props.mode === 'text') {
     const value = draft.value.trim();
-    if (!value) return;
+    if (!value && !props.allowEmpty) return;
     emit('confirm-text', value);
     return;
   }
@@ -100,7 +103,7 @@ function confirm(): void {
         t('common.cancel')
       }}</PixelButton>
       <PixelButton
-        :disabled="mode === 'text' && !draft.trim()"
+        :disabled="mode === 'text' && !allowEmpty && !draft.trim()"
         @click="confirm"
       >
         {{ confirmText || t('common.confirm') }}

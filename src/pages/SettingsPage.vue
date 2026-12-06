@@ -2113,6 +2113,8 @@ onUnmounted(() => {
       :text-value="updateEndpointInput"
       :placeholder="t('settings.updateSourcePlaceholder')"
       :confirm-text="t('settings.saving')"
+      :maxlength="2048"
+      allow-empty
       @close="updateEndpointDialog = false"
       @confirm-text="saveUpdateEndpoint"
     />
