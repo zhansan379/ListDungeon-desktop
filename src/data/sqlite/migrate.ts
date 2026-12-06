@@ -7,7 +7,7 @@ import { SCHEMA } from './schema';
  * 公开发行后不再允许「版本对不上就重建」：遇到未知版本、过旧版本或
  * 由更新版本创建的库，一律拒绝打开并保留原文件，由界面提示恢复备份。
  */
-export const SCHEMA_VERSION = 27;
+export const SCHEMA_VERSION = 28;
 
 /** 23 之前是未公开的预发布库，没有迁移路径。 */
 const MIN_MIGRATABLE_VERSION = 23;
@@ -151,6 +151,15 @@ const MIGRATIONS: MigrationStep[] = [
       await raw.exec(SCHEMA);
       // 旧便签没有同步时间戳：用最后编辑时间补一版，避免第一次同步被判成最旧。
       await raw.exec('UPDATE note SET sync_at = updated_at WHERE sync_at = 0');
+    },
+  },
+  {
+    // 自由画布便签支持手动拖宽：旧便签保持 NULL，继续按内容自动撑开。
+    to: 28,
+    run: async (raw) => {
+      if (await tableExists(raw, 'note')) {
+        await addColumnIfMissing(raw, 'note', 'width', 'INTEGER');
+      }
     },
   },
 ];

@@ -47,6 +47,8 @@ export interface NotePlacement {
   pos_x?: number | null;
   pos_y?: number | null;
   z_index?: number;
+  /** 自由画布手动宽度；null = 恢复按内容自动撑开 */
+  width?: number | null;
 }
 
 export async function createNote(
@@ -65,6 +67,7 @@ export async function createNote(
     pos_x: placement.pos_x ?? null,
     pos_y: placement.pos_y ?? null,
     z_index: placement.z_index ?? 0,
+    width: placement.width ?? null,
     created_at: now,
     updated_at: now,
     deleted_at: null,
@@ -73,9 +76,9 @@ export async function createNote(
   await db.write(async (tx) => {
     await tx.exec(
       `INSERT INTO note (
-         id, group_id, content, color, sort_order, pos_x, pos_y, z_index,
+         id, group_id, content, color, sort_order, pos_x, pos_y, z_index, width,
          created_at, updated_at, deleted_at, sync_at
-       ) VALUES (?,?,?,?,?,?,?,?,?,?,NULL,?)`,
+       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL,?)`,
       [
         row.id,
         row.group_id,
@@ -85,6 +88,7 @@ export async function createNote(
         row.pos_x,
         row.pos_y,
         row.z_index,
+        row.width,
         row.created_at,
         row.updated_at,
         row.sync_at,
@@ -201,6 +205,10 @@ export async function setNotePlacements(
       if (item.z_index !== undefined) {
         fields.push('z_index = ?');
         params.push(item.z_index);
+      }
+      if (item.width !== undefined) {
+        fields.push('width = ?');
+        params.push(item.width);
       }
       if (fields.length === 0) continue;
       fields.push('sync_at = ?');

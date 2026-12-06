@@ -31,6 +31,7 @@ const emit = defineEmits<{
   edit: [noteId: string];
   menu: [note: NoteRow, event: MouseEvent];
   place: [items: Array<{ id: string; x: number; y: number }>];
+  resize: [items: Array<{ id: string; x: number; y: number; width: number }>];
   create: [];
 }>();
 
@@ -39,6 +40,9 @@ const { t } = useI18n();
 const PAD = 48;
 const GAP = 24;
 const CARD_MAX_WIDTH = 300;
+const RESIZE_MIN_WIDTH = 160;
+const RESIZE_MAX_WIDTH = 720;
+const RESIZE_SLOP = 2;
 const COLUMN_STEP = CARD_MAX_WIDTH + GAP;
 const MAX_COLUMNS = 4;
 const MIN_ZOOM = 0.4;
@@ -53,9 +57,13 @@ const stageEl = ref<HTMLElement | null>(null);
 const zoom = ref(1);
 const panning = ref(false);
 const draggingId = ref<string | null>(null);
+const resizingId = ref<string | null>(null);
 const viewportSize = reactive({ w: 0, h: 0 });
 const cardSizes = reactive<Record<string, { w: number; h: number }>>({});
 const dragPositions = reactive<Record<string, { x: number; y: number }>>({});
+const resizePreviews = reactive<
+  Record<string, { x: number; y: number; width: number }>
+>({});
 
 interface CardDrag {
   id: string;
@@ -75,7 +83,19 @@ interface PanState {
   scrollTop: number;
 }
 
+interface CardResize {
+  id: string;
+  pointerId: number;
+  side: 'left' | 'right';
+  startX: number;
+  startWidth: number;
+  originX: number;
+  originY: number;
+  moved: boolean;
+}
+
 let drag: CardDrag | null = null;
+let resizing: CardResize | null = null;
 let pan: PanState | null = null;
 let resizeObserver: ResizeObserver | null = null;
 let viewportObserver: ResizeObserver | null = null;
@@ -118,14 +138,21 @@ function positionOf(
 function cardStyle(
   card: FreeCanvasCard,
   index: number,
-): Record<string, string> {
+): Record<string, string | undefined> {
   const spec = noteColorSpec(card.note.color);
-  const position = positionOf(card, index);
+  const preview = resizePreviews[card.note.id];
+  const position = preview ?? positionOf(card, index);
+  const width = preview?.width ?? card.note.width ?? null;
   return {
     left: `${Math.round(position.x)}px`,
     top: `${Math.round(position.y)}px`,
+    width: width && width > 0 ? `${Math.round(width)}px` : undefined,
+    // 有手动宽度时不再受「按内容最多 300px」的限制。
+    maxWidth: width && width > 0 ? 'none' : undefined,
     zIndex: String(
-      draggingId.value === card.note.id ? 100000 : (card.note.z_index ?? 0),
+      draggingId.value === card.note.id || resizingId.value === card.note.id
+        ? 100000
+        : (card.note.z_index ?? 0),
     ),
     backgroundColor: spec.bg,
     color: spec.ink,
@@ -191,6 +218,7 @@ function syncObservedCards(): void {
       observed.delete(id);
       delete cardSizes[id];
       delete dragPositions[id];
+      delete resizePreviews[id];
     }
   }
   stage
@@ -260,13 +288,15 @@ watch(
   },
 );
 
-// 位置写回后清掉拖拽临时坐标，避免旧位置闪一帧。
+// 位置/宽度写回后清掉临时预览，避免旧尺寸闪一帧。
 watch(
   () =>
     props.cards
       .map(
         (card) =>
-          `${card.note.id}:${card.note.pos_x ?? ''}:${card.note.pos_y ?? ''}`,
+          `${card.note.id}:${card.note.pos_x ?? ''}:${card.note.pos_y ?? ''}:${
+            card.note.width ?? ''
+          }`,
       )
       .join('|'),
   () => {
@@ -278,6 +308,17 @@ watch(
           card.note.pos_y === Math.round(position.y))
       ) {
         delete dragPositions[id];
+      }
+    }
+    for (const [id, preview] of Object.entries(resizePreviews)) {
+      const card = props.cards.find((item) => item.note.id === id);
+      if (
+        !card ||
+        (card.note.pos_x === Math.round(preview.x) &&
+          card.note.pos_y === Math.round(preview.y) &&
+          card.note.width === Math.round(preview.width))
+      ) {
+        delete resizePreviews[id];
       }
     }
   },
@@ -373,12 +414,88 @@ function onCardPointerDown(
   }
 }
 
+/** 按住左右边框拖宽度：另一边保持不动，正文随宽度实时重排。 */
+function onResizePointerDown(
+  card: FreeCanvasCard,
+  index: number,
+  side: 'left' | 'right',
+  event: PointerEvent,
+): void {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  emit('select', card.note.id);
+  const position = positionOf(card, index);
+  const width = card.note.width ?? measuredSize(card.note.id).w;
+  resizingId.value = card.note.id;
+  resizePreviews[card.note.id] = { x: position.x, y: position.y, width };
+  resizing = {
+    id: card.note.id,
+    pointerId: event.pointerId,
+    side,
+    startX: event.clientX,
+    startWidth: width,
+    originX: position.x,
+    originY: position.y,
+    moved: false,
+  };
+  try {
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  } catch {
+    // 忽略不支持指针捕获的环境。
+  }
+}
+
+function updateResize(state: CardResize, event: PointerEvent): void {
+  const dx = (event.clientX - state.startX) / zoom.value;
+  if (!state.moved && Math.abs(dx) < RESIZE_SLOP) return;
+  state.moved = true;
+  const raw =
+    state.side === 'right' ? state.startWidth + dx : state.startWidth - dx;
+  let width = Math.round(
+    Math.min(RESIZE_MAX_WIDTH, Math.max(RESIZE_MIN_WIDTH, raw)),
+  );
+  let x =
+    state.side === 'left'
+      ? state.originX + state.startWidth - width
+      : state.originX;
+  // 向左拖到画布边缘时收住宽度，防止便签跑到负坐标。
+  if (x < 8) {
+    width = Math.max(RESIZE_MIN_WIDTH, width - (8 - x));
+    x = 8;
+  }
+  resizePreviews[state.id] = { x, y: state.originY, width };
+  event.preventDefault();
+}
+
+async function finishCardResize(state: CardResize): Promise<void> {
+  const preview = resizePreviews[state.id];
+  if (state.moved && preview) {
+    lastDragEnd = Date.now();
+    emit('resize', [
+      {
+        id: state.id,
+        x: Math.round(preview.x),
+        y: Math.round(preview.y),
+        width: Math.round(preview.width),
+      },
+    ]);
+  }
+  // 等父组件把新尺寸写回便签行后再撤掉预览，避免闪回旧宽度。
+  await nextTick();
+  delete resizePreviews[state.id];
+}
+
 function onWindowPointerMove(event: PointerEvent): void {
   if (pan && event.pointerId === pan.pointerId) {
     const viewport = viewportEl.value;
     if (!viewport) return;
     viewport.scrollLeft = pan.scrollLeft - (event.clientX - pan.startX);
     viewport.scrollTop = pan.scrollTop - (event.clientY - pan.startY);
+    return;
+  }
+  if (resizing && event.pointerId === resizing.pointerId) {
+    updateResize(resizing, event);
     return;
   }
   const state = drag;
@@ -420,6 +537,13 @@ function onWindowPointerUp(event: PointerEvent): void {
     }
     return;
   }
+  const size = resizing;
+  if (size && event.pointerId === size.pointerId) {
+    resizing = null;
+    resizingId.value = null;
+    void finishCardResize(size);
+    return;
+  }
   const state = drag;
   if (!state || event.pointerId !== state.pointerId) return;
   drag = null;
@@ -431,6 +555,12 @@ function onWindowPointerCancel(event: PointerEvent): void {
   if (pan && event.pointerId === pan.pointerId) {
     pan = null;
     panning.value = false;
+    return;
+  }
+  if (resizing && event.pointerId === resizing.pointerId) {
+    delete resizePreviews[resizing.id];
+    resizing = null;
+    resizingId.value = null;
     return;
   }
   if (!drag || event.pointerId !== drag.pointerId) return;
@@ -527,6 +657,7 @@ onBeforeUnmount(() => {
             :class="{
               'is-active': card.note.id === activeNoteId,
               'is-dragging': draggingId === card.note.id,
+              'is-resizing': resizingId === card.note.id,
             }"
             :style="cardStyle(card, index)"
             role="button"
@@ -549,6 +680,26 @@ onBeforeUnmount(() => {
               v-html="card.html"
             />
             <span class="note-free-time">{{ card.time }}</span>
+            <span
+              class="note-free-grip is-left"
+              aria-hidden="true"
+              @pointerdown.stop.prevent="
+                onResizePointerDown(card, index, 'left', $event)
+              "
+              @click.stop.prevent
+              @dblclick.stop.prevent
+              @contextmenu.stop.prevent
+            />
+            <span
+              class="note-free-grip is-right"
+              aria-hidden="true"
+              @pointerdown.stop.prevent="
+                onResizePointerDown(card, index, 'right', $event)
+              "
+              @click.stop.prevent
+              @dblclick.stop.prevent
+              @contextmenu.stop.prevent
+            />
           </div>
         </div>
       </div>
@@ -665,6 +816,57 @@ onBeforeUnmount(() => {
   cursor: grabbing;
   box-shadow: var(--ld-drag-shadow);
   transition: none;
+}
+
+.note-free-card.is-resizing {
+  cursor: ew-resize;
+  box-shadow: 0 7px 18px var(--ld-shadow);
+  transition: none;
+}
+
+/* 左右边框的拖宽热区：平时隐形，悬停/拖动时露出一道细握把 */
+.note-free-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.note-free-grip.is-left {
+  left: -3px;
+}
+
+.note-free-grip.is-right {
+  right: -3px;
+}
+
+.note-free-grip::after {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 32px;
+  content: '';
+  background-color: currentColor;
+  border-radius: 1px;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity var(--ld-dur-feedback) var(--ld-ease-feedback);
+}
+
+.note-free-grip.is-left::after {
+  left: 4px;
+}
+
+.note-free-grip.is-right::after {
+  right: 4px;
+}
+
+.note-free-card:hover .note-free-grip::after,
+.note-free-card.is-resizing .note-free-grip::after {
+  opacity: 0.32;
 }
 
 .note-free-card:focus-visible {

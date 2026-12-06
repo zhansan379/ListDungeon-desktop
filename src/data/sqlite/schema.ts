@@ -269,6 +269,8 @@ CREATE TABLE IF NOT EXISTS note (
   pos_x      INTEGER,
   pos_y      INTEGER,
   z_index    INTEGER NOT NULL DEFAULT 0,
+  -- 自由画布上手动拖出的宽度；NULL = 按内容自动撑开
+  width      INTEGER,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,

@@ -79,6 +79,8 @@ export interface NoteRow {
   pos_y: number | null;
   /** 自由画布的遮挡层级，越大越靠上 */
   z_index: number;
+  /** 自由画布上手动拖出的宽度；null = 按内容自动撑开 */
+  width: number | null;
   created_at: number;
   updated_at: number;
   deleted_at: number | null;

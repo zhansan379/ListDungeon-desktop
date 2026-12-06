@@ -93,13 +93,14 @@ describe('notes', () => {
     const { db } = await openTestDb();
     const note = await createNote(db, null, 'yellow', T0);
     await setNotePlacements(db, [
-      { id: note.id, pos_x: 128, pos_y: 256, z_index: 3 },
+      { id: note.id, pos_x: 128, pos_y: 256, z_index: 3, width: 420 },
     ]);
 
     const [saved] = await listNotes(db);
     expect(saved?.pos_x).toBe(128);
     expect(saved?.pos_y).toBe(256);
     expect(saved?.z_index).toBe(3);
+    expect(saved?.width).toBe(420);
     // 画布拖动属于摆放，不是编辑，排序时间戳应保持不变。
     expect(saved?.updated_at).toBe(T0);
   });
@@ -111,6 +112,7 @@ describe('notes', () => {
       pos_x: 64,
       pos_y: 96,
       z_index: 2,
+      width: 360,
     });
     await updateNote(
       db,
@@ -133,6 +135,7 @@ describe('notes', () => {
     expect(imported?.pos_x).toBe(64);
     expect(imported?.pos_y).toBe(96);
     expect(imported?.z_index).toBe(2);
+    expect(imported?.width).toBe(360);
     expect((await listNoteGroups(target.db))[0]?.name).toBe('灵感');
   });
 });

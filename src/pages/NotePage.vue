@@ -298,6 +298,14 @@ function onCanvasPlace(
   void store.placeNotes(items);
 }
 
+function onCanvasResize(
+  items: Array<{ id: string; x: number; y: number; width: number }>,
+): void {
+  for (const item of items) {
+    void store.setNoteSize(item.id, item);
+  }
+}
+
 function onCanvasFront(noteId: string): void {
   cardMenu.value = null;
   void store.bringNoteToFront(noteId);
@@ -875,6 +883,7 @@ onUnmounted(() => {
             @edit="onCanvasEdit"
             @menu="onCanvasMenu"
             @place="onCanvasPlace"
+            @resize="onCanvasResize"
             @create="newNote(lane.id)"
           />
 

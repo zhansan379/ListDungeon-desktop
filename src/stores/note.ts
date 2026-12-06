@@ -333,6 +333,7 @@ export const useNoteStore = defineStore('note', () => {
     if (patch.pos_x !== undefined) row.pos_x = patch.pos_x;
     if (patch.pos_y !== undefined) row.pos_y = patch.pos_y;
     if (patch.z_index !== undefined) row.z_index = patch.z_index;
+    if (patch.width !== undefined) row.width = patch.width;
     await persistPlacements([{ id, ...patch }]);
   }
 
@@ -351,6 +352,22 @@ export const useNoteStore = defineStore('note', () => {
       updates.push({ id: item.id, pos_x: x, pos_y: y });
     }
     await persistPlacements(updates);
+  }
+
+  /** 自由画布拖边框调宽：和位置一起写库，内容由浏览器按新宽度重排。 */
+  async function setNoteSize(
+    id: string,
+    size: { x: number; y: number; width: number },
+  ): Promise<void> {
+    const row = notes.value.find((note) => note.id === id);
+    if (!row) return;
+    const x = Math.round(size.x);
+    const y = Math.round(size.y);
+    const width = Math.round(size.width);
+    row.pos_x = x;
+    row.pos_y = y;
+    row.width = width;
+    await persistPlacements([{ id, pos_x: x, pos_y: y, width }]);
   }
 
   async function bringNoteToFront(id: string): Promise<void> {
@@ -464,6 +481,7 @@ export const useNoteStore = defineStore('note', () => {
     reorderNotes,
     setNotePlacement,
     placeNotes,
+    setNoteSize,
     bringNoteToFront,
     sendNoteToBack,
     removeNote,

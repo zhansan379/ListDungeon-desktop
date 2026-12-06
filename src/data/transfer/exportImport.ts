@@ -558,7 +558,8 @@ async function importEntities(
     const local = await tx.get<{
       updated_at: number;
       sync_at: number | null;
-    }>('SELECT updated_at, sync_at FROM note WHERE id = ?', [note.id]);
+      width: number | null;
+    }>('SELECT updated_at, sync_at, width FROM note WHERE id = ?', [note.id]);
     // sync_at 覆盖「拖动排序/画布位置」这类不推进 updated_at 的修改；
     // 旧版本导出的包没有 sync_at 时退回 updated_at。
     const remoteStamp = Number(note.sync_at ?? note.updated_at ?? 0);
@@ -567,11 +568,14 @@ async function importEntities(
       Number(local?.sync_at ?? 0),
     );
     if (local && localStamp >= remoteStamp) continue;
+    // 旧版本（含移动端 v27）没有 width 字段时保留本地宽度，避免同步后被重置。
+    const width =
+      note.width === undefined ? (local?.width ?? null) : note.width;
     await tx.exec(
       `INSERT OR REPLACE INTO note
          (id, group_id, content, color, sort_order, pos_x, pos_y, z_index,
-          created_at, updated_at, deleted_at, sync_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+          width, created_at, updated_at, deleted_at, sync_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         note.id,
         note.group_id ?? null,
@@ -581,6 +585,7 @@ async function importEntities(
         note.pos_x ?? null,
         note.pos_y ?? null,
         Number(note.z_index ?? 0),
+        width,
         Number(note.created_at ?? Date.now()),
         Number(note.updated_at ?? Date.now()),
         note.deleted_at ?? null,
