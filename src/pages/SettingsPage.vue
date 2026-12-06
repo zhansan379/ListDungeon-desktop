@@ -78,13 +78,18 @@ import {
   getAutostartEnabled,
   isDesktopSystemSupported,
   readSystemInfo,
+  resetGlobalShortcuts,
   setAutostartEnabled,
+  setGlobalShortcut,
+  setShortcutRecording,
   SHORTCUT_MAIN,
   SHORTCUT_WIDGET,
   SHORTCUT_TASK_SWITCHER,
   SHORTCUT_NOTE_SWITCHER,
   SHORTCUT_FOCUS_TOGGLE,
   SHORTCUT_FOCUS_FINISH,
+  type ShortcutAction,
+  type ShortcutStatus,
 } from '@/platform/system';
 import {
   checkForUpdate,
@@ -143,15 +148,64 @@ const autostartEnabled = ref(false);
 const autostartBusy = ref(false);
 const reminderSound = ref(isReminderSoundEnabled());
 const systemVersion = ref(APP_VERSION);
-const shortcuts = ref<string[]>([]);
-const shortcutRows = computed(() => [
-  { label: t('settings.shortcutMain'), keys: SHORTCUT_MAIN },
-  { label: t('settings.shortcutWidget'), keys: SHORTCUT_WIDGET },
-  { label: t('settings.shortcutSwitcher'), keys: SHORTCUT_TASK_SWITCHER },
-  { label: t('settings.shortcutNoteSwitcher'), keys: SHORTCUT_NOTE_SWITCHER },
-  { label: t('settings.shortcutFocusToggle'), keys: SHORTCUT_FOCUS_TOGGLE },
-  { label: t('settings.shortcutFocusFinish'), keys: SHORTCUT_FOCUS_FINISH },
-]);
+const shortcuts = ref<ShortcutStatus[]>([]);
+const shortcutRecording = ref<ShortcutAction | ''>('');
+const shortcutBusy = ref(false);
+const shortcutError = ref('');
+const SHORTCUT_ROWS: {
+  action: ShortcutAction;
+  label: string;
+  fallback: string;
+}[] = [
+  { action: 'main', label: 'settings.shortcutMain', fallback: SHORTCUT_MAIN },
+  {
+    action: 'widget',
+    label: 'settings.shortcutWidget',
+    fallback: SHORTCUT_WIDGET,
+  },
+  {
+    action: 'task_switcher',
+    label: 'settings.shortcutSwitcher',
+    fallback: SHORTCUT_TASK_SWITCHER,
+  },
+  {
+    action: 'note_switcher',
+    label: 'settings.shortcutNoteSwitcher',
+    fallback: SHORTCUT_NOTE_SWITCHER,
+  },
+  {
+    action: 'focus_toggle',
+    label: 'settings.shortcutFocusToggle',
+    fallback: SHORTCUT_FOCUS_TOGGLE,
+  },
+  {
+    action: 'focus_finish',
+    label: 'settings.shortcutFocusFinish',
+    fallback: SHORTCUT_FOCUS_FINISH,
+  },
+];
+const shortcutRows = computed(() =>
+  SHORTCUT_ROWS.map((row) => {
+    const status = shortcuts.value.find((item) => item.action === row.action);
+    return {
+      action: row.action,
+      label: t(row.label),
+      keys: status?.keys ?? row.fallback,
+      ok: status?.ok ?? true,
+    };
+  }),
+);
+const shortcutsCustomized = computed(() =>
+  shortcutRows.value.some((row) => {
+    const fallback = SHORTCUT_ROWS.find(
+      (item) => item.action === row.action,
+    )?.fallback;
+    return fallback !== undefined && row.keys !== fallback;
+  }),
+);
+const shortcutsFailed = computed(() =>
+  desktopSupported ? shortcutRows.value.some((row) => !row.ok) : false,
+);
 const updateBusy = ref<'idle' | 'check' | 'install'>('idle');
 const updateStatus = ref('');
 const updateInfo = ref<UpdateInfo | null>(null);
@@ -738,6 +792,128 @@ function toggleReminderSound(): void {
   void setReminderSound(reminderSound.value);
 }
 
+const RECORD_MODIFIER_CODES = new Set([
+  'ControlLeft',
+  'ControlRight',
+  'ShiftLeft',
+  'ShiftRight',
+  'AltLeft',
+  'AltRight',
+  'MetaLeft',
+  'MetaRight',
+  'OSLeft',
+  'OSRight',
+  'CapsLock',
+  'NumLock',
+]);
+
+/** KeyboardEvent.code 转成快捷键解析器认识、同时适合展示的写法。 */
+const SHORTCUT_KEY_ALIASES: Record<string, string> = {
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+  Minus: '-',
+  Equal: '=',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Semicolon: ';',
+  Quote: "'",
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Backquote: '`',
+};
+
+function shortcutKeyToken(code: string): string {
+  if (SHORTCUT_KEY_ALIASES[code]) return SHORTCUT_KEY_ALIASES[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  return code;
+}
+
+function shortcutComboFromEvent(event: KeyboardEvent): string | null {
+  if (!event.code || RECORD_MODIFIER_CODES.has(event.code)) return null;
+  const parts: string[] = [];
+  if (event.ctrlKey) parts.push('Ctrl');
+  if (event.altKey) parts.push('Alt');
+  if (event.shiftKey) parts.push('Shift');
+  if (event.metaKey) parts.push('Super');
+  // 至少要有 Ctrl / Alt / Win 之一，纯字母或纯 Shift 会抢走正常输入。
+  if (!parts.some((part) => part !== 'Shift')) return null;
+  parts.push(shortcutKeyToken(event.code));
+  return parts.join('+');
+}
+
+function shortcutMessage(errorValue: unknown): string {
+  const raw = messageOf(errorValue);
+  const code = raw.split(':')[0]?.trim() ?? '';
+  switch (code) {
+    case 'SHORTCUT_TAKEN':
+      return t('settings.shortcutTaken');
+    case 'SHORTCUT_DUPLICATE':
+      return t('settings.shortcutDuplicate');
+    case 'SHORTCUT_NEEDS_MODIFIER':
+      return t('settings.shortcutNeedsModifier');
+    case 'SHORTCUT_INVALID':
+      return t('settings.shortcutInvalid');
+    default:
+      return raw;
+  }
+}
+
+function startShortcutRecord(action: ShortcutAction): void {
+  if (!desktopSupported || shortcutBusy.value || shortcutRecording.value)
+    return;
+  shortcutError.value = '';
+  shortcutRecording.value = action;
+  window.addEventListener('keydown', onShortcutKeydown, true);
+  void setShortcutRecording(true);
+}
+
+function stopShortcutRecord(): void {
+  window.removeEventListener('keydown', onShortcutKeydown, true);
+  if (shortcutRecording.value) void setShortcutRecording(false);
+  shortcutRecording.value = '';
+}
+
+async function onShortcutKeydown(event: KeyboardEvent): Promise<void> {
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key === 'Escape') {
+    stopShortcutRecord();
+    return;
+  }
+  const action = shortcutRecording.value;
+  if (!action) return;
+  const keys = shortcutComboFromEvent(event);
+  if (!keys) return; // 只按了修饰键，等主键
+  shortcutBusy.value = true;
+  try {
+    shortcuts.value = await setGlobalShortcut(action, keys);
+    shortcutError.value = '';
+  } catch (errorValue) {
+    shortcutError.value = shortcutMessage(errorValue);
+  } finally {
+    shortcutBusy.value = false;
+    stopShortcutRecord();
+  }
+}
+
+async function resetShortcutKeys(): Promise<void> {
+  if (!desktopSupported || shortcutBusy.value) return;
+  shortcutBusy.value = true;
+  shortcutError.value = '';
+  try {
+    shortcuts.value = await resetGlobalShortcuts();
+  } catch (errorValue) {
+    shortcutError.value = shortcutMessage(errorValue);
+  } finally {
+    shortcutBusy.value = false;
+  }
+}
+
 async function chooseBackground(): Promise<void> {
   if (backgroundBusy.value) return;
   backgroundBusy.value = true;
@@ -1002,6 +1178,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('listdungeon-sync-completed', onExternalSync);
+  stopShortcutRecord();
   stopPreviewMusic();
 });
 </script>
@@ -1802,18 +1979,42 @@ onUnmounted(() => {
             <div class="shortcut-list">
               <div
                 v-for="row in shortcutRows"
-                :key="row.keys"
+                :key="row.action"
                 class="shortcut-row"
+                :class="{ 'is-failed': !row.ok }"
               >
                 <span>{{ row.label }}</span>
-                <kbd>{{ row.keys }}</kbd>
+                <button
+                  type="button"
+                  class="shortcut-key"
+                  :class="{
+                    'is-failed': !row.ok,
+                    'is-recording': shortcutRecording === row.action,
+                  }"
+                  :disabled="!desktopSupported || shortcutBusy"
+                  @click="startShortcutRecord(row.action)"
+                >
+                  {{
+                    shortcutRecording === row.action
+                      ? t('settings.shortcutRecording')
+                      : row.keys
+                  }}
+                </button>
               </div>
             </div>
-            <div
-              v-if="desktopSupported && shortcuts.length < shortcutRows.length"
-              class="setting-error"
-            >
+            <div v-if="shortcutsFailed" class="setting-error">
               {{ t('settings.shortcutsFailed') }}
+            </div>
+            <div v-if="shortcutError" class="setting-error">
+              {{ shortcutError }}
+            </div>
+            <div
+              v-if="desktopSupported && shortcutsCustomized"
+              class="shortcut-actions"
+            >
+              <PixelButton size="sm" variant="ghost" @click="resetShortcutKeys">
+                {{ t('settings.shortcutReset') }}
+              </PixelButton>
             </div>
 
             <div class="setting-block">
@@ -2253,13 +2454,41 @@ onUnmounted(() => {
   color: var(--ld-text);
 }
 
-.shortcut-row kbd {
+.shortcut-row kbd,
+.shortcut-key {
   padding: 1px 6px;
   font-family: inherit;
   font-size: var(--ld-fs-micro);
   color: var(--ld-accent-deep);
   background-color: var(--ld-accent-soft);
   border: 1px solid var(--ld-accent);
+  border-radius: var(--ld-radius);
+}
+
+.shortcut-key {
+  cursor: pointer;
+}
+
+.shortcut-key:disabled {
+  cursor: default;
+}
+
+.shortcut-key.is-failed {
+  color: var(--ld-danger);
+  background-color: var(--ld-danger-soft);
+  border-color: var(--ld-danger);
+}
+
+.shortcut-key.is-recording {
+  color: var(--ld-on-accent);
+  background-color: var(--ld-accent);
+  border-color: var(--ld-accent-deep);
+}
+
+.shortcut-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--ld-space-8);
 }
 
 .update-actions {

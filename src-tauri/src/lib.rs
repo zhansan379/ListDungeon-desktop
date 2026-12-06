@@ -6,13 +6,14 @@ use rusqlite::Connection;
 use serde_json::{Map, Number, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, WindowEvent};
 use tauri_plugin_global_shortcut::{
-    Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutEvent, ShortcutState,
+    GlobalShortcutExt, Modifiers, Shortcut, ShortcutEvent, ShortcutState,
 };
 use tauri_plugin_updater::UpdaterExt;
 use url::Url;
@@ -29,8 +30,37 @@ impl Default for DbState {
     }
 }
 
+/// action 名称 + 默认组合键。action 同时是配置文件里 JSON 的键。
+const SHORTCUT_ACTIONS: [(&str, &str); 6] = [
+    ("main", "Ctrl+Alt+L"),
+    ("widget", "Ctrl+Alt+W"),
+    ("task_switcher", "Ctrl+Alt+T"),
+    ("note_switcher", "Ctrl+Alt+N"),
+    ("focus_toggle", "Ctrl+Alt+P"),
+    ("focus_finish", "Ctrl+Alt+Shift+P"),
+];
+
+#[derive(Clone, serde::Serialize)]
+struct ShortcutStatus {
+    action: String,
+    keys: String,
+    ok: bool,
+}
+
+#[derive(Default)]
+struct ShortcutRegistry {
+    /// action -> 组合键字符串（用户改过就存用户的值）
+    config: HashMap<String, String>,
+    /// 注册成功的快捷键 id -> action，按键事件按 id 反查
+    ids: HashMap<u32, String>,
+    /// 供设置页展示注册结果，顺序与 SHORTCUT_ACTIONS 一致
+    statuses: Vec<ShortcutStatus>,
+    /// 设置页录制新组合键时暂停派发，否则按到已有组合会顺手触发动作
+    suspended: bool,
+}
+
 struct SystemState {
-    shortcuts: Mutex<Vec<String>>,
+    shortcuts: Mutex<ShortcutRegistry>,
     tray_show: Mutex<Option<MenuItem<tauri::Wry>>>,
     tray_hide: Mutex<Option<MenuItem<tauri::Wry>>>,
     tray_quit: Mutex<Option<MenuItem<tauri::Wry>>>,
@@ -43,7 +73,7 @@ struct SystemState {
 impl Default for SystemState {
     fn default() -> Self {
         Self {
-            shortcuts: Mutex::new(Vec::new()),
+            shortcuts: Mutex::new(ShortcutRegistry::default()),
             tray_show: Mutex::new(None),
             tray_hide: Mutex::new(None),
             tray_quit: Mutex::new(None),
@@ -671,122 +701,253 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
-    let main_handler = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT),
-        Code::KeyL,
-    );
-    let widget_handler = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT),
-        Code::KeyW,
-    );
-    let task_switcher_handler = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT),
-        Code::KeyT,
-    );
-    let note_switcher_handler = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT),
-        Code::KeyN,
-    );
-    let focus_toggle_handler = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT),
-        Code::KeyP,
-    );
-    let focus_finish_handler = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT),
-        Code::KeyP,
-    );
-    let main_register = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT),
-        Code::KeyL,
-    );
-    let widget_register = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT),
-        Code::KeyW,
-    );
-    let task_switcher_register = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT),
-        Code::KeyT,
-    );
-    let note_switcher_register = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT),
-        Code::KeyN,
-    );
-    let focus_toggle_register = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT),
-        Code::KeyP,
-    );
-    let focus_finish_register = Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT),
-        Code::KeyP,
-    );
+fn default_shortcut_config() -> HashMap<String, String> {
+    SHORTCUT_ACTIONS
+        .iter()
+        .map(|(action, keys)| (action.to_string(), keys.to_string()))
+        .collect()
+}
 
+fn shortcut_config_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join("shortcuts.json"))
+}
+
+/// 配置文件缺失、损坏或含非法组合时逐项回退到默认值，不让一条坏数据废掉全部快捷键。
+fn load_shortcut_config(app: &tauri::AppHandle) -> HashMap<String, String> {
+    let mut config = default_shortcut_config();
+    let Some(path) = shortcut_config_path(app) else {
+        return config;
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return config;
+    };
+    let Ok(saved) = serde_json::from_str::<HashMap<String, String>>(&text) else {
+        return config;
+    };
+    for (action, keys) in saved {
+        if config.contains_key(&action) && Shortcut::from_str(keys.trim()).is_ok() {
+            config.insert(action, keys.trim().to_string());
+        }
+    }
+    config
+}
+
+fn save_shortcut_config(
+    app: &tauri::AppHandle,
+    config: &HashMap<String, String>,
+) -> Result<(), String> {
+    let path = shortcut_config_path(app).ok_or_else(|| "APP_DATA_DIR_UNAVAILABLE".to_string())?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| format!("CREATE_DIR_FAILED: {error}"))?;
+    }
+    let text =
+        serde_json::to_string_pretty(config).map_err(|error| format!("SERIALIZE_FAILED: {error}"))?;
+    std::fs::write(&path, text).map_err(|error| format!("WRITE_FAILED: {error}"))
+}
+
+/// 注册全部快捷键并刷新状态；调用方持有 registry 锁。
+fn register_all_shortcuts(app: &tauri::AppHandle, registry: &mut ShortcutRegistry) {
+    for (action, _) in SHORTCUT_ACTIONS {
+        let keys = registry
+            .config
+            .get(action)
+            .cloned()
+            .unwrap_or_default();
+        let mut status = ShortcutStatus {
+            action: action.to_string(),
+            keys: keys.clone(),
+            ok: false,
+        };
+        match Shortcut::from_str(&keys) {
+            Ok(shortcut) => match app.global_shortcut().register(shortcut) {
+                Ok(()) => {
+                    registry.ids.insert(shortcut.id(), action.to_string());
+                    status.ok = true;
+                }
+                Err(error) => eprintln!("[shortcut] 注册 {keys} 失败: {error}"),
+            },
+            Err(error) => eprintln!("[shortcut] 解析 {keys} 失败: {error}"),
+        }
+        registry.statuses.push(status);
+    }
+}
+
+fn setup_shortcuts(app: &tauri::App) -> tauri::Result<()> {
     if let Err(error) = app.handle().plugin(
-        tauri_plugin_global_shortcut::Builder::new().with_handler(
-            move |app: &tauri::AppHandle,
-                  shortcut: &Shortcut,
-                  event: ShortcutEvent| {
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(|app: &tauri::AppHandle, shortcut: &Shortcut, event: ShortcutEvent| {
                 if event.state() != ShortcutState::Pressed {
                     return;
                 }
-                if shortcut == &main_handler {
-                    toggle_main_window_async(app.clone());
-                } else if shortcut == &widget_handler {
-                    toggle_widget_async(app.clone());
-                } else if shortcut == &task_switcher_handler {
-                    toggle_task_switcher_async(app.clone(), "tasks");
-                } else if shortcut == &note_switcher_handler {
-                    toggle_task_switcher_async(app.clone(), "notes");
-                } else if shortcut == &focus_toggle_handler {
-                    let _ = app.emit_to(
-                        MAIN_WINDOW,
-                        FOCUS_COMMAND_EVENT,
-                        serde_json::json!({ "command": "toggle" }),
-                    );
-                } else if shortcut == &focus_finish_handler {
-                    let _ = app.emit_to(
-                        MAIN_WINDOW,
-                        FOCUS_COMMAND_EVENT,
-                        serde_json::json!({ "command": "finish" }),
-                    );
+                let state = app.state::<SystemState>();
+                let action = state
+                    .shortcuts
+                    .lock()
+                    .ok()
+                    .filter(|registry| !registry.suspended)
+                    .and_then(|registry| registry.ids.get(&shortcut.id()).cloned());
+                match action.as_deref() {
+                    Some("main") => toggle_main_window_async(app.clone()),
+                    Some("widget") => toggle_widget_async(app.clone()),
+                    Some("task_switcher") => toggle_task_switcher_async(app.clone(), "tasks"),
+                    Some("note_switcher") => toggle_task_switcher_async(app.clone(), "notes"),
+                    Some("focus_toggle") => {
+                        let _ = app.emit_to(
+                            MAIN_WINDOW,
+                            FOCUS_COMMAND_EVENT,
+                            serde_json::json!({ "command": "toggle" }),
+                        );
+                    }
+                    Some("focus_finish") => {
+                        let _ = app.emit_to(
+                            MAIN_WINDOW,
+                            FOCUS_COMMAND_EVENT,
+                            serde_json::json!({ "command": "finish" }),
+                        );
+                    }
+                    _ => {}
                 }
-            },
-        )
-        .build(),
+            })
+            .build(),
     ) {
         eprintln!("[shortcut] 插件初始化失败: {error}");
         return Ok(());
     }
 
-    let mut registered = Vec::new();
-    match app.global_shortcut().register(main_register) {
-        Ok(()) => registered.push("Ctrl+Alt+L".to_string()),
-        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+L 失败: {error}"),
+    let mut registry = ShortcutRegistry {
+        config: load_shortcut_config(app.handle()),
+        ..Default::default()
+    };
+    register_all_shortcuts(app.handle(), &mut registry);
+    if let Ok(mut slot) = app.state::<SystemState>().shortcuts.lock() {
+        *slot = registry;
     }
-    match app.global_shortcut().register(widget_register) {
-        Ok(()) => registered.push("Ctrl+Alt+W".to_string()),
-        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+W 失败: {error}"),
+    Ok(())
+}
+
+/// 统一校验，返回解析后的组合键；只允许带 Ctrl / Alt / Win 的组合，避免裸键抢占输入。
+fn parse_shortcut_keys(keys: &str) -> Result<Shortcut, String> {
+    let shortcut = Shortcut::from_str(keys.trim()).map_err(|_| "SHORTCUT_INVALID".to_string())?;
+    if shortcut.mods & (Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER) == Modifiers::empty()
+    {
+        return Err("SHORTCUT_NEEDS_MODIFIER".to_string());
     }
-    match app.global_shortcut().register(task_switcher_register) {
-        Ok(()) => registered.push("Ctrl+Alt+T".to_string()),
-        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+T 失败: {error}"),
+    Ok(shortcut)
+}
+
+fn shortcut_statuses(state: &tauri::State<'_, SystemState>) -> Vec<ShortcutStatus> {
+    state
+        .shortcuts
+        .lock()
+        .map(|registry| registry.statuses.clone())
+        .unwrap_or_default()
+}
+
+fn apply_shortcut_entry(
+    app: &tauri::AppHandle,
+    registry: &mut ShortcutRegistry,
+    action: &str,
+    keys: String,
+    shortcut: Shortcut,
+    registered: bool,
+) {
+    if registered {
+        registry.ids.insert(shortcut.id(), action.to_string());
     }
-    match app.global_shortcut().register(note_switcher_register) {
-        Ok(()) => registered.push("Ctrl+Alt+N".to_string()),
-        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+N 失败: {error}"),
+    registry.config.insert(action.to_string(), keys.clone());
+    if let Some(status) = registry.statuses.iter_mut().find(|row| row.action == action) {
+        status.keys = keys;
+        if registered {
+            status.ok = true;
+        }
     }
-    match app.global_shortcut().register(focus_toggle_register) {
-        Ok(()) => registered.push("Ctrl+Alt+P".to_string()),
-        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+P 失败: {error}"),
+    let snapshot = registry.config.clone();
+    if let Err(error) = save_shortcut_config(app, &snapshot) {
+        eprintln!("[shortcut] 保存配置失败: {error}");
     }
-    match app.global_shortcut().register(focus_finish_register) {
-        Ok(()) => registered.push("Ctrl+Alt+Shift+P".to_string()),
-        Err(error) => eprintln!("[shortcut] 注册 Ctrl+Alt+Shift+P 失败: {error}"),
+}
+
+#[tauri::command]
+fn set_shortcut(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SystemState>,
+    action: String,
+    keys: String,
+) -> Result<Vec<ShortcutStatus>, String> {
+    let keys = keys.trim().to_string();
+    let shortcut = parse_shortcut_keys(&keys)?;
+    let mut registry = state
+        .shortcuts
+        .lock()
+        .map_err(|_| "SHORTCUT_LOCK_FAILED".to_string())?;
+    let Some(old_keys) = registry.config.get(&action).cloned() else {
+        return Err("SHORTCUT_UNKNOWN_ACTION".to_string());
+    };
+    let duplicated = registry.config.iter().any(|(other, other_keys)| {
+        other != &action
+            && Shortcut::from_str(other_keys)
+                .map(|parsed| parsed.id() == shortcut.id())
+                .unwrap_or(false)
+    });
+    if duplicated {
+        return Err("SHORTCUT_DUPLICATE".to_string());
+    }
+    let old = Shortcut::from_str(&old_keys).ok();
+    // 同一组合键只是换了写法时不能重复注册，直接落库。
+    if old.map(|parsed| parsed.id()) == Some(shortcut.id()) {
+        let registered = registry.ids.contains_key(&shortcut.id());
+        apply_shortcut_entry(&app, &mut registry, &action, keys, shortcut, registered);
+        return Ok(registry.statuses.clone());
     }
 
-    if let Ok(mut list) = app.state::<SystemState>().shortcuts.lock() {
-        *list = registered;
+    // 先注册新键再退旧键：新键失败时旧绑定原样保留。
+    if let Err(error) = app.global_shortcut().register(shortcut) {
+        return Err(format!("SHORTCUT_TAKEN: {error}"));
     }
+    if let Some(old) = old {
+        if registry.ids.remove(&old.id()).is_some() {
+            let _ = app.global_shortcut().unregister(old);
+        }
+    }
+    apply_shortcut_entry(&app, &mut registry, &action, keys, shortcut, true);
+    Ok(registry.statuses.clone())
+}
+
+#[tauri::command]
+fn reset_shortcuts(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SystemState>,
+) -> Result<Vec<ShortcutStatus>, String> {
+    let mut registry = state
+        .shortcuts
+        .lock()
+        .map_err(|_| "SHORTCUT_LOCK_FAILED".to_string())?;
+    let _ = app.global_shortcut().unregister_all();
+    registry.ids.clear();
+    registry.statuses.clear();
+    registry.config = default_shortcut_config();
+    register_all_shortcuts(&app, &mut registry);
+    let snapshot = registry.config.clone();
+    if let Err(error) = save_shortcut_config(&app, &snapshot) {
+        eprintln!("[shortcut] 保存配置失败: {error}");
+    }
+    Ok(registry.statuses.clone())
+}
+
+/// 设置页录制新组合键期间暂停派发，避免按到已有组合时顺手把窗口藏起来。
+#[tauri::command]
+fn set_shortcut_recording(
+    state: tauri::State<'_, SystemState>,
+    recording: bool,
+) -> Result<(), String> {
+    let mut registry = state
+        .shortcuts
+        .lock()
+        .map_err(|_| "SHORTCUT_LOCK_FAILED".to_string())?;
+    registry.suspended = recording;
     Ok(())
 }
 
@@ -925,18 +1086,14 @@ fn start_reminder_scheduler(app: tauri::AppHandle) {
 #[derive(serde::Serialize)]
 struct SystemInfo {
     version: String,
-    shortcuts: Vec<String>,
+    shortcuts: Vec<ShortcutStatus>,
 }
 
 #[tauri::command]
 fn system_info(app: tauri::AppHandle, state: tauri::State<'_, SystemState>) -> SystemInfo {
     SystemInfo {
         version: app.package_info().version.to_string(),
-        shortcuts: state
-            .shortcuts
-            .lock()
-            .map(|list| list.clone())
-            .unwrap_or_default(),
+        shortcuts: shortcut_statuses(&state),
     }
 }
 
@@ -1441,6 +1598,9 @@ pub fn run() {
             toggle_quest_widget,
             open_note_widget,
             system_info,
+            set_shortcut,
+            reset_shortcuts,
+            set_shortcut_recording,
             check_update,
             install_update
         ])

@@ -120,7 +120,7 @@ A separate always-on-top note window opened from the note switcher; "Jot note" o
 | `Ctrl+Alt+P` | Pause / resume the current focus |
 | `Ctrl+Alt+Shift+P` | End the current focus |
 
-> Settings → System shows the registration status. A shortcut may fail to register if another app already owns it.
+> Settings → System shows which shortcuts registered; failed rows are highlighted — click a key to rebind it, or use "Restore defaults".
 
 ### In the app
 
