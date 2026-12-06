@@ -197,6 +197,7 @@ async function main() {
         localStorage.setItem('listdungeon.locale', ${JSON.stringify(locale)});
         localStorage.setItem('listdungeon.adventureMode', '1');
         localStorage.setItem('listdungeon.quadrantEnabled', '1');
+        localStorage.setItem('listdungeon.notesEnabled', '1');
       `);
       await send('Page.reload');
       await waitFor(
@@ -276,6 +277,22 @@ async function main() {
       // 专注
       await navigate(`${BASE}/#/focus`, 1200);
       await screenshot(locale, 'focus');
+
+      // 便签：分组看板 + 点分组标题进入自由画布。
+      await navigate(`${BASE}/#/notes`, 1600);
+      await screenshot(locale, 'notes-board');
+      await evaluate(
+        "document.querySelector('.note-lane-title')?.click() ?? false",
+      );
+      await sleep(700);
+      const canvasReady = await evaluate(
+        "Boolean(document.querySelector('.note-free'))",
+      );
+      if (!canvasReady) {
+        await clickAriaKey('note.switchToCanvas');
+        await sleep(700);
+      }
+      await screenshot(locale, 'notes-canvas');
 
       // 设置：滚到外观，展示主题 / 语言 / 冒险模式。
       await navigate(`${BASE}/#/settings`, 1200);

@@ -24,7 +24,8 @@
     "check:fonts": "node scripts/check-font-sizes.mjs",
     "check:spacing": "node scripts/check-spacing.mjs",
     "check": "npm run check:core && npm run check:fonts && npm run check:spacing && npm run format:check && npm run typecheck && npm run lint && npm run test",
-    "docs:shots": "node scripts/capture-docs.mjs"
+    "docs:shots": "node scripts/capture-docs.mjs",
+    "docs:gifs": "node scripts/capture-gifs.mjs all zh && node scripts/capture-gifs.mjs all en"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
