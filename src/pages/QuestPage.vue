@@ -321,9 +321,20 @@ const displayList = computed<TaskListItem[]>(() => {
     .filter((task): task is TaskListItem => Boolean(task));
 });
 
+/** 列表首次加载后自动选中第一条；之后清空/删除选中项时不再自动跳转。 */
+let autoSelectedFirstTask = false;
+
 watch(visibleList, (list) => {
   // 刚完成的任务会离开当前列表，但仍在 store 里；保留选中，详情面板可以撤销。
   if (quest.tasks.some((task) => task.id === selectedId.value)) return;
+  // 选中的任务被删掉时收起选中，不要自动跳到列表第一条：
+  // AI 接口或另一窗口删数据时，界面跟着换人很像“自己跳了”。
+  if (selectedId.value) {
+    selectedId.value = '';
+    return;
+  }
+  if (autoSelectedFirstTask || list.length === 0) return;
+  autoSelectedFirstTask = true;
   selectedId.value = detailOpen.value ? (list[0]?.id ?? '') : '';
 });
 

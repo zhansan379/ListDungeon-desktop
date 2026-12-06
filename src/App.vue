@@ -164,6 +164,7 @@ function onVisibilityChange(): void {
   if (document.visibilityState !== 'visible') return;
   focus.syncNow();
   void refreshReminders();
+  if (aiPendingScopes.size > 0) scheduleAiRefresh();
   if (!launchUpdateChecked) {
     updateTimer = setTimeout(() => {
       void checkUpdatesOnLaunch();
@@ -266,19 +267,78 @@ watch(
 );
 
 /** 本地 AI 接口改完数据后刷新对应 store，避免界面停留在旧内容。 */
+type AiDataScope = 'tasks' | 'tags' | 'notes' | 'skills';
+
+/**
+ * AI 助手往往在一轮对话里连续调用很多次接口。
+ * 如果每次写入都整表重读，主线程会被反复占满，用户切页/点击就会卡。
+ * 这里把短时间内的变更合并成一次刷新，并限制刷新频率。
+ */
+const AI_REFRESH_DEBOUNCE = 150;
+const AI_REFRESH_MIN_INTERVAL = 900;
+const aiPendingScopes = new Set<AiDataScope>();
+let aiRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+let aiRefreshRunning = false;
+let aiRefreshAgain = false;
+let aiLastRefreshAt = 0;
+
 function onAiDataChanged(event: Event): void {
   const scope = (event as CustomEvent<{ scope?: string }>).detail?.scope;
-  if (scope === 'notes') {
-    void note.refresh();
+  aiPendingScopes.add(
+    scope === 'notes' || scope === 'skills' || scope === 'tags'
+      ? scope
+      : 'tasks',
+  );
+  scheduleAiRefresh();
+}
+
+function scheduleAiRefresh(): void {
+  if (aiRefreshTimer) return;
+  const sinceLast = Date.now() - aiLastRefreshAt;
+  const delay =
+    sinceLast >= AI_REFRESH_MIN_INTERVAL
+      ? AI_REFRESH_DEBOUNCE
+      : AI_REFRESH_MIN_INTERVAL - sinceLast;
+  aiRefreshTimer = setTimeout(() => {
+    aiRefreshTimer = undefined;
+    void flushAiRefresh();
+  }, delay);
+}
+
+async function flushAiRefresh(): Promise<void> {
+  if (aiRefreshRunning) {
+    aiRefreshAgain = true;
     return;
   }
-  if (scope === 'skills') {
-    void skill.loadDecks();
-    if (skill.deck) void skill.loadDeck(skill.deck.id);
+  // 窗口最小化/被遮挡时先不刷，等回到前台一次性对齐，避免恢复画面时集中卡顿。
+  if (document.visibilityState !== 'visible' || aiPendingScopes.size === 0) {
     return;
   }
-  void quest.refresh().catch(() => {});
-  void reloadTaskTags();
+
+  const scopes = new Set(aiPendingScopes);
+  aiPendingScopes.clear();
+  aiRefreshRunning = true;
+  try {
+    if (scopes.has('notes')) await note.refresh();
+    if (scopes.has('skills')) {
+      await skill.loadDecks();
+      if (skill.deck) await skill.loadDeck(skill.deck.id);
+    }
+    if (scopes.has('tasks') || scopes.has('tags')) {
+      await quest.refresh().catch(() => {});
+      await reloadTaskTags();
+    }
+  } catch (error) {
+    // 单个 store 刷新失败不影响后续事件，下次变更还会再试。
+    console.warn('[ListDungeon] AI 数据刷新失败', error);
+  } finally {
+    aiLastRefreshAt = Date.now();
+    aiRefreshRunning = false;
+    if (aiRefreshAgain || aiPendingScopes.size > 0) {
+      aiRefreshAgain = false;
+      scheduleAiRefresh();
+    }
+  }
 }
 
 onMounted(() => {
@@ -340,6 +400,10 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('listdungeon-ai-data-changed', onAiDataChanged);
+  if (aiRefreshTimer) {
+    clearTimeout(aiRefreshTimer);
+    aiRefreshTimer = undefined;
+  }
   unsubscribeReminder?.();
   unsubscribeQuests?.();
   unsubscribeOpenTask?.();

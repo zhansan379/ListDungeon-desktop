@@ -21,6 +21,7 @@ import { getDatabase } from '@/platform/db';
 import { notifyNotesChanged } from '@/platform/noteSync';
 import { storage } from '@/platform/storage';
 import { messageOf } from '@/utils/error';
+import { reuseUnchangedRows, sameRowValue } from '@/utils/rowIdentity';
 
 export const NOTE_LAST_GROUP_KEY = 'listdungeon.noteLastGroup';
 const SAVE_DELAY = 500;
@@ -90,6 +91,22 @@ export const useNoteStore = defineStore('note', () => {
     activeNoteId.value = id;
   }
 
+  /** 外部（AI 接口/另一个窗口）只改了一条便签时，其余卡片保持原引用跳过重渲染。 */
+  function applyRows(nextNotes: NoteRow[], nextGroups: NoteGroupRow[]): void {
+    const mergedNotes = reuseUnchangedRows(
+      nextNotes,
+      notes.value,
+      sameRowValue,
+    );
+    const mergedGroups = reuseUnchangedRows(
+      nextGroups,
+      groups.value,
+      sameRowValue,
+    );
+    if (mergedNotes !== notes.value) notes.value = mergedNotes;
+    if (mergedGroups !== groups.value) groups.value = mergedGroups;
+  }
+
   async function load(preferredNoteId?: string | null): Promise<void> {
     loading.value = true;
     error.value = '';
@@ -99,8 +116,7 @@ export const useNoteStore = defineStore('note', () => {
         listNotes(database),
         listNoteGroups(database),
       ]);
-      notes.value = nextNotes;
-      groups.value = nextGroups;
+      applyRows(nextNotes, nextGroups);
       // 另一个窗口删掉当前分组后，回到「全部」，避免停在已不存在的筛选上。
       const filter = groupFilter.value;
       if (
@@ -141,8 +157,7 @@ export const useNoteStore = defineStore('note', () => {
         listNotes(database),
         listNoteGroups(database),
       ]);
-      notes.value = nextNotes;
-      groups.value = nextGroups;
+      applyRows(nextNotes, nextGroups);
       const filter = groupFilter.value;
       if (
         filter !== 'all' &&

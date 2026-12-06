@@ -16,8 +16,9 @@ import {
   type TaskStepInput,
 } from '@/data/commands/taskCommands';
 import {
+  attachTaskRelations,
   getTaskDetail,
-  listTaskItems,
+  listTaskRows,
   type TaskListItem,
 } from '@/data/services/taskService';
 import {
@@ -28,6 +29,7 @@ import {
   setTaskTagColor,
 } from '@/data/services/tagService';
 import {
+  countNotesAndGroups,
   createNote,
   createNoteGroup,
   deleteNote,
@@ -455,7 +457,7 @@ async function listTaskDtos(
   const statusRaw = query.get('status') ?? 'open';
   const status =
     statusRaw === 'done' ? 'done' : statusRaw === 'all' ? 'all' : 'open';
-  const all = await listTaskItems(db, 'all');
+  const all = await listTaskRows(db, 'all');
   const tag = (query.get('tag') ?? '').trim();
   const quadrant = (query.get('quadrant') ?? '').trim();
   const text = (query.get('q') ?? '').trim().toLowerCase();
@@ -512,7 +514,9 @@ async function listTaskDtos(
     return true;
   });
 
-  const page = filtered.slice(offset, offset + limit);
+  const pageRows = filtered.slice(offset, offset + limit);
+  // 子任务和完成记录只给当页数据补齐，别为整库附加关系。
+  const page = await db.read((tx) => attachTaskRelations(tx, pageRows));
   return {
     total: filtered.length,
     returned: page.length,
@@ -1146,7 +1150,7 @@ async function handleOverview(db: AppDatabase): Promise<AiApiReply> {
   const tz = getTimeZone();
   const today = localDate(Date.now(), tz);
   const now = Date.now();
-  const tasks = await listTaskItems(db, 'all');
+  const tasks = await listTaskRows(db, 'all');
   let open = 0;
   let future = 0;
   let done = 0;
@@ -1161,14 +1165,13 @@ async function handleOverview(db: AppDatabase): Promise<AiApiReply> {
       open += 1;
     }
   }
-  const notes = await listNotes(db);
-  const groups = await listNoteGroups(db);
+  const notes = await countNotesAndGroups(db);
   const decks = await listDeckSummaries(db, now);
   const stats = await readGrowth(db, { today, days: 7, tz });
   return ok({
     today,
     tasks: { open, future, done },
-    notes: { count: notes.length, groups: groups.length },
+    notes: { count: notes.notes, groups: notes.groups },
     skills: {
       decks: decks.length,
       cards: decks.reduce((sum, item) => sum + item.cardCount, 0),
