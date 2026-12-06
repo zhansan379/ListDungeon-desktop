@@ -262,6 +262,7 @@ tests/          # 领域与数据层测试（Node 24 node:sqlite）
 - [UI 审计](docs/UI-AUDIT.md)
 - [本地 AI 数据接口](docs/AI-API.md)
 - [增量云同步](docs/SYNC.md)
+- [发版与在线更新](docs/RELEASE.md)
 - [界面截图](docs/screenshots/)
 
 ## License

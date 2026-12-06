@@ -262,6 +262,7 @@ tests/          # Domain and data tests (Node 24 node:sqlite)
 - [UI audit](docs/UI-AUDIT.md)
 - [Local AI data API](docs/AI-API.md) (Chinese)
 - [Incremental cloud sync](docs/SYNC.md) (Chinese)
+- [Release & online updates](docs/RELEASE.md) (Chinese)
 - [Screenshots](docs/screenshots/)
 
 ## License
