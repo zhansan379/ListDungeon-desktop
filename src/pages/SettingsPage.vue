@@ -95,7 +95,12 @@ import {
   updateSupported,
   type UpdateInfo,
 } from '@/platform/update';
-import { formatBytes, formatCount, formatDateTime } from '@/ui/display';
+import {
+  formatBytes,
+  formatCount,
+  formatDateTime,
+  formatTrafficBytes,
+} from '@/ui/display';
 import { messageOf } from '@/utils/error';
 import { useToast } from '@/composables/useToast';
 import { LOCALE_OPTIONS, setLocale, useI18n } from '@/i18n';
@@ -167,9 +172,18 @@ const syncBusy = ref<'' | 'test' | 'sync'>('');
 const syncMessage = ref('');
 const syncError = ref('');
 const syncLastAt = ref<number | null>(null);
-const syncLastText = computed(() =>
-  syncLastAt.value ? formatDateTime(syncLastAt.value) : t('settings.syncNever'),
-);
+const syncLastUp = ref(0);
+const syncLastDown = ref(0);
+const syncLastText = computed(() => {
+  if (!syncLastAt.value) return t('settings.syncNever');
+  return `${formatDateTime(syncLastAt.value)} · ${t(
+    'settings.syncTrafficPlain',
+    {
+      up: formatTrafficBytes(syncLastUp.value),
+      down: formatTrafficBytes(syncLastDown.value),
+    },
+  )}`;
+});
 const aiApi = reactive({
   enabled: false,
   port: DEFAULT_AI_API_PORT,
@@ -480,6 +494,8 @@ async function refreshSyncState(): Promise<void> {
   try {
     const state = await loadWebDavSyncState();
     syncLastAt.value = state.lastSyncAt;
+    syncLastUp.value = state.lastUploadedBytes;
+    syncLastDown.value = state.lastDownloadedBytes;
     if (state.lastError) {
       syncError.value = syncErrorCodeText(state.lastError);
     }
@@ -515,16 +531,23 @@ async function syncNow(): Promise<void> {
   syncError.value = '';
   try {
     const result = await runWebDavSync();
+    let message: string;
     if (result.pushed) {
-      syncMessage.value = result.pulled
+      message = result.pulled
         ? t('settings.syncDoneBoth')
         : t('settings.syncDonePush');
     } else if (result.pulled) {
-      syncMessage.value = t('settings.syncDonePull');
+      message = t('settings.syncDonePull');
     } else {
-      syncMessage.value = t('settings.syncDoneNoop');
+      message = t('settings.syncDoneNoop');
     }
+    syncMessage.value = `${message}${t('settings.syncTraffic', {
+      up: formatTrafficBytes(result.uploadedBytes),
+      down: formatTrafficBytes(result.downloadedBytes),
+    })}`;
     syncLastAt.value = Date.now();
+    syncLastUp.value = result.uploadedBytes;
+    syncLastDown.value = result.downloadedBytes;
     await Promise.all([
       refreshData(),
       refreshTags(),
@@ -1399,7 +1422,9 @@ onUnmounted(() => {
 
         <div class="settings-col">
           <section class="panel">
-            <div class="panel-title">{{ t('settings.tasks') }}</div>
+            <div class="panel-title">
+              {{ t('settings.viewNotesSection') }}
+            </div>
             <button
               type="button"
               class="setting-row"

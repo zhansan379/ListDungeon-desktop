@@ -104,7 +104,7 @@ const settings = {
   sizeUnitWan: '{value} 万',
   saved: '已保存',
   retentionHint: 'FSRS 调度参数：保留率越高，单卡间隔越短、复习越频繁。',
-  tasks: '任务',
+  viewNotesSection: '视图与便签',
   quadrantHint:
     '开启后，任务编辑器可选重要 / 紧急象限；右键菜单可直接移动任务。',
   theme: '主题',
@@ -221,8 +221,10 @@ const settings = {
   syncDonePull: '已拉取远端更新。',
   syncDonePush: '已把本机更新上传到远端。',
   syncDoneBoth: '已合并双端更新并上传。',
+  syncTraffic: '（上传 {up}，下载 {down}）',
+  syncTrafficPlain: '上传 {up} · 下载 {down}',
   syncHintBottom:
-    '只同步任务、技能、复习和专注记录；主题、悬浮窗等界面设置仍按设备保存。',
+    '同步任务、技能、复习、专注记录和便签；主题、悬浮窗等界面设置仍按设备保存。',
   syncErrNotConfigured: '先填写账号和应用密码。',
   syncErrServer: '服务器地址需要以 http:// 或 https:// 开头。',
   syncErrAuth: '账号或应用密码不正确。',

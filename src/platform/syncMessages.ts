@@ -1,5 +1,6 @@
 import { SyncError } from '@/data/transfer/webdavSync';
 import { t } from '@/i18n';
+import { formatTrafficBytes } from '@/ui/display';
 import { messageOf } from '@/utils/error';
 
 /** 同步错误码 → 设置页文案。 */
@@ -47,10 +48,25 @@ export function syncErrorText(error: unknown): string {
 export function syncResultText(result: {
   pulled: boolean;
   pushed: boolean;
+  uploadedBytes?: number;
+  downloadedBytes?: number;
 }): string {
+  let text: string;
   if (result.pushed) {
-    return result.pulled ? t('shell.syncBoth') : t('shell.syncPushed');
+    text = result.pulled ? t('shell.syncBoth') : t('shell.syncPushed');
+  } else if (result.pulled) {
+    text = t('shell.syncPulled');
+  } else {
+    text = t('shell.syncNoop');
   }
-  if (result.pulled) return t('shell.syncPulled');
-  return t('shell.syncNoop');
+  if (
+    result.uploadedBytes === undefined ||
+    result.downloadedBytes === undefined
+  ) {
+    return text;
+  }
+  return `${text}${t('settings.syncTraffic', {
+    up: formatTrafficBytes(result.uploadedBytes),
+    down: formatTrafficBytes(result.downloadedBytes),
+  })}`;
 }
