@@ -5,7 +5,7 @@ import { SCHEMA } from './schema';
  * 预发布阶段：不做历史版本兼容。
  * 结构变更时直接改 schema.ts 并 +1；版本不一致的旧库会在 migrate 时丢弃重建。
  */
-export const SCHEMA_VERSION = 26;
+export const SCHEMA_VERSION = 27;
 
 async function readVersion(raw: RawSql): Promise<number> {
   try {
@@ -55,43 +55,62 @@ async function dropAllTables(raw: RawSql): Promise<void> {
   }
 }
 
+async function tableExists(raw: RawSql, table: string): Promise<boolean> {
+  const row = await raw.get<{ name: string }>(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`,
+    [table],
+  );
+  return Boolean(row);
+}
+
+async function addColumnIfMissing(
+  raw: RawSql,
+  table: string,
+  column: string,
+  definition: string,
+): Promise<void> {
+  const columns = await raw.all<{ name: string }>(
+    `PRAGMA table_info("${table}")`,
+  );
+  if (columns.some((item) => item.name === column)) return;
+  await raw.exec(`ALTER TABLE "${table}" ADD COLUMN ${column} ${definition}`);
+}
+
 export async function migrate(raw: RawSql): Promise<void> {
   const current = await readVersion(raw);
   if (current === SCHEMA_VERSION) return;
 
-  // v23 → v24 只新增便签表，属于纯增量变更：执行一遍 CREATE IF NOT EXISTS
-  // 就能升级，不必为了两张新表清掉用户已有的任务/技能/专注数据。
-  if (current === 23) {
+  // v23 起便签属于纯增量功能：先补齐缺的列再执行完整 SCHEMA。
+  // SCHEMA 里有依赖 sort_order 的索引，所以列必须早于建索引补上。
+  if (current >= 23 && current < SCHEMA_VERSION) {
+    if (await tableExists(raw, 'note')) {
+      await addColumnIfMissing(
+        raw,
+        'note',
+        'sort_order',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      await addColumnIfMissing(raw, 'note', 'pos_x', 'INTEGER');
+      await addColumnIfMissing(raw, 'note', 'pos_y', 'INTEGER');
+      await addColumnIfMissing(
+        raw,
+        'note',
+        'z_index',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      await addColumnIfMissing(
+        raw,
+        'note',
+        'sync_at',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    if (await tableExists(raw, 'note_group')) {
+      await addColumnIfMissing(raw, 'note_group', 'deleted_at', 'INTEGER');
+    }
     await raw.exec(SCHEMA);
-    await writeVersion(raw, SCHEMA_VERSION);
-    return;
-  }
-
-  // v24 -> v26：便签看板需要记住拖动后的顺序与画布坐标。
-  // 旧便签默认为 0 / NULL，会继续按更新时间倒序展示；不销毁任何已有数据。
-  if (current === 24) {
-    await raw.exec(
-      'ALTER TABLE note ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0',
-    );
-    await raw.exec('ALTER TABLE note ADD COLUMN pos_x INTEGER');
-    await raw.exec('ALTER TABLE note ADD COLUMN pos_y INTEGER');
-    await raw.exec(
-      'ALTER TABLE note ADD COLUMN z_index INTEGER NOT NULL DEFAULT 0',
-    );
-    await raw.exec(
-      'CREATE INDEX IF NOT EXISTS ix_note_group_order ON note(group_id, sort_order)',
-    );
-    await writeVersion(raw, SCHEMA_VERSION);
-    return;
-  }
-
-  // v25 -> v26：自由画布需要保存便签位置和遮挡层级。
-  if (current === 25) {
-    await raw.exec('ALTER TABLE note ADD COLUMN pos_x INTEGER');
-    await raw.exec('ALTER TABLE note ADD COLUMN pos_y INTEGER');
-    await raw.exec(
-      'ALTER TABLE note ADD COLUMN z_index INTEGER NOT NULL DEFAULT 0',
-    );
+    // 旧便签没有同步时间戳：用最后编辑时间补一版，避免第一次同步被判成最旧。
+    await raw.exec('UPDATE note SET sync_at = updated_at WHERE sync_at = 0');
     await writeVersion(raw, SCHEMA_VERSION);
     return;
   }

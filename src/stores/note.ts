@@ -175,6 +175,7 @@ export const useNoteStore = defineStore('note', () => {
         if (row) {
           // 不覆盖用户继续输入的新内容，只推进时间戳。
           row.updated_at = now;
+          row.sync_at = now;
         }
       }
       notes.value = [...notes.value].sort(

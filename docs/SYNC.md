@@ -32,6 +32,8 @@ listdungeon-sync.json                            旧版单文件（仅用于首�
    - 后续：把 outbox 里的实体/事件打包成 `changes-<latestSeq+1>.json`
    - 达到阈值后：上传新的 `snapshot.json`，更新 `snapshotSeq`，删除旧 change 文件
 5. 更新 `sync_state.last_sync_at / last_error`
+6. 成功同步后把本次上传/下载字节数写入 `meta.sync_last_traffic`，
+   设置页显示「上次同步」时一并展示这次流量
 
 ## 增量内容怎么来
 
@@ -46,6 +48,8 @@ listdungeon-sync.json                            旧版单文件（仅用于首�
 | `review:<id>` | 复习记录 |
 | `completion:<id>` | 完成记录（含撤销后的 `reversed_at`） |
 | `focusSession:<id>` / `focusBreak:<id>` | 专注 / 休息 |
+| `note:<id>` | 便签（含正文、颜色、排序、画布坐标、删除墓碑） |
+| `noteGroup:<id>` | 便签分组（含重命名与删除墓碑） |
 | `task_tag:<name>` | 标签定义 |
 | `tag_delete:<name>` | 标签删除墓碑 |
 
@@ -72,6 +76,9 @@ listdungeon-sync.json                            旧版单文件（仅用于首�
 增量同步不改变合并规则：
 
 - 任务、子任务、技能系、分组、卡片：按 `updated_at + updated_by` 整行 LWW
+- 便签：按 `sync_at` LWW。正文/颜色/分组会同时推进 `updated_at`，
+  拖动排序和画布位置只推进 `sync_at`，避免布局修改被旧时间戳挡住
+- 便签分组：按 `updated_at` LWW；删除写 `deleted_at` 墓碑，不会在对端复活
 - 复习、XP 事件、完成记录：按主键求并集
 - 标签删除：通过 `tag_delete` + `sync_deleted_tags` 墓碑传播，快照也会携带
 - 同一行两端离线改不同字段仍可能丢一边，需要手动修正

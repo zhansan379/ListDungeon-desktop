@@ -61,6 +61,8 @@ export interface NoteGroupRow {
   sort_order: number;
   created_at: number;
   updated_at: number;
+  /** 软删除墓碑：同步到其它设备后不会让已删分组复活 */
+  deleted_at: number | null;
 }
 
 export interface NoteRow {
@@ -80,6 +82,8 @@ export interface NoteRow {
   created_at: number;
   updated_at: number;
   deleted_at: number | null;
+  /** 同步比较用时间戳：排序/画布位置等不改 updated_at 的写入也会推进它 */
+  sync_at: number;
 }
 
 export interface DeckGroupRow {

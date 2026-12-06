@@ -439,15 +439,22 @@ async function importEntities(
 
   for (const group of data.noteGroup ?? []) {
     if (!group?.id) continue;
+    const local = await tx.get<{ updated_at: number }>(
+      'SELECT updated_at FROM note_group WHERE id = ?',
+      [group.id],
+    );
+    if (local && local.updated_at >= group.updated_at) continue;
     await tx.exec(
-      `INSERT OR REPLACE INTO note_group (id, name, sort_order, created_at, updated_at)
-       VALUES (?,?,?,?,?)`,
+      `INSERT OR REPLACE INTO note_group
+         (id, name, sort_order, created_at, updated_at, deleted_at)
+       VALUES (?,?,?,?,?,?)`,
       [
         group.id,
         String(group.name ?? ''),
         Number(group.sort_order ?? 0),
         Number(group.created_at ?? Date.now()),
         Number(group.updated_at ?? Date.now()),
+        group.deleted_at ?? null,
       ],
     );
     updated += 1;
@@ -455,16 +462,23 @@ async function importEntities(
 
   for (const note of data.note ?? []) {
     if (!note?.id) continue;
-    const local = await tx.get<{ updated_at: number }>(
-      'SELECT updated_at FROM note WHERE id = ?',
-      [note.id],
+    const local = await tx.get<{
+      updated_at: number;
+      sync_at: number | null;
+    }>('SELECT updated_at, sync_at FROM note WHERE id = ?', [note.id]);
+    // sync_at 覆盖「拖动排序/画布位置」这类不推进 updated_at 的修改；
+    // 旧版本导出的包没有 sync_at 时退回 updated_at。
+    const remoteStamp = Number(note.sync_at ?? note.updated_at ?? 0);
+    const localStamp = Math.max(
+      Number(local?.updated_at ?? 0),
+      Number(local?.sync_at ?? 0),
     );
-    if (local && local.updated_at >= note.updated_at) continue;
+    if (local && localStamp >= remoteStamp) continue;
     await tx.exec(
       `INSERT OR REPLACE INTO note
          (id, group_id, content, color, sort_order, pos_x, pos_y, z_index,
-          created_at, updated_at, deleted_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+          created_at, updated_at, deleted_at, sync_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         note.id,
         note.group_id ?? null,
@@ -477,6 +491,7 @@ async function importEntities(
         Number(note.created_at ?? Date.now()),
         Number(note.updated_at ?? Date.now()),
         note.deleted_at ?? null,
+        Number(note.sync_at ?? note.updated_at ?? Date.now()),
       ],
     );
     updated += 1;

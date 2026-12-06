@@ -1,5 +1,5 @@
 /**
- * 当前数据库结构（schema v25）。
+ * 当前数据库结构（schema v27）。
  *
  * 预发布阶段不做历史版本兼容：结构变更时直接修改本文件并 bump
  * migrate.ts 里的 SCHEMA_VERSION，旧库会在 migrate 时被丢弃重建。
@@ -256,7 +256,8 @@ CREATE TABLE IF NOT EXISTS note_group (
   name       TEXT NOT NULL,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS note (
@@ -270,7 +271,9 @@ CREATE TABLE IF NOT EXISTS note (
   z_index    INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  deleted_at INTEGER
+  deleted_at INTEGER,
+  -- 同步比较用时间戳：拖拽排序/画布位置不改 updated_at，但必须推进同步版本。
+  sync_at    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_note_group ON note(group_id, updated_at);
 CREATE INDEX IF NOT EXISTS ix_note_updated ON note(updated_at);

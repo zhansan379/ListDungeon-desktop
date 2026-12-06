@@ -8,6 +8,8 @@ import type {
   FocusBreakRow,
   FocusSessionRow,
   MemoryStateRow,
+  NoteGroupRow,
+  NoteRow,
   OutboxRow,
   ReviewRow,
   TaskCompletionRow,
@@ -29,6 +31,7 @@ import {
   isOk,
   normalizeWebDavConfig,
   SyncError,
+  SYNC_TRAFFIC_META_KEY,
   type WebDavConfig,
   type WebDavRequest,
 } from './webdavSync';
@@ -165,6 +168,8 @@ function emptyDelta(): ExportBundle['data'] {
     actionEvent: [],
     focusSession: [],
     focusBreak: [],
+    noteGroup: [],
+    note: [],
     deletedTaskTag: [],
   };
 }
@@ -327,6 +332,20 @@ async function appendRef(
     return;
   }
 
+  if (ref.startsWith('noteGroup:')) {
+    const id = ref.slice('noteGroup:'.length);
+    const row = await rowById<NoteGroupRow>(tx, 'note_group', 'id', id);
+    if (row) add(`noteGroup:${row.id}`, data.noteGroup ?? [], row);
+    return;
+  }
+
+  if (ref.startsWith('note:')) {
+    const id = ref.slice('note:'.length);
+    const row = await rowById<NoteRow>(tx, 'note', 'id', id);
+    if (row) add(`note:${row.id}`, data.note ?? [], row);
+    return;
+  }
+
   // 未知 ref：留给下一次全量快照，不阻塞本次同步
 }
 
@@ -410,6 +429,7 @@ async function markSyncState(
   db: AppDatabase,
   now: number,
   error: string | null,
+  traffic?: { uploadedBytes: number; downloadedBytes: number },
 ): Promise<void> {
   try {
     await db.write(async (tx) => {
@@ -417,6 +437,13 @@ async function markSyncState(
         `UPDATE sync_state SET last_sync_at = ?, last_error = ? WHERE id = 1`,
         [now, error],
       );
+      if (traffic) {
+        await tx.exec(
+          `INSERT INTO meta(key, value) VALUES (?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+          [SYNC_TRAFFIC_META_KEY, JSON.stringify(traffic)],
+        );
+      }
     });
   } catch {
     // sync_state 不可用时不影响同步
@@ -871,7 +898,10 @@ export async function syncIncremental(
       snapshotBytes,
     });
 
-    await markSyncState(options.db, options.ctx.now, null);
+    await markSyncState(options.db, options.ctx.now, null, {
+      uploadedBytes: push.uploadedBytes,
+      downloadedBytes,
+    });
 
     return {
       peers: peerIds.length,

@@ -102,7 +102,13 @@ export interface WebDavSyncResult {
 export interface WebDavSyncState {
   lastSyncAt: number | null;
   lastError: string | null;
+  /** 上一次成功同步的上传/下载字节数，用于设置页显示流量 */
+  lastUploadedBytes: number;
+  lastDownloadedBytes: number;
 }
+
+/** meta 里保存上一次成功同步的流量（按设备保存，不参与同步）。 */
+export const SYNC_TRAFFIC_META_KEY = 'sync_last_traffic';
 
 interface EncryptedEnvelope {
   format?: unknown;
@@ -540,13 +546,41 @@ export async function readWebDavSyncState(
         last_sync_at: number | null;
         last_error: string | null;
       }>('SELECT last_sync_at, last_error FROM sync_state WHERE id = 1');
+      const traffic = await tx.get<{ value: string }>(
+        'SELECT value FROM meta WHERE key = ?',
+        [SYNC_TRAFFIC_META_KEY],
+      );
+      let lastUploadedBytes = 0;
+      let lastDownloadedBytes = 0;
+      if (traffic?.value) {
+        try {
+          const parsed = JSON.parse(traffic.value) as {
+            uploadedBytes?: unknown;
+            downloadedBytes?: unknown;
+          };
+          lastUploadedBytes = Math.max(0, Number(parsed.uploadedBytes) || 0);
+          lastDownloadedBytes = Math.max(
+            0,
+            Number(parsed.downloadedBytes) || 0,
+          );
+        } catch {
+          // 旧数据格式损坏时按 0 处理
+        }
+      }
       return {
         lastSyncAt: row?.last_sync_at ?? null,
         lastError: row?.last_error ?? null,
+        lastUploadedBytes,
+        lastDownloadedBytes,
       };
     });
   } catch {
-    return { lastSyncAt: null, lastError: null };
+    return {
+      lastSyncAt: null,
+      lastError: null,
+      lastUploadedBytes: 0,
+      lastDownloadedBytes: 0,
+    };
   }
 }
 

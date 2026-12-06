@@ -10,6 +10,15 @@ import {
   deleteTaskTag,
   listTaskTags,
 } from '../src/data/services/tagService';
+import {
+  createNote,
+  createNoteGroup,
+  deleteNoteGroup,
+  listNoteGroups,
+  listNotes,
+  setNotePlacements,
+  updateNote,
+} from '../src/data/services/noteService';
 import { exportBundle } from '../src/data/transfer/exportImport';
 import {
   syncIncremental,
@@ -19,6 +28,7 @@ import {
   buildWebDavFileUrl,
   encodeWebDavPayload,
   normalizeWebDavConfig,
+  readWebDavSyncState,
   type WebDavRequest,
   type WebDavRequestInit,
   type WebDavResponse,
@@ -139,6 +149,10 @@ describe('incremental WebDAV sync', () => {
       snapshotUploaded: true,
       legacyImported: false,
     });
+    expect(first.uploadedBytes).toBeGreaterThan(0);
+    const firstState = await readWebDavSyncState(deviceA);
+    expect(firstState.lastUploadedBytes).toBe(first.uploadedBytes);
+    expect(firstState.lastDownloadedBytes).toBe(first.downloadedBytes);
     expect(server.manifest('dev-a')).toMatchObject({
       snapshotSeq: 1,
       latestSeq: 1,
@@ -147,6 +161,7 @@ describe('incremental WebDAV sync', () => {
     const { db: deviceB } = await openTestDb('dev-b');
     const second = await sync(deviceB, 'dev-b', T0 + 2_000, server);
     expect(second.pulled).toBe(true);
+    expect(second.downloadedBytes).toBeGreaterThan(0);
 
     const titles = await deviceB.read((tx) =>
       tx.all<{ title: string }>('SELECT title FROM task'),
@@ -409,5 +424,62 @@ describe('incremental WebDAV sync', () => {
       request: server.request,
     });
     expect(after).toEqual({ folderReady: true, fileExists: true });
+  });
+
+  it('syncs note text and canvas layout through incremental changes', async () => {
+    const server = new FakeWebDav();
+    const { db: deviceA } = await openTestDb('dev-a');
+    const note = await createNote(deviceA, null, 'yellow', T0);
+
+    await sync(deviceA, 'dev-a', T0 + 1_000, server);
+    const { db: deviceB } = await openTestDb('dev-b');
+    await sync(deviceB, 'dev-b', T0 + 2_000, server);
+    expect((await listNotes(deviceB)).map((row) => row.id)).toEqual([note.id]);
+
+    await updateNote(
+      deviceA,
+      note.id,
+      { content: '<b>同步正文</b>' },
+      T0 + 3_000,
+    );
+    await sync(deviceA, 'dev-a', T0 + 4_000, server);
+    await sync(deviceB, 'dev-b', T0 + 5_000, server);
+    expect((await listNotes(deviceB))[0]?.content).toBe('<b>同步正文</b>');
+
+    // 只拖动画布位置：updated_at 不变，但 sync_at 必须让对端接受这次修改。
+    await setNotePlacements(
+      deviceA,
+      [{ id: note.id, pos_x: 12, pos_y: 34, z_index: 7 }],
+      T0 + 6_000,
+    );
+    await sync(deviceA, 'dev-a', T0 + 7_000, server);
+    await sync(deviceB, 'dev-b', T0 + 8_000, server);
+    const moved = (await listNotes(deviceB))[0];
+    expect(moved?.pos_x).toBe(12);
+    expect(moved?.pos_y).toBe(34);
+    expect(moved?.z_index).toBe(7);
+    expect(moved?.updated_at).toBe(T0 + 3_000);
+  });
+
+  it('propagates note group deletion as a tombstone', async () => {
+    const server = new FakeWebDav();
+    const { db: deviceA } = await openTestDb('dev-a');
+    const group = await createNoteGroup(deviceA, '灵感', T0);
+    const note = await createNote(deviceA, group.id, 'green', T0 + 1_000);
+
+    await sync(deviceA, 'dev-a', T0 + 2_000, server);
+    const { db: deviceB } = await openTestDb('dev-b');
+    await sync(deviceB, 'dev-b', T0 + 3_000, server);
+    expect((await listNoteGroups(deviceB)).map((row) => row.id)).toEqual([
+      group.id,
+    ]);
+
+    await deleteNoteGroup(deviceA, group.id, T0 + 4_000);
+    await sync(deviceA, 'dev-a', T0 + 5_000, server);
+    await sync(deviceB, 'dev-b', T0 + 6_000, server);
+
+    expect(await listNoteGroups(deviceB)).toHaveLength(0);
+    expect((await listNotes(deviceB))[0]?.group_id).toBeNull();
+    expect((await listNotes(deviceB))[0]?.id).toBe(note.id);
   });
 });
