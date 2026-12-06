@@ -32,7 +32,7 @@ export async function listTaskTagUsage(
   }));
 }
 
-async function attachTaskRelations(
+export async function attachTaskRelations(
   tx: RawSql,
   tasks: TaskRow[],
 ): Promise<TaskListItem[]> {
@@ -83,24 +83,41 @@ async function attachTaskRelations(
   });
 }
 
+async function readTaskRows(
+  tx: RawSql,
+  status: 'open' | 'done' | 'all',
+): Promise<TaskRow[]> {
+  const where = status === 'all' ? '' : 'AND status = ?';
+  const params = status === 'all' ? [] : [status];
+  return tx.all<TaskRow>(
+    `SELECT * FROM task WHERE deleted_at IS NULL ${where}
+     ORDER BY
+       CASE status WHEN 'open' THEN 0 ELSE 1 END,
+       CASE WHEN status = 'open' THEN sort_order ELSE 0 END ASC,
+       CASE WHEN status = 'open' THEN created_at ELSE -updated_at END ASC,
+       CASE WHEN status = 'open' THEN rowid ELSE -rowid END ASC`,
+    params,
+  );
+}
+
+/**
+ * 只取任务主表行，不带子任务/完成记录。
+ * AI 列表接口会先按条件过滤再分页，最后才对当页补关联数据，避免为整库附加关系。
+ */
+export async function listTaskRows(
+  db: AppDatabase,
+  status: 'open' | 'done' | 'all' = 'all',
+): Promise<TaskRow[]> {
+  return db.read((tx) => readTaskRows(tx, status));
+}
+
 export async function listTaskItems(
   db: AppDatabase,
   status: 'open' | 'done' | 'all' = 'all',
 ): Promise<TaskListItem[]> {
-  return db.read(async (tx) => {
-    const where = status === 'all' ? '' : 'AND status = ?';
-    const params = status === 'all' ? [] : [status];
-    const tasks = await tx.all<TaskRow>(
-      `SELECT * FROM task WHERE deleted_at IS NULL ${where}
-       ORDER BY
-         CASE status WHEN 'open' THEN 0 ELSE 1 END,
-         CASE WHEN status = 'open' THEN sort_order ELSE 0 END ASC,
-         CASE WHEN status = 'open' THEN created_at ELSE -updated_at END ASC,
-         CASE WHEN status = 'open' THEN rowid ELSE -rowid END ASC`,
-      params,
-    );
-    return attachTaskRelations(tx, tasks);
-  });
+  return db.read(async (tx) =>
+    attachTaskRelations(tx, await readTaskRows(tx, status)),
+  );
 }
 
 export interface TaskOverview {

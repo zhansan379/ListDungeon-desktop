@@ -31,6 +31,7 @@ import { getTimeZone } from '@/platform/device';
 import { syncReminders } from '@/platform/reminder';
 import { makeCommandContext } from '@/platform/appContext';
 import { messageOf } from '@/utils/error';
+import { reuseUnchangedRows, sameRowValue } from '@/utils/rowIdentity';
 import { t } from '@/i18n';
 import { currentUiText } from '@/i18n/uiMode';
 
@@ -109,23 +110,21 @@ export const useQuestStore = defineStore('quest', () => {
   }
 
   /** 列表内容没变时保留旧对象，避免整页重新渲染。 */
-  function sameTaskList(next: TaskListItem[], prev: TaskListItem[]): boolean {
-    if (next.length !== prev.length) return false;
-    for (let index = 0; index < next.length; index += 1) {
-      const a = next[index];
-      const b = prev[index];
-      if (!a || !b) return false;
-      if (
-        a.id !== b.id ||
-        a.updated_at !== b.updated_at ||
-        a.status !== b.status ||
-        a.stepDone !== b.stepDone ||
-        a.completed_at !== b.completed_at
-      ) {
-        return false;
-      }
-    }
-    return true;
+  function applyTasks(next: TaskListItem[]): void {
+    const merged = reuseUnchangedRows(next, tasks.value, sameRowValue);
+    // 完全没变化时 merged 就是原数组，赋值不会触发依赖更新。
+    if (merged !== tasks.value) tasks.value = merged;
+  }
+
+  function applyTagCounts(next: Array<{ tag: string; count: number }>): void {
+    if (sameRowValue(tagCounts.value, next)) return;
+    tagCounts.value = next;
+  }
+
+  /** 等级/今日统计没变时保留旧对象，标题栏和侧栏就不用跟着重算。 */
+  function applyCharacter(next: CharacterSnapshot): void {
+    if (sameRowValue(character.value, next)) return;
+    character.value = next;
   }
 
   function countTags(
@@ -140,24 +139,22 @@ export const useQuestStore = defineStore('quest', () => {
     now.value = Date.now();
     if (scope === 'all') {
       const all = await listTaskItems(database, 'all');
-      if (!sameTaskList(all, tasks.value)) tasks.value = all;
+      applyTasks(all);
       totalDoneCount.value = all.filter(
         (task) => task.status === 'done',
       ).length;
       olderDoneCount.value = 0;
       olderDoneTags.value = [];
-      tagCounts.value = countTags(all);
+      applyTagCounts(countTags(all));
     } else {
       const overview = await listTaskOverview(database, recentDoneCutoff());
-      if (!sameTaskList(overview.tasks, tasks.value)) {
-        tasks.value = overview.tasks;
-      }
+      applyTasks(overview.tasks);
       totalDoneCount.value = overview.totalDoneCount;
       olderDoneCount.value = overview.olderDoneCount;
       olderDoneTags.value = overview.olderDoneTags;
-      tagCounts.value = overview.tagCounts;
+      applyTagCounts(overview.tagCounts);
     }
-    character.value = await readCharacter(database, todayString());
+    applyCharacter(await readCharacter(database, todayString()));
     loaded = true;
     refreshedAt = Date.now();
     void syncReminders(database).catch(() => {

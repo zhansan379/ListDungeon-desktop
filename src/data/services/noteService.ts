@@ -43,6 +43,24 @@ export async function listNoteGroups(db: AppDatabase): Promise<NoteGroupRow[]> {
   );
 }
 
+/** 只取数量：概览接口不需要正文，别把可能很大的 HTML（含图片）整表拉进 JS。 */
+export async function countNotesAndGroups(
+  db: AppDatabase,
+): Promise<{ notes: number; groups: number }> {
+  return db.read(async (tx) => {
+    const notes = await tx.get<{ total: number | null }>(
+      'SELECT COUNT(*) AS total FROM note WHERE deleted_at IS NULL',
+    );
+    const groups = await tx.get<{ total: number | null }>(
+      'SELECT COUNT(*) AS total FROM note_group WHERE deleted_at IS NULL',
+    );
+    return {
+      notes: Number(notes?.total ?? 0),
+      groups: Number(groups?.total ?? 0),
+    };
+  });
+}
+
 export interface NotePlacement {
   pos_x?: number | null;
   pos_y?: number | null;
