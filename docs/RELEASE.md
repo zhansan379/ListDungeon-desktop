@@ -9,7 +9,8 @@
 本地私钥在 `src-tauri/.keys/listdungeon.key`（已 gitignore）。把它的内容存成仓库 Secret：
 
 ```powershell
-gh secret set TAURI_SIGNING_PRIVATE_KEY --repo zhansan379/ListDungeon-desktop < src-tauri/.keys/listdungeon.key
+Get-Content src-tauri/.keys/listdungeon.key -Raw |
+  gh secret set TAURI_SIGNING_PRIVATE_KEY --repo zhansan379/ListDungeon-desktop
 ```
 
 如果私钥带密码，再加一个：
