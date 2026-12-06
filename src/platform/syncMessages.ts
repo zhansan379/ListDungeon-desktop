@@ -50,6 +50,7 @@ export function syncResultText(result: {
   pushed: boolean;
   uploadedBytes?: number;
   downloadedBytes?: number;
+  unsupportedRefs?: number;
 }): string {
   let text: string;
   if (result.pushed) {
@@ -58,6 +59,11 @@ export function syncResultText(result: {
     text = t('shell.syncPulled');
   } else {
     text = t('shell.syncNoop');
+  }
+  if (result.unsupportedRefs) {
+    text += t('settings.syncUnsupported', {
+      count: result.unsupportedRefs,
+    });
   }
   if (
     result.uploadedBytes === undefined ||

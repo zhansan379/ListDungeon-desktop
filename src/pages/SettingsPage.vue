@@ -65,6 +65,7 @@ import {
 import {
   loadWebDavSyncState,
   readWebDavConfig,
+  rebuildWebDavSnapshot,
   runWebDavSync,
   saveWebDavConfig,
   testWebDavConnection,
@@ -168,7 +169,7 @@ const lastBackupText = computed(() =>
     : t('settings.neverBackedUp'),
 );
 const webdav = reactive<WebDavConfig>(readWebDavConfig());
-const syncBusy = ref<'' | 'test' | 'sync'>('');
+const syncBusy = ref<'' | 'test' | 'sync' | 'snapshot'>('');
 const syncMessage = ref('');
 const syncError = ref('');
 const syncLastAt = ref<number | null>(null);
@@ -541,6 +542,11 @@ async function syncNow(): Promise<void> {
     } else {
       message = t('settings.syncDoneNoop');
     }
+    if (result.unsupportedRefs > 0) {
+      message += t('settings.syncUnsupported', {
+        count: result.unsupportedRefs,
+      });
+    }
     syncMessage.value = `${message}${t('settings.syncTraffic', {
       up: formatTrafficBytes(result.uploadedBytes),
       down: formatTrafficBytes(result.downloadedBytes),
@@ -558,6 +564,34 @@ async function syncNow(): Promise<void> {
     syncMessage.value = '';
     syncError.value = syncErrorText(error);
     await refreshSyncState();
+  } finally {
+    syncBusy.value = '';
+  }
+}
+
+async function rebuildSnapshotNow(): Promise<void> {
+  if (busy.value || syncBusy.value) return;
+  persistWebDav();
+  const ok = await confirmModal({
+    title: t('settings.syncSnapshotConfirmTitle'),
+    content: t('settings.syncSnapshotConfirmContent'),
+    confirmText: t('settings.syncSnapshotConfirmAction'),
+  });
+  if (!ok) return;
+  syncBusy.value = 'snapshot';
+  syncMessage.value = t('settings.syncSnapshotUploading');
+  syncError.value = '';
+  try {
+    const result = await rebuildWebDavSnapshot();
+    syncMessage.value = t('settings.syncSnapshotDone', {
+      size: formatTrafficBytes(result.uploadedBytes),
+    });
+    syncLastAt.value = result.snapshotAt;
+    syncLastUp.value = result.uploadedBytes;
+    syncLastDown.value = 0;
+  } catch (error) {
+    syncMessage.value = '';
+    syncError.value = syncErrorText(error);
   } finally {
     syncBusy.value = '';
   }
@@ -1246,6 +1280,23 @@ onUnmounted(() => {
                   syncBusy === 'sync'
                     ? t('settings.syncing')
                     : t('settings.syncNow')
+                }}
+              </PixelButton>
+              <PixelButton
+                size="sm"
+                variant="ghost"
+                :disabled="
+                  busy !== '' ||
+                  syncBusy !== '' ||
+                  !webdav.username ||
+                  !webdav.password
+                "
+                @click="rebuildSnapshotNow"
+              >
+                {{
+                  syncBusy === 'snapshot'
+                    ? t('settings.syncSnapshotUploading')
+                    : t('settings.syncSnapshot')
                 }}
               </PixelButton>
             </div>

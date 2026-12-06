@@ -110,6 +110,8 @@ export interface IncrementalSyncResult {
   legacyImported: boolean;
   downloadedBytes: number;
   uploadedBytes: number;
+  /** 当前版本无法打包、仍留在 outbox 的条目数 */
+  unsupportedRefs: number;
 }
 
 function folderBase(config: WebDavConfig): string {
@@ -219,20 +221,21 @@ async function rowById<T>(
   return tx.get<T>(`SELECT * FROM ${table} WHERE ${column} = ?`, [value]);
 }
 
+type AppendOutcome = 'packed' | 'skipped' | 'unsupported';
+
 async function appendRef(
   tx: RawSql,
   data: ExportBundle['data'],
   kind: string,
   ref: string,
   add: AddRow,
-): Promise<void> {
+): Promise<AppendOutcome> {
   if (kind === 'tag_delete') {
     const name = ref.trim();
-    if (name) {
-      data.deletedTaskTag = data.deletedTaskTag ?? [];
-      add(`deletedTag:${name}`, data.deletedTaskTag, name);
-    }
-    return;
+    if (!name) return 'skipped';
+    data.deletedTaskTag = data.deletedTaskTag ?? [];
+    add(`deletedTag:${name}`, data.deletedTaskTag, name);
+    return 'packed';
   }
 
   if (kind === 'event') {
@@ -242,29 +245,33 @@ async function appendRef(
       'event_id',
       ref,
     );
-    if (event) add(`event:${event.event_id}`, data.actionEvent, event);
-    return;
+    if (!event) return 'skipped';
+    add(`event:${event.event_id}`, data.actionEvent, event);
+    return 'packed';
   }
 
   if (ref.startsWith('taskStep:')) {
     const id = ref.slice('taskStep:'.length);
     const row = await rowById<TaskStepRow>(tx, 'task_step', 'id', id);
-    if (row) add(`taskStep:${row.id}`, data.taskStep, row);
-    return;
+    if (!row) return 'skipped';
+    add(`taskStep:${row.id}`, data.taskStep, row);
+    return 'packed';
   }
 
   if (ref.startsWith('task_tag:')) {
     const name = ref.slice('task_tag:'.length);
     const row = await rowById<TaskTagRow>(tx, 'task_tag', 'name', name);
-    if (row) add(`taskTag:${row.name}`, data.taskTag, row);
-    return;
+    if (!row) return 'skipped';
+    add(`taskTag:${row.name}`, data.taskTag, row);
+    return 'packed';
   }
 
   if (ref.startsWith('task:')) {
     const id = ref.slice('task:'.length);
     const row = await rowById<TaskRow>(tx, 'task', 'id', id);
-    if (row) add(`task:${row.id}`, data.task, row);
-    return;
+    if (!row) return 'skipped';
+    add(`task:${row.id}`, data.task, row);
+    return 'packed';
   }
 
   if (ref.startsWith('completion:')) {
@@ -275,91 +282,118 @@ async function appendRef(
       'id',
       id,
     );
-    if (row) add(`completion:${row.id}`, data.taskCompletion, row);
-    return;
+    if (!row) return 'skipped';
+    add(`completion:${row.id}`, data.taskCompletion, row);
+    return 'packed';
   }
 
   if (ref.startsWith('review:')) {
     const id = ref.slice('review:'.length);
     const row = await rowById<ReviewRow>(tx, 'review', 'id', id);
-    if (row) add(`review:${row.id}`, data.review, row);
-    return;
+    if (!row) return 'skipped';
+    add(`review:${row.id}`, data.review, row);
+    return 'packed';
   }
 
   if (ref.startsWith('card:')) {
     const id = ref.slice('card:'.length);
     const card = await rowById<CardRow>(tx, 'card', 'id', id);
-    if (card) {
-      add(`card:${card.id}`, data.card, card);
-      const state = await rowById<MemoryStateRow>(
-        tx,
-        'memory_state',
-        'card_id',
-        id,
-      );
-      if (state) {
-        add(`memoryState:${state.card_id}`, data.memoryState, state);
-      }
+    if (!card) return 'skipped';
+    add(`card:${card.id}`, data.card, card);
+    const state = await rowById<MemoryStateRow>(
+      tx,
+      'memory_state',
+      'card_id',
+      id,
+    );
+    if (state) {
+      add(`memoryState:${state.card_id}`, data.memoryState, state);
     }
-    return;
+    return 'packed';
   }
 
   if (ref.startsWith('deck_group:')) {
     const id = ref.slice('deck_group:'.length);
     const row = await rowById<DeckGroupRow>(tx, 'deck_group', 'id', id);
-    if (row) add(`deckGroup:${row.id}`, data.deckGroup, row);
-    return;
+    if (!row) return 'skipped';
+    add(`deckGroup:${row.id}`, data.deckGroup, row);
+    return 'packed';
   }
 
   if (ref.startsWith('deck:')) {
     const id = ref.slice('deck:'.length);
     const row = await rowById<DeckRow>(tx, 'deck', 'id', id);
-    if (row) add(`deck:${row.id}`, data.deck, row);
-    return;
+    if (!row) return 'skipped';
+    add(`deck:${row.id}`, data.deck, row);
+    return 'packed';
   }
 
   if (ref.startsWith('focusSession:')) {
     const id = ref.slice('focusSession:'.length);
     const row = await rowById<FocusSessionRow>(tx, 'focus_session', 'id', id);
-    if (row) add(`focusSession:${row.id}`, data.focusSession, row);
-    return;
+    if (!row) return 'skipped';
+    add(`focusSession:${row.id}`, data.focusSession, row);
+    return 'packed';
   }
 
   if (ref.startsWith('focusBreak:')) {
     const id = ref.slice('focusBreak:'.length);
     const row = await rowById<FocusBreakRow>(tx, 'focus_break', 'id', id);
-    if (row) add(`focusBreak:${row.id}`, data.focusBreak, row);
-    return;
+    if (!row) return 'skipped';
+    add(`focusBreak:${row.id}`, data.focusBreak, row);
+    return 'packed';
   }
 
   if (ref.startsWith('noteGroup:')) {
     const id = ref.slice('noteGroup:'.length);
     const row = await rowById<NoteGroupRow>(tx, 'note_group', 'id', id);
-    if (row) add(`noteGroup:${row.id}`, data.noteGroup ?? [], row);
-    return;
+    if (!row) return 'skipped';
+    data.noteGroup = data.noteGroup ?? [];
+    add(`noteGroup:${row.id}`, data.noteGroup, row);
+    return 'packed';
   }
 
   if (ref.startsWith('note:')) {
     const id = ref.slice('note:'.length);
     const row = await rowById<NoteRow>(tx, 'note', 'id', id);
-    if (row) add(`note:${row.id}`, data.note ?? [], row);
-    return;
+    if (!row) return 'skipped';
+    data.note = data.note ?? [];
+    add(`note:${row.id}`, data.note, row);
+    return 'packed';
   }
 
-  // 未知 ref：留给下一次全量快照，不阻塞本次同步
+  // 未知 ref：保留在 outbox 里，等升级后的版本处理，绝不静默丢弃
+  return 'unsupported';
 }
 
-async function collectDelta(
-  db: AppDatabase,
-): Promise<{ data: ExportBundle['data']; outbox: OutboxRef[] }> {
+interface DeltaBundle {
+  data: ExportBundle['data'];
+  /** 同步期间可能被本地写入推进；清空时用它判断是否被再次修改 */
+  outbox: OutboxRef[];
+  /** 本次已正确打包或确认无需上传的条目，推送成功后可以清空 */
+  clearable: OutboxRef[];
+  /** 当前版本不认识的条目：保留在 outbox，等升级后再发 */
+  unsupported: OutboxRef[];
+}
+
+async function collectDelta(db: AppDatabase): Promise<DeltaBundle> {
   return db.read(async (tx) => {
     const outbox = await tx.all<OutboxRow>(
       'SELECT * FROM outbox ORDER BY created_at ASC, id ASC',
     );
     const data = emptyDelta();
     const add = createAddRow();
+    const clearable: OutboxRef[] = [];
+    const unsupported: OutboxRef[] = [];
     for (const item of outbox) {
-      await appendRef(tx, data, item.kind, item.ref_id, add);
+      const ref: OutboxRef = {
+        id: item.id,
+        createdAt: Number(item.created_at) || 0,
+      };
+      const outcome = await appendRef(tx, data, item.kind, item.ref_id, add);
+      // 未知 kind 保留，避免旧版本代码把新功能的 outbox 静默清空
+      if (outcome === 'unsupported') unsupported.push(ref);
+      else clearable.push(ref);
     }
     return {
       data,
@@ -367,6 +401,8 @@ async function collectDelta(
         id: item.id,
         createdAt: Number(item.created_at) || 0,
       })),
+      clearable,
+      unsupported,
     };
   });
 }
@@ -392,6 +428,24 @@ async function clearOutbox(db: AppDatabase, refs: OutboxRef[]): Promise<void> {
         ref.id,
         ref.createdAt,
       ]);
+    }
+  });
+}
+
+/** 记下无法打包的条目，留在队列里等升级后的版本重试。 */
+async function markOutboxUnsupported(
+  db: AppDatabase,
+  refs: OutboxRef[],
+): Promise<void> {
+  if (refs.length === 0) return;
+  await db.write(async (tx) => {
+    for (const ref of refs) {
+      await tx.exec(
+        `UPDATE outbox
+            SET attempts = attempts + 1, last_error = ?
+          WHERE id = ? AND created_at = ?`,
+        ['SYNC_REF_UNSUPPORTED', ref.id, ref.createdAt],
+      );
     }
   });
 }
@@ -673,6 +727,8 @@ interface PushOutcome {
   pushedChanges: number;
   snapshotUploaded: boolean;
   uploadedBytes: number;
+  /** 当前版本无法打包、仍留在 outbox 的条目数 */
+  unsupportedRefs: number;
 }
 
 async function pushOwnChanges(options: {
@@ -687,9 +743,19 @@ async function pushOwnChanges(options: {
   const self = ctx.deviceId;
   const { manifest, etag } = await readManifest(config, self, request);
   const firstSync = !manifest || manifest.snapshotSeq <= 0;
-  const delta = firstSync
-    ? { data: emptyDelta(), outbox: await readOutboxRefs(db) }
-    : await collectDelta(db);
+  let delta: DeltaBundle;
+  if (firstSync) {
+    // 首次同步上传全量快照，快照覆盖所有数据，因此可以清空整个 outbox
+    const refs = await readOutboxRefs(db);
+    delta = {
+      data: emptyDelta(),
+      outbox: refs,
+      clearable: refs,
+      unsupported: [],
+    };
+  } else {
+    delta = await collectDelta(db);
+  }
   const deltaContent = hasDelta(delta.data);
 
   if (firstSync || !manifest) {
@@ -724,16 +790,19 @@ async function pushOwnChanges(options: {
       pushedChanges: 0,
       snapshotUploaded: true,
       uploadedBytes: textBytes(body),
+      unsupportedRefs: 0,
     };
   }
 
   if (!deltaContent) {
-    await clearOutbox(db, delta.outbox);
+    await clearOutbox(db, delta.clearable);
+    await markOutboxUnsupported(db, delta.unsupported);
     return {
       pushed: false,
       pushedChanges: 0,
       snapshotUploaded: false,
       uploadedBytes: 0,
+      unsupportedRefs: delta.unsupported.length,
     };
   }
 
@@ -760,7 +829,8 @@ async function pushOwnChanges(options: {
   );
   if (!isOk(manifestPut.status)) throw httpError(manifestPut.status);
 
-  await clearOutbox(db, delta.outbox);
+  await clearOutbox(db, delta.clearable);
+  await markOutboxUnsupported(db, delta.unsupported);
   let uploadedBytes = textBytes(body);
   let snapshotUploaded = false;
 
@@ -805,6 +875,7 @@ async function pushOwnChanges(options: {
     pushedChanges: 1,
     snapshotUploaded,
     uploadedBytes,
+    unsupportedRefs: delta.unsupported.length,
   };
 }
 
@@ -913,6 +984,7 @@ export async function syncIncremental(
       legacyImported,
       downloadedBytes,
       uploadedBytes: push.uploadedBytes,
+      unsupportedRefs: push.unsupportedRefs,
     };
   } catch (error) {
     const code =
@@ -924,4 +996,92 @@ export async function syncIncremental(
     await markSyncState(options.db, options.ctx.now, code);
     throw error;
   }
+}
+
+export interface SnapshotRebuildResult {
+  uploadedBytes: number;
+  seq: number;
+  snapshotAt: number;
+  clearedOutbox: number;
+}
+
+/**
+ * 强制上传一份完整快照。
+ *
+ * 用于补传「历史数据从未进入 outbox」的情况（旧版本写入、批量导入、迁移补数据）。
+ * 关键点：manifest 的 snapshotSeq/latestSeq 必须**向前**推进，
+ * 如果重写成 1，已经 appliedSeq>=1 的对端会认为快照已读，永远不再下载。
+ */
+export async function rebuildSnapshot(
+  options: IncrementalSyncOptions,
+): Promise<SnapshotRebuildResult> {
+  const config = normalizeWebDavConfig(options.config);
+  assertWebDavConfig(config);
+  await ensureRemoteFolder(config, options.request);
+  await ensureRegistry(config, options.ctx, options.request);
+
+  const self = options.ctx.deviceId;
+  // 先记录 outbox：导出之后才写入的改动会保留下来，下次同步继续上传
+  const pending = await readOutboxRefs(options.db);
+  const bundle = await exportBundle(options.db, options.ctx, {
+    includeDeletedTags: true,
+  });
+  const body = await encodeWebDavPayload(bundle, config.passphrase);
+
+  const put = await putText(snapshotUrl(config, self), body, options.request);
+  if (!isOk(put.status)) throw httpError(put.status);
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { manifest, etag } = await readManifest(
+      config,
+      self,
+      options.request,
+    );
+    const base = Math.max(
+      Number(manifest?.latestSeq ?? 0),
+      Number(manifest?.snapshotSeq ?? 0),
+    );
+    const seq = base + 1;
+    const nextManifest: DeviceManifest = {
+      format: MANIFEST_FORMAT,
+      version: 1,
+      deviceId: self,
+      appVersion: options.ctx.appVersion,
+      snapshotSeq: seq,
+      latestSeq: seq,
+      snapshotAt: options.ctx.now,
+      changesBytes: 0,
+      updatedAt: options.ctx.now,
+    };
+    const manifestPut = await putText(
+      manifestUrl(config, self),
+      JSON.stringify(nextManifest),
+      options.request,
+      etag,
+    );
+    if (!isOk(manifestPut.status)) {
+      if (manifestPut.status === 412 && attempt < 2) continue;
+      throw httpError(manifestPut.status);
+    }
+
+    for (let index = 1; index < seq; index += 1) {
+      await deleteFile(changeUrl(config, self, index), options.request);
+    }
+    // 快照已包含全部数据，outbox 可以清空
+    await clearOutbox(options.db, pending);
+    const uploadedBytes = textBytes(body);
+    await markSyncState(options.db, options.ctx.now, null, {
+      uploadedBytes,
+      downloadedBytes: 0,
+    });
+
+    return {
+      uploadedBytes,
+      seq,
+      snapshotAt: options.ctx.now,
+      clearedOutbox: pending.length,
+    };
+  }
+
+  throw new SyncError('SYNC_CONFLICT');
 }

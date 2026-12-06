@@ -228,6 +228,16 @@ const settings = {
   syncTesting: 'Connecting…',
   syncNow: 'Sync now',
   syncing: 'Syncing…',
+  syncSnapshot: 'Rebuild snapshot',
+  syncSnapshotUploading: 'Uploading snapshot…',
+  syncSnapshotConfirmTitle: 'Rebuild cloud snapshot',
+  syncSnapshotConfirmContent:
+    'Packages all local data into a new remote snapshot so other devices merge it on their next sync. Use it to backfill history or fix a stuck sync.',
+  syncSnapshotConfirmAction: 'Upload',
+  syncSnapshotDone:
+    'Uploaded a full snapshot ({size}); other devices will merge it on their next sync.',
+  syncUnsupported:
+    '; {count} change(s) cannot be uploaded by this version and stay queued.',
   syncTestOk: 'Connected. No sync file on the remote yet.',
   syncTestOkFile: 'Connected. Remote sync file found.',
   syncDoneNoop: 'Already up to date.',

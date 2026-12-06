@@ -21,6 +21,7 @@ import {
 } from '../src/data/services/noteService';
 import { exportBundle } from '../src/data/transfer/exportImport';
 import {
+  rebuildSnapshot,
   syncIncremental,
   testIncrementalWebDav,
 } from '../src/data/transfer/incrementalSync';
@@ -481,5 +482,79 @@ describe('incremental WebDAV sync', () => {
     expect(await listNoteGroups(deviceB)).toHaveLength(0);
     expect((await listNotes(deviceB))[0]?.group_id).toBeNull();
     expect((await listNotes(deviceB))[0]?.id).toBe(note.id);
+  });
+
+  it('keeps outbox refs this version cannot pack instead of dropping them', async () => {
+    const server = new FakeWebDav();
+    const { db: deviceA } = await openTestDb('dev-a');
+    await sync(deviceA, 'dev-a', T0 + 1_000, server);
+
+    await createTask(deviceA, ctxAt(T0 + 2_000, { deviceId: 'dev-a' }), {
+      title: '正常任务',
+    });
+    // 模拟新版本写入、当前版本还不认识的同步条目
+    await deviceA.write((tx) =>
+      tx.exec(
+        `INSERT INTO outbox (id, kind, ref_id, created_at) VALUES (?,?,?,?)`,
+        ['entity:future:thing', 'entity', 'future:thing', T0 + 2_500],
+      ),
+    );
+
+    const result = await sync(deviceA, 'dev-a', T0 + 3_000, server);
+    expect(result.pushed).toBe(true);
+    expect(result.unsupportedRefs).toBe(1);
+
+    const rows = await deviceA.read((tx) =>
+      tx.all<{ id: string; attempts: number; last_error: string | null }>(
+        'SELECT id, attempts, last_error FROM outbox',
+      ),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: 'entity:future:thing',
+      attempts: 1,
+      last_error: 'SYNC_REF_UNSUPPORTED',
+    });
+  });
+
+  it('rebuilds a forward snapshot so peers re-merge history', async () => {
+    const server = new FakeWebDav();
+    const { db: deviceA } = await openTestDb('dev-a');
+    const { db: deviceB } = await openTestDb('dev-b');
+    await createTask(deviceA, ctxAt(T0, { deviceId: 'dev-a' }), {
+      title: '已有任务',
+    });
+    await sync(deviceA, 'dev-a', T0 + 1_000, server);
+    await sync(deviceB, 'dev-b', T0 + 2_000, server);
+
+    // 历史数据：直接落库、没有进过 outbox，增量推送永远带不上
+    const historical = await createNote(deviceA, null, 'blue', T0 + 3_000);
+    await deviceA.write((tx) => tx.exec('DELETE FROM outbox'));
+
+    const rebuilt = await rebuildSnapshot({
+      db: deviceA,
+      ctx: ctxAt(T0 + 4_000, { deviceId: 'dev-a' }),
+      config: CONFIG,
+      request: server.request,
+    });
+    expect(rebuilt.seq).toBe(2);
+    expect(rebuilt.clearedOutbox).toBe(0);
+    expect(server.manifest('dev-a')).toMatchObject({
+      snapshotSeq: 2,
+      latestSeq: 2,
+    });
+
+    server.requests.length = 0;
+    const pulled = await sync(deviceB, 'dev-b', T0 + 5_000, server);
+    expect(pulled.pulled).toBe(true);
+    expect(server.countMethodFor('GET', 'snapshot.json')).toBe(1);
+    expect((await listNotes(deviceB)).map((row) => row.id)).toEqual([
+      historical.id,
+    ]);
+
+    // 合并完成后不应反复下载同一份快照
+    server.requests.length = 0;
+    await sync(deviceB, 'dev-b', T0 + 6_000, server);
+    expect(server.countMethodFor('GET', 'snapshot.json')).toBe(0);
   });
 });

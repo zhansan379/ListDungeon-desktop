@@ -7,9 +7,11 @@ import {
   type WebDavSyncState,
 } from '@/data/transfer/webdavSync';
 import {
+  rebuildSnapshot,
   syncIncremental,
   testIncrementalWebDav,
   type IncrementalSyncResult,
+  type SnapshotRebuildResult,
 } from '@/data/transfer/incrementalSync';
 import { makeCommandContext } from './appContext';
 import { getDatabase } from './db';
@@ -88,6 +90,30 @@ export function runWebDavSync(): Promise<IncrementalSyncResult> {
     syncPromise = null;
   });
   return syncPromise;
+}
+
+let snapshotPromise: Promise<SnapshotRebuildResult> | null = null;
+
+async function performSnapshotRebuild(): Promise<SnapshotRebuildResult> {
+  // 与普通同步串行，避免两边同时改 manifest 撞 412
+  if (syncPromise) await syncPromise.catch(() => undefined);
+  const config = readWebDavConfig();
+  const db = await getDatabase();
+  return rebuildSnapshot({
+    db,
+    ctx: makeCommandContext(),
+    config,
+    request: (init) => webdavRequest(init, config),
+  });
+}
+
+/** 补传历史数据：把本机全部数据打包成一份新快照推到远端。 */
+export function rebuildWebDavSnapshot(): Promise<SnapshotRebuildResult> {
+  if (snapshotPromise) return snapshotPromise;
+  snapshotPromise = performSnapshotRebuild().finally(() => {
+    snapshotPromise = null;
+  });
+  return snapshotPromise;
 }
 
 export async function loadWebDavSyncState(): Promise<WebDavSyncState> {
