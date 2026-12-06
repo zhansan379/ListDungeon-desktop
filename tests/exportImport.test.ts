@@ -3,16 +3,30 @@ import {
   createCard,
   createDeck,
   getMemoryState,
+  markCardKnown,
   recordReview,
   toggleCardFavorite,
 } from '../src/data/commands/skillCommands';
-import { completeTask, createTask } from '../src/data/commands/taskCommands';
+import {
+  completeTask,
+  createTask,
+  undoTaskComplete,
+} from '../src/data/commands/taskCommands';
 import {
   recordFocusBreak,
   recordFocusSession,
 } from '../src/data/commands/focusCommands';
 import { readTodaySummary } from '../src/data/services/statsService';
-import { listTaskTags, createTaskTag } from '../src/data/services/tagService';
+import {
+  createTaskTag,
+  deleteTaskTag,
+  listTaskTags,
+  setTaskTagColor,
+} from '../src/data/services/tagService';
+import {
+  readSettings,
+  writeSettings,
+} from '../src/data/services/settingsService';
 import {
   exportBundle,
   importBundle,
@@ -267,5 +281,174 @@ describe('export / import', () => {
         }),
       ),
     ).toThrow('IMPORT_SCHEMA_UNSUPPORTED:99');
+  });
+
+  it('fills missing tables with empty arrays so callers can read length', () => {
+    const parsed = parseBundle(
+      JSON.stringify({
+        format: 'listdungeon.export',
+        schemaVersion: SCHEMA_VERSION,
+        data: {},
+      }),
+    );
+    expect(parsed.data.task).toEqual([]);
+    expect(parsed.data.card).toEqual([]);
+    expect(parsed.data.note).toEqual([]);
+  });
+
+  it('rescues event seq conflicts when restoring a backup after clearing data', async () => {
+    const { db: source } = await openTestDb('dev-test');
+    const oldTask = await createTask(source, ctxAt(), { title: '旧任务' });
+    await completeTask(source, ctxAt(T0 + 1_000), { taskId: oldTask.id });
+    const parsed = parseBundle(
+      serializeBundle(await exportBundle(source, ctxAt(T0 + 2_000))),
+    );
+
+    // 清空数据后设备号保留，新事件又从 seq=1 开始
+    const { db: target } = await openTestDb('dev-test');
+    const newTask = await createTask(target, ctxAt(T0 + 10_000), {
+      title: '新任务',
+    });
+    await completeTask(target, ctxAt(T0 + 11_000), { taskId: newTask.id });
+
+    const summary = await importBundle(target, parsed);
+    expect(summary.eventsAdded).toBe(1);
+
+    const counts = await target.read(async (tx) => ({
+      total: await tx.get<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM action_event',
+      ),
+      duplicates: await tx.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM (
+           SELECT device_id, seq FROM action_event
+           GROUP BY device_id, seq HAVING COUNT(*) > 1
+         )`,
+      ),
+    }));
+    expect(counts.total?.n).toBe(2);
+    expect(counts.duplicates?.n).toBe(0);
+  });
+
+  it('keeps markCardKnown and FSRS learning state instead of rebuilding them', async () => {
+    const { db: source } = await openTestDb('dev-a');
+    const deck = await createDeck(source, ctxAt(), { name: '调度' });
+    const knownCard = await createCard(source, ctxAt(), {
+      deckId: deck.id,
+      front: '熟识卡',
+      back: 'b',
+    });
+    const learningCard = await createCard(source, ctxAt(), {
+      deckId: deck.id,
+      front: '学习卡',
+      back: 'b',
+    });
+    await recordReview(source, ctxAt(T0 + 1_000), {
+      cardId: knownCard.id,
+      rating: 'good',
+    });
+    const knownAt = T0 + 2 * DAY;
+    const known = await markCardKnown(source, ctxAt(knownAt), knownCard.id);
+    await recordReview(source, ctxAt(T0 + 3_000), {
+      cardId: learningCard.id,
+      rating: 'hard',
+    });
+
+    const parsed = parseBundle(
+      serializeBundle(await exportBundle(source, ctxAt(T0 + 3 * DAY))),
+    );
+    const { db: target } = await openTestDb('dev-b');
+    await importBundle(target, parsed);
+
+    const knownState = await getMemoryState(target, knownCard.id);
+    const learningState = await getMemoryState(target, learningCard.id);
+    expect(knownState?.due_at).toBe(known.dueAt);
+    expect(knownState?.last_interval_days).toBe(180);
+    expect(learningState?.fsrs_state).toBe(1);
+  });
+
+  it('propagates a reversed completion to a device that already has it active', async () => {
+    const { db: source } = await openTestDb('dev-a');
+    const task = await createTask(source, ctxAt(), { title: '撤销' });
+    await completeTask(source, ctxAt(T0 + 1_000), { taskId: task.id });
+    const first = parseBundle(
+      serializeBundle(await exportBundle(source, ctxAt(T0 + 2_000))),
+    );
+
+    const { db: target } = await openTestDb('dev-b');
+    await importBundle(target, first);
+
+    await undoTaskComplete(source, ctxAt(T0 + 3_000), { taskId: task.id });
+    const second = parseBundle(
+      serializeBundle(await exportBundle(source, ctxAt(T0 + 4_000))),
+    );
+    await importBundle(target, second);
+
+    const completion = await target.read((tx) =>
+      tx.get<{ reversed_at: number | null; reverse_event_id: string | null }>(
+        'SELECT reversed_at, reverse_event_id FROM task_completion',
+      ),
+    );
+    expect(completion?.reversed_at).not.toBeNull();
+    expect(completion?.reverse_event_id).toBeTruthy();
+  });
+
+  it('keeps newer local tag colors and does not resurrect deleted tags', async () => {
+    const { db: source } = await openTestDb('dev-a');
+    await createTaskTag(source, '共享标签', 'blue');
+    await createTaskTag(source, '已删标签', 'purple');
+    const parsed = parseBundle(
+      serializeBundle(await exportBundle(source, ctxAt(T0 + 1_000))),
+    );
+
+    const { db: target } = await openTestDb('dev-b');
+    await createTaskTag(target, '共享标签', 'blue');
+    await setTaskTagColor(target, '共享标签', 'purple');
+    await deleteTaskTag(target, '已删标签');
+
+    await importBundle(target, parsed);
+
+    const tags = await target.read((tx) =>
+      tx.all<{ name: string; color: string }>(
+        'SELECT name, color FROM task_tag ORDER BY name',
+      ),
+    );
+    expect(tags).toEqual([{ name: '共享标签', color: 'purple' }]);
+  });
+
+  it('carries learning settings only in file backups', async () => {
+    const { db: source } = await openTestDb('dev-a');
+    await writeSettings(source, {
+      new_card_daily_limit: 20,
+      review_limit_auto: false,
+      review_daily_limit: 40,
+      target_retention: 0.95,
+    });
+
+    const withSettings = await exportBundle(source, ctxAt(T0), {
+      includeSettings: true,
+    });
+    expect(withSettings.settings).toMatchObject({
+      dailyNewLimit: 20,
+      reviewDailyLimit: 40,
+      reviewLimitAuto: false,
+      targetRetention: 0.95,
+    });
+
+    const withoutSettings = await exportBundle(source, ctxAt(T0));
+    expect(withoutSettings.settings).toBeUndefined();
+
+    const { db: target } = await openTestDb('dev-b');
+    await importBundle(
+      target,
+      parseBundle(serializeBundle(withSettings)),
+      'merge',
+      { applySettings: true },
+    );
+    await expect(readSettings(target)).resolves.toMatchObject({
+      dailyNewLimit: 20,
+      reviewDailyLimit: 40,
+      reviewLimitAuto: false,
+      targetRetention: 0.95,
+    });
   });
 });

@@ -215,6 +215,9 @@ const settings = {
   importConfirmContent:
     'Will merge {tasks} tasks and {cards} cards. Duplicate records do not grant XP twice.',
   importConfirmAction: 'Import',
+  importSnapshotDone:
+    'Imported and uploaded a full snapshot ({size}); other devices will merge it on their next sync.',
+  importReloading: 'Import complete. Refreshing the interface…',
   chooseBackup: 'Choose a backup file…',
   generating: 'Generating backup…',
   saving: 'Save',

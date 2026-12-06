@@ -37,6 +37,11 @@ async function readDeletedTags(tx: RawSql): Promise<string[]> {
   }
 }
 
+/** 读取标签删除墓碑；导出/导入需要据此避免把已删标签复活。 */
+export async function readDeletedTaskTags(tx: RawSql): Promise<string[]> {
+  return readDeletedTags(tx);
+}
+
 /** 记录标签删除墓碑，让后续快照也能传播删除。 */
 export async function markTagDeleted(tx: RawSql, name: string): Promise<void> {
   const list = await readDeletedTags(tx);

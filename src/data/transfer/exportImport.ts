@@ -20,7 +20,18 @@ import type {
 import { rebuildDailyStats } from '../services/statsService';
 import { insertEvent, type CommandContext } from '../commands/common';
 import { REVIEW_INSERT_SQL, reviewInsertParams } from '../commands/reviewSql';
-import { ensureTagRows, markTagDeleted } from '../services/tagService';
+import {
+  ensureTagRows,
+  markTagDeleted,
+  readDeletedTaskTags,
+} from '../services/tagService';
+import {
+  readSettingsTx,
+  writeSettingsTx,
+  type AppSettings,
+  type SettingKey,
+  type SettingValue,
+} from '../services/settingsService';
 import { parseTaskTags } from '../../domain/taskMeta';
 
 export interface ExportBundle {
@@ -29,6 +40,10 @@ export interface ExportBundle {
   exportedAt: number;
   appVersion: string;
   deviceId: string;
+  /** 仅文件备份携带：学习计划设置；云同步按设备保留，不随包覆盖 */
+  settings?: AppSettings;
+  /** 仅文件备份携带：界面偏好（主题/语言/功能开关等），由平台层写入 */
+  prefs?: Record<string, string>;
   data: {
     task: TaskRow[];
     taskCompletion: TaskCompletionRow[];
@@ -60,26 +75,16 @@ export interface ImportSummary {
 export async function exportBundle(
   db: AppDatabase,
   ctx: CommandContext,
-  options: { includeDeletedTags?: boolean } = {},
+  options: {
+    includeDeletedTags?: boolean;
+    /** 文件备份才带上学习计划；云同步保持设备间独立 */
+    includeSettings?: boolean;
+  } = {},
 ): Promise<ExportBundle> {
   return db.read(async (tx) => {
-    const deleted = await tx.get<{ value: string }>(
-      'SELECT value FROM meta WHERE key = ?',
-      ['sync_deleted_tags'],
-    );
-    let deletedTaskTag: string[] = [];
-    if (deleted) {
-      try {
-        const parsed = JSON.parse(deleted.value) as unknown;
-        if (Array.isArray(parsed)) {
-          deletedTaskTag = parsed.filter(
-            (item): item is string => typeof item === 'string',
-          );
-        }
-      } catch {
-        deletedTaskTag = [];
-      }
-    }
+    const deletedTaskTag = options.includeDeletedTags
+      ? [...(await readDeletedTaskTags(tx))]
+      : [];
 
     return {
       format: 'listdungeon.export' as const,
@@ -87,6 +92,7 @@ export async function exportBundle(
       exportedAt: ctx.now,
       appVersion: ctx.appVersion,
       deviceId: ctx.deviceId,
+      settings: options.includeSettings ? await readSettingsTx(tx) : undefined,
       data: {
         task: await tx.all<TaskRow>(
           'SELECT * FROM task ORDER BY created_at ASC',
@@ -173,11 +179,37 @@ export function parseBundle(json: string): ExportBundle {
     'noteGroup',
     'note',
   ];
+  const data = parsed.data as Record<string, unknown>;
   for (const key of keys) {
-    const value = parsed.data[key];
-    if (value !== undefined && !Array.isArray(value)) {
+    const value = data[key];
+    if (value === undefined) {
+      // 旧备份可能没有后续版本新增的表；补空数组，避免调用方读 .length 崩溃
+      data[key] = [];
+      continue;
+    }
+    if (!Array.isArray(value)) {
       throw new Error(`IMPORT_DATA_INVALID:${key}`);
     }
+  }
+  if (
+    data.deletedTaskTag !== undefined &&
+    !Array.isArray(data.deletedTaskTag)
+  ) {
+    throw new Error('IMPORT_DATA_INVALID:deletedTaskTag');
+  }
+  if (
+    parsed.settings !== undefined &&
+    (typeof parsed.settings !== 'object' || parsed.settings === null)
+  ) {
+    throw new Error('IMPORT_DATA_INVALID:settings');
+  }
+  if (
+    parsed.prefs !== undefined &&
+    (typeof parsed.prefs !== 'object' ||
+      parsed.prefs === null ||
+      Array.isArray(parsed.prefs))
+  ) {
+    throw new Error('IMPORT_DATA_INVALID:prefs');
   }
 
   return parsed as ExportBundle;
@@ -232,6 +264,26 @@ async function importEvents(
 ): Promise<ImmutableImportResult> {
   let added = 0;
   let skipped = 0;
+  const seqCursors = new Map<string, number>();
+
+  /**
+   * 事件在同一设备内要求 (device_id, seq) 唯一，但设备号会跨「清空数据」
+   * 保留，清空后新事件又会从 seq=1 开始。恢复旧备份时必须给冲突的
+   * 历史事件重新编号，否则整次导入会被唯一索引回滚。
+   */
+  const takeFreeSeq = async (deviceId: string): Promise<number> => {
+    let cursor = seqCursors.get(deviceId);
+    if (cursor === undefined) {
+      const row = await tx.get<{ seq: number | null }>(
+        'SELECT MAX(seq) AS seq FROM action_event WHERE device_id = ?',
+        [deviceId],
+      );
+      cursor = Number(row?.seq ?? 0);
+    }
+    cursor += 1;
+    seqCursors.set(deviceId, cursor);
+    return cursor;
+  };
 
   for (const event of events) {
     const existing = await tx.get<{ found: number }>(
@@ -242,7 +294,16 @@ async function importEvents(
       skipped += 1;
       continue;
     }
-    await insertEvent(tx, event);
+
+    let seq = Number(event.seq);
+    if (!Number.isFinite(seq)) seq = 0;
+    const seqOwner = await tx.get<{ event_id: string }>(
+      'SELECT event_id FROM action_event WHERE device_id = ? AND seq = ?',
+      [event.device_id, seq],
+    );
+    if (seqOwner) seq = await takeFreeSeq(event.device_id);
+
+    await insertEvent(tx, { ...event, seq });
     added += 1;
   }
 
@@ -280,11 +341,27 @@ async function importCompletions(
   let skipped = 0;
 
   for (const completion of completions) {
-    const existing = await tx.get<{ id: string }>(
-      'SELECT id FROM task_completion WHERE id = ?',
-      [completion.id],
-    );
+    const existing = await tx.get<{
+      id: string;
+      reversed_at: number | null;
+    }>('SELECT id, reversed_at FROM task_completion WHERE id = ?', [
+      completion.id,
+    ]);
     if (existing) {
+      // 完成记录本身不可变，但「撤销」会补写 reversed_at；否则已同步过
+      // 完成记录的设备会一直把它当成有效完成，撤销操作无法传播。
+      if (existing.reversed_at === null && completion.reversed_at !== null) {
+        await tx.exec(
+          `UPDATE task_completion
+           SET reversed_at = ?, reverse_event_id = ?
+           WHERE id = ?`,
+          [
+            completion.reversed_at,
+            completion.reverse_event_id ?? null,
+            completion.id,
+          ],
+        );
+      }
       skipped += 1;
       continue;
     }
@@ -340,25 +417,25 @@ async function importFocusSessions(
        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         session.id,
-        session.task_id,
-        session.task_title,
+        session.task_id ?? null,
+        session.task_title ?? '',
         session.tags ?? '[]',
-        session.mode,
-        session.planned_ms,
-        session.started_at,
-        session.ended_at,
-        session.duration_ms,
+        session.mode ?? 'countdown',
+        Number(session.planned_ms ?? 0),
+        Number(session.started_at ?? 0),
+        Number(session.ended_at ?? 0),
+        Number(session.duration_ms ?? 0),
         session.segments ?? '[]',
-        session.local_date,
-        session.tz,
-        session.completed,
-        session.overtime_ms ?? 0,
-        session.suggested_break_ms ?? 0,
-        session.created_at,
-        session.updated_at,
-        session.updated_by,
-        session.deleted_at,
-        session.rev,
+        session.local_date ?? '',
+        session.tz ?? '',
+        Number(session.completed ?? 0),
+        Number(session.overtime_ms ?? 0),
+        Number(session.suggested_break_ms ?? 0),
+        Number(session.created_at ?? 0),
+        Number(session.updated_at ?? 0),
+        session.updated_by ?? '',
+        session.deleted_at ?? null,
+        Number(session.rev ?? 1),
       ],
     );
     added += 1;
@@ -391,21 +468,21 @@ async function importFocusBreaks(
        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         item.id,
-        item.task_id,
-        item.task_title,
-        item.suggested_ms,
-        item.planned_ms,
-        item.actual_ms,
-        item.started_at,
-        item.ended_at,
-        item.local_date,
-        item.tz,
-        item.completed,
-        item.created_at,
-        item.updated_at,
-        item.updated_by,
-        item.deleted_at,
-        item.rev,
+        item.task_id ?? null,
+        item.task_title ?? '',
+        Number(item.suggested_ms ?? 0),
+        Number(item.planned_ms ?? 0),
+        Number(item.actual_ms ?? 0),
+        Number(item.started_at ?? 0),
+        Number(item.ended_at ?? 0),
+        item.local_date ?? '',
+        item.tz ?? '',
+        Number(item.completed ?? 0),
+        Number(item.created_at ?? 0),
+        Number(item.updated_at ?? 0),
+        item.updated_by ?? '',
+        item.deleted_at ?? null,
+        Number(item.rev ?? 1),
       ],
     );
     added += 1;
@@ -419,20 +496,36 @@ async function importEntities(
   data: ExportBundle['data'],
 ): Promise<number> {
   let updated = 0;
+  const deletedTags = new Set(await readDeletedTaskTags(tx));
 
   for (const tag of data.taskTag ?? []) {
     const name = String(tag.name ?? '').trim();
-    if (!name) continue;
-    await tx.exec(
-      `INSERT OR REPLACE INTO task_tag (name, color, created_at, updated_at)
-       VALUES (?,?,?,?)`,
-      [
-        name,
-        tag.color ?? '',
-        tag.created_at ?? Date.now(),
-        tag.updated_at ?? Date.now(),
-      ],
+    // 本地已经删掉的标签不要被旧备份复活
+    if (!name || deletedTags.has(name)) continue;
+    const local = await tx.get<{ updated_at: number }>(
+      'SELECT updated_at FROM task_tag WHERE name = ?',
+      [name],
     );
+    const remoteUpdatedAt = Number(tag.updated_at ?? 0);
+    // 标签颜色按 updated_at 走 LWW，避免旧备份把新颜色改回去
+    if (local && remoteUpdatedAt <= local.updated_at) continue;
+    if (local) {
+      await tx.exec(
+        `UPDATE task_tag SET color = ?, updated_at = ? WHERE name = ?`,
+        [tag.color ?? '', remoteUpdatedAt, name],
+      );
+    } else {
+      await tx.exec(
+        `INSERT INTO task_tag (name, color, created_at, updated_at)
+         VALUES (?,?,?,?)`,
+        [
+          name,
+          tag.color ?? '',
+          Number(tag.created_at ?? Date.now()),
+          remoteUpdatedAt || Date.now(),
+        ],
+      );
+    }
   }
 
   const importedTags = new Set<string>();
@@ -530,7 +623,12 @@ async function importEntities(
     updated += 1;
   }
 
-  await ensureTagRows(tx, [...importedTags], Date.now());
+  // 只补登记没有墓碑的标签，避免任务上的历史标签把已删标签重新拉回来
+  await ensureTagRows(
+    tx,
+    [...importedTags].filter((name) => !deletedTags.has(name)),
+    Date.now(),
+  );
 
   for (const step of data.taskStep ?? []) {
     if (await localWins(tx, 'task_step', step)) continue;
@@ -676,18 +774,24 @@ async function importMemoryStates(
  * 合并导入：
  * - 事件与复习记录按主键求并集（不可变）
  * - 任务/牌组/卡片按 updated_at + updated_by 做 LWW
- * - 完成后由复习记录重算记忆状态，由事件重算每日统计
+ * - 记忆状态以导出包里的 memory_state 为准；只有「有复习但缺状态」的
+ *   旧包才用复习记录补建，避免覆盖 markCardKnown / FSRS 学习状态
+ * - 每日统计由事件重算
  */
 export async function importBundle(
   db: AppDatabase,
   bundle: ExportBundle,
   mode: 'merge' | 'replace' = 'merge',
+  options: { applySettings?: boolean } = {},
 ): Promise<ImportSummary> {
   if (bundle.format !== 'listdungeon.export') {
     throw new Error('IMPORT_FORMAT_INVALID');
   }
   if (bundle.schemaVersion > SCHEMA_VERSION) {
     throw new Error(`IMPORT_SCHEMA_UNSUPPORTED:${bundle.schemaVersion}`);
+  }
+  if (!bundle.data || typeof bundle.data !== 'object') {
+    throw new Error('IMPORT_DATA_MISSING');
   }
 
   return db.write(async (tx) => {
@@ -712,15 +816,6 @@ export async function importBundle(
 
     const events = await importEvents(tx, bundle.data.actionEvent ?? []);
     const reviews = await importReviews(tx, bundle.data.review ?? []);
-    await tx.exec(
-      `UPDATE action_event
-       SET deck_id = (
-         SELECT c.deck_id
-         FROM review r JOIN card c ON c.id = r.card_id
-         WHERE r.id = action_event.source_id
-       )
-       WHERE source_type = 'review' AND deck_id IS NULL`,
-    );
     const completions = await importCompletions(
       tx,
       bundle.data.taskCompletion ?? [],
@@ -731,6 +826,16 @@ export async function importBundle(
       bundle.data.focusBreak ?? [],
     );
     const entitiesUpdated = await importEntities(tx, bundle.data);
+    // 必须在卡片/牌组导入之后补 deck_id，否则全新恢复时 JOIN 不到卡片
+    await tx.exec(
+      `UPDATE action_event
+       SET deck_id = (
+         SELECT c.deck_id
+         FROM review r JOIN card c ON c.id = r.card_id
+         WHERE r.id = action_event.source_id
+       )
+       WHERE source_type = 'review' AND deck_id IS NULL`,
+    );
     await importMemoryStates(tx, bundle.data.memoryState ?? []);
 
     for (const name of bundle.data.deletedTaskTag ?? []) {
@@ -740,7 +845,11 @@ export async function importBundle(
       await markTagDeleted(tx, value);
     }
 
-    await rebuildMemoryStates(tx);
+    if (options.applySettings && bundle.settings) {
+      await applyImportedSettings(tx, bundle.settings);
+    }
+
+    await ensureMissingMemoryStates(tx);
     await rebuildDailyStats(tx);
 
     return {
@@ -758,10 +867,45 @@ export async function importBundle(
   });
 }
 
-/** 由复习记录重建每张卡的物化记忆状态。 */
-export async function rebuildMemoryStates(tx: RawSql): Promise<void> {
+async function applyImportedSettings(
+  tx: RawSql,
+  settings: AppSettings,
+): Promise<void> {
+  const clamp = (value: number, min: number, max: number): number =>
+    Math.min(max, Math.max(min, Math.round(value)));
+
+  const patch: Partial<Record<SettingKey, SettingValue>> = {};
+  if (Number.isFinite(settings.dailyNewLimit)) {
+    patch.new_card_daily_limit = clamp(settings.dailyNewLimit, 0, 100);
+  }
+  if (Number.isFinite(settings.reviewDailyLimit)) {
+    patch.review_daily_limit = clamp(settings.reviewDailyLimit, 0, 1000);
+  }
+  if (typeof settings.reviewLimitAuto === 'boolean') {
+    patch.review_limit_auto = settings.reviewLimitAuto;
+  }
+  if (Number.isFinite(settings.targetRetention)) {
+    patch.target_retention = Math.min(
+      0.99,
+      Math.max(0.5, settings.targetRetention),
+    );
+  }
+  await writeSettingsTx(tx, patch);
+}
+
+/**
+ * 只为「有复习记录但完全没有 memory_state」的卡片补建状态。
+ * 这是旧备份的兜底路径；正常导入以 memory_state 为准，避免把
+ * markCardKnown、FSRS Learning 状态、手工移出学习池等覆盖掉。
+ */
+export async function ensureMissingMemoryStates(tx: RawSql): Promise<void> {
   const reviews = await tx.all<ReviewRow>(
-    'SELECT * FROM review ORDER BY card_id ASC, reviewed_at ASC, id ASC',
+    `SELECT r.* FROM review r
+     JOIN card c ON c.id = r.card_id
+     WHERE NOT EXISTS (
+       SELECT 1 FROM memory_state m WHERE m.card_id = r.card_id
+     )
+     ORDER BY r.card_id ASC, r.reviewed_at ASC, r.id ASC`,
   );
 
   const last = new Map<string, ReviewRow>();
@@ -793,21 +937,7 @@ export async function rebuildMemoryStates(tx: RawSql): Promise<void> {
          updated_at, first_reviewed_at, first_review_local_date, in_study_pool,
          fsrs_state, fsrs_lapses, fsrs_last_review
        ) VALUES (?,?,?,?,?,?,?,?,NULL,?,?,?,1,?,?,?)
-       ON CONFLICT(card_id) DO UPDATE SET
-         last_interval_days = excluded.last_interval_days,
-         due_at = excluded.due_at,
-         schedule_id = excluded.schedule_id,
-         last_rating = excluded.last_rating,
-         review_count = excluded.review_count,
-         stability = excluded.stability,
-         difficulty = excluded.difficulty,
-         fsrs_state = excluded.fsrs_state,
-         fsrs_lapses = excluded.fsrs_lapses,
-         fsrs_last_review = excluded.fsrs_last_review,
-         updated_at = excluded.updated_at,
-         first_reviewed_at = excluded.first_reviewed_at,
-         first_review_local_date = excluded.first_review_local_date,
-         in_study_pool = memory_state.in_study_pool`,
+       ON CONFLICT(card_id) DO NOTHING`,
       [
         cardId,
         review.scheduled_interval_days ?? 0,
