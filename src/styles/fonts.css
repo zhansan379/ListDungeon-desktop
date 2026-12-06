@@ -11,6 +11,20 @@
   font-display: swap;
 }
 
+/**
+ * 像素字体只有常规字重，全局又关掉了 font-synthesis，
+ * 所以 <b>/font-weight: 700 一直没有效果。
+ * 这里补上同作者的算法粗体（缝合粗像素字体），按常规字重的字符集裁剪，
+ * 让 700 走真字体而不是浏览器伪粗体。
+ */
+@font-face {
+  font-family: 'Fusion Pixel';
+  src: url('../assets/fonts/FusionBoldPixel-12px-subset.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @font-face {
   font-family: 'Inter';
   src: url('../assets/fonts/Inter-subset.woff2') format('woff2');

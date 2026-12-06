@@ -1276,6 +1276,8 @@ onUnmounted(() => {
   /* 保留粘贴文本里的换行，避免 500KB 文本被折成一段后触发超慢的行布局。 */
   white-space: pre-wrap;
   outline: none;
+  /* 粗体走 fonts.css 里的缝合粗像素字体；像素字体没有斜体文件，这里放开合成斜体。 */
+  font-synthesis: style;
 }
 
 .note-editor.is-empty::before {

@@ -878,6 +878,8 @@ onBeforeUnmount(() => {
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+  /* 与 NoteCanvas 一致：粗体用真字重，斜体靠合成。 */
+  font-synthesis: style;
 }
 
 .note-free-body.is-empty::before {
