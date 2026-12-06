@@ -25,7 +25,6 @@ const props = defineProps<{
   breakMs: number;
   focusMinutes: number;
   clock: string;
-  status: string;
   progress: number;
   showRing: boolean;
   error: string;
@@ -311,8 +310,6 @@ defineExpose({ openSwitch, requestComplete });
         </span>
       </div>
       <div class="widget-focus-controls">
-        <div class="widget-focus-status">{{ status }}</div>
-
         <div class="widget-focus-actions">
           <button
             type="button"
@@ -637,17 +634,42 @@ defineExpose({ openSwitch, requestComplete });
 }
 
 .widget-focus-clock.is-flow {
-  color: var(--wg-accent);
+  /* From Uiverse.io by mrhyddenn - https://uiverse.io/mrhyddenn/new-walrus-45
+     MIT License, Copyright (c) mrhyddenn */
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background-image: conic-gradient(
+    from var(--widget-flow-angle),
+    #6359f8,
+    #9c32e2,
+    #f36896,
+    #ff0b0b,
+    #ff5500,
+    #ff9500,
+    #ffb700,
+    #f5ffab,
+    #6359f8
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.4));
+  animation: widget-flow-spin 24s linear infinite;
+}
+
+@property --widget-flow-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes widget-flow-spin {
+  to {
+    --widget-flow-angle: 360deg;
+  }
 }
 
 .widget-focus-clock.is-long {
   font-size: var(--ld-fs-hero);
-}
-
-.widget-focus-status {
-  font-size: var(--ld-fs-caption);
-  letter-spacing: 1px;
-  color: var(--wg-muted);
 }
 
 .widget-focus-actions {

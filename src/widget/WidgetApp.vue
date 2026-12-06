@@ -522,7 +522,6 @@ onUnmounted(() => {
         :break-ms="focusBreakMs"
         :focus-minutes="focusMinutes"
         :clock="focusClock"
-        :status="focusStatus"
         :progress="focusProgress"
         :show-ring="showFocusRing"
         :error="actionError"

@@ -122,16 +122,14 @@ const statusText = computed(() => {
   if (!active.value) return '';
   if (!running.value) return t('focus.page.paused');
   if (phase.value === 'break') return t('focus.page.onBreak');
-  if (isFlow.value) return labels.value.flowing;
+  if (isFlow.value) return '';
   return t('focus.page.running');
 });
 
 const metaText = computed(() => {
   if (view.value === 'flow') {
-    return t('focus.page.focusProgress', {
+    return t('focus.page.focusElapsed', {
       duration: formatFocusDuration(elapsedMs.value),
-      flow: labels.value.flow,
-      overtime: formatClock(overtimeMs.value),
     });
   }
   if (view.value === 'break') {
@@ -518,11 +516,7 @@ onUnmounted(() => {
         {{ clock }}
       </div>
 
-      <div v-if="view === 'flow'" class="focus-flow-label">
-        {{ labels.flow }}
-      </div>
-
-      <div v-else class="focus-progress">
+      <div v-if="view !== 'flow'" class="focus-progress">
         <div
           class="focus-progress-fill"
           :style="{ transform: `scaleX(${progress / 100})` }"
@@ -530,7 +524,7 @@ onUnmounted(() => {
       </div>
 
       <div class="focus-status">
-        <span>{{ statusText }}</span>
+        <span v-if="statusText">{{ statusText }}</span>
         <span v-if="metaText" class="focus-meta">{{ metaText }}</span>
       </div>
 
@@ -856,14 +850,39 @@ onUnmounted(() => {
 }
 
 .focus-clock.is-flow {
-  color: #f5ffab;
+  /* From Uiverse.io by mrhyddenn - https://uiverse.io/mrhyddenn/new-walrus-45
+     MIT License, Copyright (c) mrhyddenn */
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background-image: conic-gradient(
+    from var(--focus-flow-angle),
+    #6359f8,
+    #9c32e2,
+    #f36896,
+    #ff0b0b,
+    #ff5500,
+    #ff9500,
+    #ffb700,
+    #f5ffab,
+    #6359f8
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  text-shadow: none;
+  filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.42));
+  animation: focus-flow-spin 24s linear infinite;
 }
 
-.focus-flow-label {
-  margin-top: -6px;
-  font-size: var(--ld-fs-caption);
-  letter-spacing: 4px;
-  color: #f5ffab;
+@property --focus-flow-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes focus-flow-spin {
+  to {
+    --focus-flow-angle: 360deg;
+  }
 }
 
 .focus-progress {

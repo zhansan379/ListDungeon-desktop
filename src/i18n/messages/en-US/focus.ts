@@ -9,7 +9,7 @@ const focus = {
     paused: 'Paused',
     onBreak: 'On break',
     running: 'Running',
-    focusProgress: 'Focused {duration} · {flow} {overtime}',
+    focusElapsed: 'Focused {duration} this round',
     breakPlanned: 'Break: {duration}',
     overtimeNote: ' (incl. {flow} {time})',
     endFocusTitle: 'End focus',

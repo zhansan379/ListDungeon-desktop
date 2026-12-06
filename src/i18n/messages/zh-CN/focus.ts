@@ -9,7 +9,7 @@ const focus = {
     paused: '已暂停',
     onBreak: '休息中',
     running: '进行中',
-    focusProgress: '本轮已专注 {duration} · {flow} {overtime}',
+    focusElapsed: '本轮已专注 {duration}',
     breakPlanned: '本次休息 {duration}',
     overtimeNote: '（其中{flow} {time}）',
     endFocusTitle: '结束专注',
