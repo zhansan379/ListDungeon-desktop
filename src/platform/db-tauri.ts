@@ -63,3 +63,15 @@ export function createTauriDriver(name: string): SqlDriver {
 export function tauriDatabaseBytes(name: string): Promise<number> {
   return invoke<number>('db_bytes', { name });
 }
+
+/**
+ * 迁移前备份：Rust 侧用 VACUUM INTO 生成一致性快照（含 WAL 里未落盘的部分），
+ * 返回备份文件的绝对路径；备份失败会抛错，迁移随之中止。
+ */
+export function tauriDatabaseBackup(
+  name: string,
+  fromVersion: number,
+  toVersion: number,
+): Promise<string> {
+  return invoke<string>('db_backup', { name, fromVersion, toVersion });
+}

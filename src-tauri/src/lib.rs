@@ -303,6 +303,67 @@ fn db_bytes(
     Ok(total)
 }
 
+/// 结构迁移前的安全备份：VACUUM INTO 生成一致性快照（包含 WAL 中已提交的数据），
+/// 备份失败时调用方会中止迁移。只保留最近 5 份，避免长期运行累积。
+#[tauri::command]
+fn db_backup(
+    app: tauri::AppHandle,
+    name: String,
+    from_version: i64,
+    to_version: i64,
+) -> Result<String, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("APP_DATA_DIR_UNAVAILABLE: {error}"))?
+        .join("backups");
+    std::fs::create_dir_all(&dir).map_err(|error| format!("BACKUP_DIR_FAILED: {error}"))?;
+    let stamp = unix_ms();
+    let mut target = dir.join(format!(
+        "{name}-pre-migrate-v{to_version}-from-v{from_version}-{stamp}.db"
+    ));
+    // 同一毫秒内连续调用时避免撞名（VACUUM INTO 不会覆盖已存在的文件）。
+    let mut suffix = 0_u32;
+    while target.exists() {
+        suffix += 1;
+        target = dir.join(format!(
+            "{name}-pre-migrate-v{to_version}-from-v{from_version}-{stamp}-{suffix}.db"
+        ));
+    }
+    let target_text = target.to_string_lossy().to_string();
+    {
+        let conn = open_connection(&app, &name)?;
+        conn.execute("VACUUM INTO ?1", rusqlite::params![target_text.clone()])
+            .map_err(|error| format!("DB_BACKUP_FAILED: {error}"))?;
+    }
+    prune_db_backups(&dir, &name, 5);
+    Ok(target_text)
+}
+
+fn prune_db_backups(dir: &Path, name: &str, keep: usize) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let prefix = format!("{name}-pre-migrate-");
+    let mut files: Vec<(SystemTime, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let file_name = path.file_name()?.to_string_lossy().to_string();
+            if !file_name.starts_with(&prefix) || !file_name.ends_with(".db") {
+                return None;
+            }
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((modified, path))
+        })
+        .collect();
+    files.sort_by_key(|(modified, _)| *modified);
+    while files.len() > keep {
+        let (_, path) = files.remove(0);
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 #[derive(serde::Serialize)]
 struct WebDavResponse {
     status: u16,
@@ -1586,6 +1647,7 @@ pub fn run() {
             db_get,
             db_close,
             db_bytes,
+            db_backup,
             webdav_request,
             file_read_text,
             file_write_text,

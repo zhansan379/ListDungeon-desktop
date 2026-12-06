@@ -190,10 +190,16 @@ describe('AppDatabase', () => {
     });
     await db.close();
 
+    const backups: { from: number; to: number }[] = [];
     const reopened = await AppDatabase.open(new NodeSqlDriver(file), {
       deviceId: 'dev-v23',
       appVersion: 'test',
+      backup: async (info) => {
+        backups.push(info);
+        return null;
+      },
     });
+    expect(backups).toEqual([{ from: 23, to: SCHEMA_VERSION }]);
     const task = await reopened.read((tx) =>
       tx.get<{ title: string }>('SELECT title FROM task WHERE id = ?', [
         'kept-task',
@@ -217,43 +223,138 @@ describe('AppDatabase', () => {
     rmSync(`${file}-shm`, { force: true });
   });
 
-  it('rebuilds an outdated database instead of migrating', async () => {
+  it('refuses an unknown older database instead of rebuilding it', async () => {
     const driver = new NodeSqlDriver();
     await driver.exec('CREATE TABLE legacy (id TEXT PRIMARY KEY)');
     await driver.exec(`INSERT INTO legacy(id) VALUES ('old')`);
     await driver.exec('PRAGMA user_version = 1');
 
-    const db = await AppDatabase.open(driver, {
-      deviceId: 'dev-rebuild',
+    await expect(
+      AppDatabase.open(driver, {
+        deviceId: 'dev-rebuild',
+        appVersion: 'test',
+      }),
+    ).rejects.toThrow(/DB_SCHEMA_TOO_OLD/);
+
+    const legacy = await driver.get<{ id: string }>('SELECT id FROM legacy');
+    expect(legacy?.id).toBe('old');
+    const task = await driver.get<{ name: string }>(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'task'`,
+    );
+    expect(task).toBeUndefined();
+  });
+
+  it('refuses a database created by a newer version and keeps its rows', async () => {
+    const file = join(
+      tmpdir(),
+      `listdungeon-newer-${Date.now()}-${Math.random()}.db`,
+    );
+
+    const first = await AppDatabase.open(new NodeSqlDriver(file), {
+      deviceId: 'dev-newer',
       appVersion: 'test',
     });
+    await first.write(async (tx) => {
+      await tx.exec(TASK_INSERT, [
+        'kept-task',
+        '新版数据',
+        null,
+        'normal',
+        null,
+        'open',
+        0,
+        1,
+        1,
+        'dev-newer',
+        null,
+        1,
+      ]);
+    });
+    await first.close();
 
-    const version = await db.read((tx) =>
-      tx.get<{ user_version: number }>('PRAGMA user_version'),
+    const bump = new NodeSqlDriver(file);
+    await bump.exec(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`);
+    await bump.close();
+
+    const driver = new NodeSqlDriver(file);
+    await expect(
+      AppDatabase.open(driver, {
+        deviceId: 'dev-newer',
+        appVersion: 'test',
+      }),
+    ).rejects.toThrow(/DB_SCHEMA_TOO_NEW/);
+
+    const task = await driver.get<{ title: string }>(
+      'SELECT title FROM task WHERE id = ?',
+      ['kept-task'],
     );
-    expect(version?.user_version).toBe(SCHEMA_VERSION);
+    expect(task?.title).toBe('新版数据');
+    await driver.close();
 
-    const legacy = await db.read((tx) =>
-      tx.get<{ name: string }>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'legacy'`,
-      ),
+    rmSync(file, { force: true });
+    rmSync(`${file}-wal`, { force: true });
+    rmSync(`${file}-shm`, { force: true });
+  });
+
+  it('aborts the migration when the pre-migration backup fails', async () => {
+    const file = join(
+      tmpdir(),
+      `listdungeon-backup-${Date.now()}-${Math.random()}.db`,
     );
-    expect(legacy).toBeUndefined();
 
-    const task = await db.read((tx) =>
-      tx.get<{ name: string }>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'task'`,
-      ),
+    const first = await AppDatabase.open(new NodeSqlDriver(file), {
+      deviceId: 'dev-backup',
+      appVersion: 'test',
+    });
+    await first.write(async (tx) => {
+      await tx.exec(TASK_INSERT, [
+        'kept-task',
+        '备份失败也要保留',
+        null,
+        'normal',
+        null,
+        'open',
+        0,
+        1,
+        1,
+        'dev-backup',
+        null,
+        1,
+      ]);
+      await tx.exec('DROP TABLE note');
+      await tx.exec('DROP TABLE note_group');
+      await tx.exec('PRAGMA user_version = 23');
+    });
+    await first.close();
+
+    const driver = new NodeSqlDriver(file);
+    await expect(
+      AppDatabase.open(driver, {
+        deviceId: 'dev-backup',
+        appVersion: 'test',
+        backup: async () => {
+          throw new Error('DB_BACKUP_FAILED: disk full');
+        },
+      }),
+    ).rejects.toThrow(/DB_BACKUP_FAILED/);
+
+    const version = await driver.get<{ user_version: number }>(
+      'PRAGMA user_version',
     );
-    expect(task?.name).toBe('task');
-
-    const device = await db.read((tx) =>
-      tx.get<{ value: string }>(
-        `SELECT value FROM meta WHERE key = 'device_id'`,
-      ),
+    expect(version?.user_version).toBe(23);
+    const task = await driver.get<{ title: string }>(
+      'SELECT title FROM task WHERE id = ?',
+      ['kept-task'],
     );
-    expect(device?.value).toBe('dev-rebuild');
+    expect(task?.title).toBe('备份失败也要保留');
+    const note = await driver.get<{ name: string }>(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'note'`,
+    );
+    expect(note).toBeUndefined();
+    await driver.close();
 
-    await db.close();
+    rmSync(file, { force: true });
+    rmSync(`${file}-wal`, { force: true });
+    rmSync(`${file}-shm`, { force: true });
   });
 });

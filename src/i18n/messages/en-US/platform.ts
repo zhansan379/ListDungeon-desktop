@@ -61,6 +61,15 @@ const platform = {
   updateFailed: 'Update failed',
   sqliteUnavailable:
     'PLUS_SQLITE_UNAVAILABLE: This build does not include the SQLite module. Enable SQLite in manifest and use a custom base or cloud build.',
+  dbSchemaTooNewTitle: 'Database is newer than this app',
+  dbSchemaTooNewBody:
+    'The local database was created by a newer ListDungeon version (v{current}; this app supports up to v{expected}). It was left closed to avoid overwriting your data.\n\nInstall the latest ListDungeon and try again. Do not delete files under %APPDATA%\\com.listdungeon.desktop or downgrade the app.',
+  dbSchemaTooOldTitle: 'Database is too old',
+  dbSchemaTooOldBody:
+    'The local database uses an early format (v{current}) with no safe migration path, so it was left closed.\n\nThe original file is still under %APPDATA%\\com.listdungeon.desktop. Install a ListDungeon version that supports it, or import a backup from Settings → Data.',
+  dbBackupFailedTitle: 'Pre-upgrade backup failed',
+  dbBackupFailedBody:
+    'Could not back up the local database, so the upgrade was aborted and nothing was changed.\n\n{error}\n\nCheck disk space and file permissions, then restart the app.',
   confirmTitle: 'Confirm',
 };
 

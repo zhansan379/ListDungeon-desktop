@@ -12,14 +12,14 @@ import { useQuestStore } from '@/stores/quest';
 import { useReviewStore } from '@/stores/review';
 import { useSkillStore } from '@/stores/skill';
 import { useNoteStore } from '@/stores/note';
-import { getDatabase } from '@/platform/db';
+import { getDatabase, databaseFatalMessage } from '@/platform/db';
 import {
   initReminderChannel,
   onReminderClick,
   syncReminders,
 } from '@/platform/reminder';
 import { resetSceneryForLaunch } from '@/platform/scenery';
-import { confirmModal } from '@/platform/confirm';
+import { confirmModal, notifyModal } from '@/platform/confirm';
 import {
   checkForUpdate,
   getUpdateEndpoint,
@@ -282,6 +282,10 @@ function onAiDataChanged(event: Event): void {
 }
 
 onMounted(() => {
+  void getDatabase().catch((errorValue) => {
+    const message = databaseFatalMessage(errorValue);
+    if (message) void notifyModal(message.title, message.body);
+  });
   theme.syncChrome();
   void personalization.init();
   resetSceneryForLaunch();

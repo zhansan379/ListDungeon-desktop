@@ -1,5 +1,5 @@
 import type { RawSql, SqlDriver } from '../driver';
-import { migrate, seed } from './migrate';
+import { migrate, seed, type MigrationBackupInfo } from './migrate';
 
 class Mutex {
   private tail: Promise<unknown> = Promise.resolve();
@@ -17,6 +17,8 @@ class Mutex {
 export interface OpenOptions {
   deviceId: string;
   appVersion: string;
+  /** 迁移前备份，桌面端由 Rust 侧 VACUUM INTO 实现。 */
+  backup?: (info: MigrationBackupInfo) => Promise<string | null>;
 }
 
 async function bestEffort(driver: SqlDriver, sql: string): Promise<void> {
@@ -48,7 +50,7 @@ export class AppDatabase {
       await bestEffort(driver, 'PRAGMA foreign_keys = ON');
       await bestEffort(driver, 'PRAGMA synchronous = NORMAL');
 
-      await migrate(driver);
+      await migrate(driver, { backup: options.backup });
       await seed(driver, options);
       await driver.flush?.();
       return new AppDatabase(driver);

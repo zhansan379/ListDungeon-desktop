@@ -53,6 +53,15 @@ const platform = {
   updateFailed: '更新失败',
   sqliteUnavailable:
     'PLUS_SQLITE_UNAVAILABLE: 当前基座未打包 SQLite 模块。请在 manifest 中启用 SQLite，并使用自定义基座或云打包。',
+  dbSchemaTooNewTitle: '数据库版本过新',
+  dbSchemaTooNewBody:
+    '本地数据库由更新版本的 ListDungeon 创建（v{current}，当前程序支持到 v{expected}），已停止打开以免覆盖数据。\n\n请安装最新版本后重试。不要删除 %APPDATA%\\com.listdungeon.desktop 下的文件，也不要回退到旧版本。',
+  dbSchemaTooOldTitle: '数据库版本过旧',
+  dbSchemaTooOldBody:
+    '本地数据库是早期版本格式（v{current}），没有安全的迁移路径，已停止打开。\n\n原始文件仍保留在 %APPDATA%\\com.listdungeon.desktop。请安装支持该版本的 ListDungeon，或在设置 → 数据里导入之前导出的备份。',
+  dbBackupFailedTitle: '升级前备份失败',
+  dbBackupFailedBody:
+    '无法备份本地数据库，已中止升级，数据没有被改动。\n\n{error}\n\n请检查磁盘空间或文件权限后重启应用重试。',
   confirmTitle: '确定',
 };
 

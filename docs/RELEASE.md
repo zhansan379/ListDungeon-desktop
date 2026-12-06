@@ -65,6 +65,13 @@ node scripts/make-latest-json.mjs
 
 `make-latest-json.mjs` 用 `GITHUB_REPOSITORY` / `GITHUB_REF_NAME` 拼下载地址，本地跑时默认仓库为 `zhansan379/ListDungeon-desktop`、tag 为 `v<version>`。生成后手动把 exe、sig、latest.json 传到 Release。
 
+## 升级与数据安全
+
+- 结构迁移前会自动备份数据库：Rust 用 `VACUUM INTO` 生成一致性快照（包含 WAL 中已提交的数据），存到 `%APPDATA%\com.listdungeon.desktop\backups`，只保留最近 5 份。
+- 备份失败会中止迁移并弹窗说明，数据库保持原样。
+- 版本不再「对不上就重建」：由更新版本创建的库（降级）或 23 之前的未知旧库会拒绝打开并提示，原文件保留。
+- 以后改表结构：改 `src/data/sqlite/schema.ts` → `SCHEMA_VERSION + 1` → 在 `src/data/sqlite/migrate.ts` 的 `MIGRATIONS` 里追加 `{ to: 新版本, run }`。旧表的新列用 `addColumnIfMissing` 补，新表/索引交给 `SCHEMA`。
+
 ## 常见问题
 
 - **检查更新失败**：先确认 latest.json 地址能直接打开且返回 JSON；GitHub 在国内可能访问慢，可换自建 HTTPS 静态目录，只改客户端更新源，签名校验不受影响。
