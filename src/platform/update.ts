@@ -5,6 +5,13 @@ import { t } from '@/i18n';
 
 const ENDPOINT_KEY = 'listdungeon.updateEndpoint';
 
+/**
+ * 默认更新源：GitHub 最新 Release 里的 latest.json。
+ * 用户没配置过时直接用它，开箱即可在线更新；配置后以本地值为准。
+ */
+export const DEFAULT_UPDATE_ENDPOINT =
+  'https://github.com/zhansan379/ListDungeon-desktop/releases/latest/download/latest.json';
+
 export interface UpdateInfo {
   version: string;
   currentVersion: string;
@@ -13,7 +20,8 @@ export interface UpdateInfo {
 }
 
 export function getUpdateEndpoint(): string {
-  return (storage.get(ENDPOINT_KEY) ?? '').trim();
+  const stored = (storage.get(ENDPOINT_KEY) ?? '').trim();
+  return stored || DEFAULT_UPDATE_ENDPOINT;
 }
 
 export function setUpdateEndpoint(value: string): void {

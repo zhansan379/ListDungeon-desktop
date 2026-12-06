@@ -195,7 +195,7 @@ const settings = {
   updateNotConfigured: 'Not configured',
   updateSourcePlaceholder: 'https://example.com/latest.json',
   updateSourceSaved: 'Update source saved',
-  updateSourceCleared: 'Update source cleared',
+  updateSourceCleared: 'Default update source restored',
   updateDesktopOnly: 'Automatic updates are only available on desktop',
   updateSetSourceFirst: 'Set an update source first',
   checkingUpdates: 'Checking for updates…',

@@ -183,7 +183,7 @@ const settings = {
   updateNotConfigured: '未配置',
   updateSourcePlaceholder: 'https://example.com/latest.json',
   updateSourceSaved: '更新源已保存',
-  updateSourceCleared: '已清除更新源',
+  updateSourceCleared: '已恢复默认更新源',
   updateDesktopOnly: '仅桌面端支持自动更新',
   updateSetSourceFirst: '先设置更新源',
   checkingUpdates: '正在检查更新…',

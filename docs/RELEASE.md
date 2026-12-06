@@ -23,13 +23,13 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo zhansan379/ListDungeon-d
 
 ### 2. 客户端更新源
 
-设置 → 系统 → 软件更新 → 更新源，填：
+App 内置了默认更新源（GitHub 最新 Release 的 `latest.json`），安装后开箱即可检查更新，无需手动配置：
 
 ```
 https://github.com/zhansan379/ListDungeon-desktop/releases/latest/download/latest.json
 ```
 
-必须是 HTTPS。配置后启动约 8 秒会自动检查一次，也可以手动点「检查更新」。
+需要走自建/镜像地址时，在设置 → 系统 → 软件更新 → 更新源里覆盖；清空后恢复默认。地址必须是 HTTPS。
 
 ## 每次发版
 

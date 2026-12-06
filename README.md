@@ -32,7 +32,7 @@
 
 ## 下载
 
-Windows 10 / 11 x64：[下载最新安装包](https://github.com/zhansan379/ListDungeon-desktop/releases/latest)（`ListDungeon_1.0.0_x64-setup.exe`）。
+Windows 10 / 11 x64：[下载最新安装包](https://github.com/zhansan379/ListDungeon-desktop/releases/latest)（`ListDungeon_<版本>_x64-setup.exe`）。安装后可在「设置 → 系统 → 软件更新」里检查更新，默认使用 GitHub Release 的更新源。
 
 ## 功能
 

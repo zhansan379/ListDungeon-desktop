@@ -32,7 +32,7 @@
 
 ## Download
 
-Windows 10 / 11 x64: [latest installer](https://github.com/zhansan379/ListDungeon-desktop/releases/latest) (`ListDungeon_1.0.0_x64-setup.exe`).
+Windows 10 / 11 x64: [latest installer](https://github.com/zhansan379/ListDungeon-desktop/releases/latest) (`ListDungeon_<version>_x64-setup.exe`). After installing, check for updates in Settings → System → Software update; the GitHub release feed is used by default.
 
 ## Features
 
