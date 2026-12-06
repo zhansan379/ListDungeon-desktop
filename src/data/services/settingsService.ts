@@ -1,3 +1,4 @@
+import type { RawSql } from '../driver';
 import type { AppDatabase } from '../sqlite/appDatabase';
 
 export interface AppSettings {
@@ -23,44 +24,55 @@ export const REVIEW_PER_NEW = 10;
 
 /** 四个设置一次读完，避免每次 onShow 四次 SQL 往返。 */
 export async function readSettings(db: AppDatabase): Promise<AppSettings> {
-  return db.read(async (tx) => {
-    const rows = await tx.all<{ key: string; value: string }>(
-      `SELECT key, value FROM meta WHERE key IN (?,?,?,?)`,
-      [
-        'new_card_daily_limit',
-        'review_daily_limit',
-        'review_limit_auto',
-        'target_retention',
-      ],
-    );
-    const values = new Map(rows.map((row) => [row.key, row.value]));
+  return db.read((tx) => readSettingsTx(tx));
+}
 
-    const number = (key: string, fallback: number): number => {
-      const parsed = Number(values.get(key));
-      return Number.isFinite(parsed) ? parsed : fallback;
-    };
-    const flag = (key: string, fallback: boolean): boolean => {
-      const value = values.get(key);
-      if (value === undefined) return fallback;
-      return value === '1' || value === 'true';
-    };
+/** 在已有事务里读取设置（导入导出复用）。 */
+export async function readSettingsTx(tx: RawSql): Promise<AppSettings> {
+  const rows = await tx.all<{ key: string; value: string }>(
+    `SELECT key, value FROM meta WHERE key IN (?,?,?,?)`,
+    [
+      'new_card_daily_limit',
+      'review_daily_limit',
+      'review_limit_auto',
+      'target_retention',
+    ],
+  );
+  const values = new Map(rows.map((row) => [row.key, row.value]));
 
-    const dailyNewLimit = number('new_card_daily_limit', 10);
-    const reviewLimitAuto = flag('review_limit_auto', true);
+  const number = (key: string, fallback: number): number => {
+    const parsed = Number(values.get(key));
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
+  const flag = (key: string, fallback: boolean): boolean => {
+    const value = values.get(key);
+    if (value === undefined) return fallback;
+    return value === '1' || value === 'true';
+  };
 
-    return {
-      dailyNewLimit,
-      reviewLimitAuto,
-      reviewDailyLimit: reviewLimitAuto
-        ? dailyNewLimit * REVIEW_PER_NEW
-        : number('review_daily_limit', 100),
-      targetRetention: number('target_retention', 0.9),
-    };
-  });
+  const dailyNewLimit = number('new_card_daily_limit', 10);
+  const reviewLimitAuto = flag('review_limit_auto', true);
+
+  return {
+    dailyNewLimit,
+    reviewLimitAuto,
+    reviewDailyLimit: reviewLimitAuto
+      ? dailyNewLimit * REVIEW_PER_NEW
+      : number('review_daily_limit', 100),
+    targetRetention: number('target_retention', 0.9),
+  };
 }
 
 export async function writeSettings(
   db: AppDatabase,
+  patch: Partial<Record<SettingKey, SettingValue>>,
+): Promise<void> {
+  await db.write((tx) => writeSettingsTx(tx, patch));
+}
+
+/** 在已有事务里写设置（导入导出复用）。 */
+export async function writeSettingsTx(
+  tx: RawSql,
   patch: Partial<Record<SettingKey, SettingValue>>,
 ): Promise<void> {
   const entries = Object.entries(patch).filter(
@@ -69,15 +81,13 @@ export async function writeSettings(
   );
   if (entries.length === 0) return;
 
-  await db.write(async (tx) => {
-    for (const [key, value] of entries) {
-      const stored =
-        typeof value === 'boolean' ? (value ? '1' : '0') : String(value);
-      await tx.exec(
-        `INSERT INTO meta(key, value) VALUES (?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-        [key, stored],
-      );
-    }
-  });
+  for (const [key, value] of entries) {
+    const stored =
+      typeof value === 'boolean' ? (value ? '1' : '0') : String(value);
+    await tx.exec(
+      `INSERT INTO meta(key, value) VALUES (?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      [key, stored],
+    );
+  }
 }

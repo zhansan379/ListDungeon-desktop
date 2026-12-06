@@ -202,6 +202,9 @@ const settings = {
   importConfirmContent:
     '将合并 {tasks} 个任务、{cards} 张卡。重复记录不会重复发经验。',
   importConfirmAction: '导入',
+  importSnapshotDone:
+    '已导入数据并上传完整快照（{size}），其它设备下次同步会全量合并。',
+  importReloading: '导入完成，正在刷新界面…',
   chooseBackup: '选择备份文件…',
   generating: '正在生成备份…',
   saving: '保存',

@@ -62,6 +62,7 @@ import {
   pickBackupFile,
   readLastBackupAt,
 } from '@/platform/backup';
+import { applyBackupPrefs, collectBackupPrefs } from '@/platform/backupPrefs';
 import {
   loadWebDavSyncState,
   readWebDavConfig,
@@ -664,7 +665,10 @@ async function exportBackup(): Promise<void> {
   dataMessage.value = t('settings.generating');
   try {
     const db = await getDatabase();
-    const bundle = await exportBundle(db, makeCommandContext());
+    const bundle = await exportBundle(db, makeCommandContext(), {
+      includeSettings: true,
+    });
+    bundle.prefs = collectBackupPrefs();
     const json = serializeBundle(bundle);
     const location = await exportBackupFile(makeBackupFilename(), json);
     if (!location) {
@@ -674,8 +678,8 @@ async function exportBackup(): Promise<void> {
     markBackupExported();
     refreshBackupTime();
     dataMessage.value = t('settings.exportDone', {
-      tasks: bundle.data.task.length,
-      cards: bundle.data.card.length,
+      tasks: bundle.data.task.filter((task) => task.deleted_at === null).length,
+      cards: bundle.data.card.filter((card) => card.deleted_at === null).length,
       events: bundle.data.actionEvent.length,
       size: formatBytes(json.length),
     });
@@ -725,14 +729,49 @@ async function importBackup(): Promise<void> {
       return;
     }
     const db = await getDatabase();
-    const summary = await importBundle(db, bundle, 'merge');
+    const summary = await importBundle(db, bundle, 'merge', {
+      applySettings: true,
+    });
+    const prefsChanged = applyBackupPrefs(bundle.prefs);
     dataMessage.value = t('settings.importDone', {
       events: summary.eventsAdded,
       reviews: summary.reviewsAdded,
       entities: summary.entitiesUpdated,
     });
-    await refreshData();
-    await refreshPlan();
+    await Promise.all([
+      refreshData(),
+      refreshPlan(),
+      settingsStore.load(),
+      questStore.refresh().catch(() => {}),
+    ]);
+    void notifyQuestsChanged('settings').catch(() => {});
+
+    // 文件导入不会写 outbox；在已配置云同步的设备上补推一份快照，
+    // 否则其它设备通过增量同步永远看不到这次恢复的数据。
+    const syncConfig = readWebDavConfig();
+    if (syncConfig.username && syncConfig.password) {
+      syncBusy.value = 'snapshot';
+      try {
+        const result = await rebuildWebDavSnapshot();
+        syncMessage.value = t('settings.importSnapshotDone', {
+          size: formatTrafficBytes(result.uploadedBytes),
+        });
+        syncLastAt.value = result.snapshotAt;
+        syncLastUp.value = result.uploadedBytes;
+        syncLastDown.value = 0;
+      } catch (errorValue) {
+        syncError.value = syncErrorText(errorValue);
+      } finally {
+        syncBusy.value = '';
+      }
+    }
+
+    // 主题/语言等偏好写的是 localStorage，运行中的 store 不会自动重读；
+    // 给用户看一眼导入结果后刷新界面，让新偏好和导入数据一起生效。
+    if (prefsChanged) {
+      dataMessage.value = t('settings.importReloading');
+      window.setTimeout(() => window.location.reload(), 1200);
+    }
   } catch (error) {
     dataMessage.value = t('settings.importFailed', {
       error: importErrorText(error),
