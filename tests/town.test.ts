@@ -9,6 +9,8 @@ import {
   townCardScore,
   townFootprint,
   townLitTiles,
+  townStatueCount,
+  townStatues,
   townTileOffsets,
   townVariant,
   type TownCardState,
@@ -398,5 +400,26 @@ describe('layoutTown', () => {
     expect(region.learned).toBeCloseTo(0.6);
     expect(region.tileCount).toBe(12);
     expect(region.litTiles).toBe(7);
+  });
+});
+
+describe('townStatues', () => {
+  it('掌握越好雕像越多', () => {
+    expect(townStatueCount(0)).toBe(0);
+    expect(townStatueCount(0.16)).toBe(1);
+    expect(townStatueCount(0.4)).toBe(2);
+    expect(townStatueCount(0.66)).toBe(3);
+  });
+
+  it('同一进度每次挑到同一批角色，且不重复', () => {
+    const first = townStatues({ id: 'deck-java', mastery: 0.6 });
+    const second = townStatues({ id: 'deck-java', mastery: 0.6 });
+    expect(first).toEqual(second);
+    expect(new Set(first).size).toBe(first.length);
+    expect(first).toHaveLength(2);
+  });
+
+  it('没掌握就不立雕像', () => {
+    expect(townStatues({ id: 'deck-empty', mastery: 0 })).toEqual([]);
   });
 });

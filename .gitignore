@@ -25,3 +25,6 @@ src-tauri/.keys/
 
 # 本地 agent skills
 .opencode
+
+# 第三方雕像素材（仅本机使用，未获再分发授权）
+public/statues/

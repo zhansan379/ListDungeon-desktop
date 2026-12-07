@@ -8,12 +8,18 @@ import {
 import {
   buildTownRoadBands,
   pickLandmark,
+  townStatues,
   townTileOffsets,
   type TownLayout,
   type TownRegion,
 } from '@/domain/town';
 import { townLightAt, townSunPosition } from '@/domain/townLight';
-import { loadTownAssets, type TownAssets, type TownModelName } from './assets';
+import {
+  loadTownAssets,
+  loadTownStatues,
+  type TownAssets,
+  type TownModelName,
+} from './assets';
 
 const FAMILIES = ['house', 'house2', 'shop', 'office'] as const;
 
@@ -86,6 +92,8 @@ export class TownScene {
   private readonly windowMaterials = new Set<THREE.MeshStandardMaterial>();
   private readonly glowingMaterials = new Set<THREE.MeshStandardMaterial>();
   private readonly windowTextures = new Map<string, THREE.Texture>();
+  private readonly statues = new Map<string, THREE.Group>();
+  private readonly statueMaterials = new Set<THREE.MeshStandardMaterial>();
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -105,7 +113,12 @@ export class TownScene {
   }
 
   async mount(): Promise<void> {
-    this.assets = await loadTownAssets();
+    const [assets, statues] = await Promise.all([
+      loadTownAssets(),
+      loadTownStatues(),
+    ]);
+    this.assets = assets;
+    for (const [name, model] of statues) this.statues.set(name, model);
     if (this.disposed) return;
 
     this.setupRenderer();
@@ -197,6 +210,9 @@ export class TownScene {
       if (this.glowingMaterials.has(material)) continue;
       material.emissive.set(0xffffff);
       material.emissiveIntensity = night * 0.75;
+    }
+    for (const material of this.statueMaterials) {
+      material.emissiveIntensity = night * 0.2;
     }
     if (this.lampGlassMaterial) {
       this.lampGlassMaterial.emissiveIntensity = night * 1.9;
@@ -300,6 +316,7 @@ export class TownScene {
         this.buildLandmark(root, region, offsets, used);
       }
       this.buildTrees(root, region, offsets, used);
+      this.buildStatues(root, region, offsets, used);
 
       const label = this.createLabel(region, center);
       this.entries.set(region.id, { region, root, center, label, blocks });
@@ -983,6 +1000,95 @@ export class TownScene {
     }
   }
 
+  /**
+   * 雕像：掌握越好的技能系，地块上立的雕像越多。
+   * 只放在点亮过、且没被楼/树/广场占用的格子上，沿着外圈均匀散开。
+   */
+  private buildStatues(
+    root: THREE.Group,
+    region: TownRegion,
+    offsets: ReturnType<typeof townTileOffsets>,
+    used: Set<number>,
+  ): void {
+    const names = townStatues(region);
+    if (names.length === 0 || this.statues.size === 0) return;
+
+    const maxX = Math.max(0, region.plotWidth / 2 - 0.8);
+    const maxZ = Math.max(0, region.plotDepth / 2 - 0.8);
+    const candidates = offsets
+      .map((tile, index) => ({ tile, index }))
+      .filter(
+        ({ tile, index }) =>
+          index < region.litTiles &&
+          !used.has(index) &&
+          Math.abs(tile.x) <= maxX + 0.001 &&
+          Math.abs(tile.z) <= maxZ + 0.001,
+      )
+      .sort((a, b) => b.tile.distance - a.tile.distance);
+
+    const placedSpots: Array<{ x: number; z: number }> = [];
+    let placed = 0;
+    for (const { tile, index } of candidates) {
+      if (placed >= names.length) break;
+      if (
+        placedSpots.some(
+          (spot) => (spot.x - tile.x) ** 2 + (spot.z - tile.z) ** 2 < 1.6 ** 2,
+        )
+      ) {
+        continue;
+      }
+
+      const model = this.statues.get(names[placed] ?? '');
+      if (!model) continue;
+
+      used.add(index);
+      placedSpots.push({ x: tile.x, z: tile.z });
+
+      const statue = model.clone(true);
+      statue.position.set(tile.x, 0, tile.z);
+      statue.userData.statue = names[placed];
+      statue.userData.regionId = region.id;
+      // 面向地块外侧，像沿街摆的纪念像。
+      statue.rotation.y = Math.atan2(tile.x, tile.z);
+
+      // 石座：把模型垫高一点，免得直接插在草里。
+      const plinth = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.28, 0.14, 8),
+        new THREE.MeshStandardMaterial({
+          color: 0x9d988e,
+          roughness: 0.9,
+          metalness: 0,
+        }),
+      );
+      plinth.position.y = 0.07;
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+      statue.add(plinth);
+      const figure = statue.children[0];
+      if (figure) figure.position.y += 0.13;
+
+      statue.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const materials = Array.isArray(mesh.material)
+          ? mesh.material
+          : [mesh.material];
+        for (const material of materials) {
+          const standard = material as THREE.MeshStandardMaterial;
+          // 平涂材质（底座、纯色角色）交给环境光，只给有贴图的雕像补一点自发光。
+          if (!standard?.isMeshStandardMaterial || !standard.map) continue;
+          standard.emissiveMap = standard.map;
+          standard.emissive.set(0xffffff);
+          standard.emissiveIntensity = this.nightFactor * 0.2;
+          this.statueMaterials.add(standard);
+        }
+      });
+
+      root.add(statue);
+      placed += 1;
+    }
+  }
+
   /** 路灯：沿街道每隔四格一盏，夜里靠灯头和地面光斑发亮。 */
   private buildLamps(): void {
     const bands = buildTownRoadBands(this.layout);
@@ -1421,6 +1527,8 @@ export class TownScene {
     this.windowTextures.clear();
     this.windowMaterials.clear();
     this.glowingMaterials.clear();
+    this.statueMaterials.clear();
+    this.statues.clear();
     this.labelRenderer?.domElement.remove();
 
     this.scene?.traverse((object) => {
