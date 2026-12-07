@@ -75,7 +75,7 @@ export class TownScene {
   private spanDepth = 8;
 
   private readonly entries = new Map<string, RegionEntry>();
-  private readonly pickRoots: THREE.Group[] = [];
+  private readonly pickRoots: THREE.Object3D[] = [];
   private ring!: THREE.LineSegments;
   private selection: TownSelection | null = null;
   private glowing: THREE.Group | null = null;
@@ -690,6 +690,8 @@ export class TownScene {
         const box = new THREE.Box3().setFromObject(building);
         this.addMoodIcon(
           new THREE.Vector3(position.x, box.max.y + 0.3, position.z),
+          region.id,
+          entry.index,
         );
       }
     }
@@ -854,8 +856,12 @@ export class TownScene {
     });
   }
 
-  /** 遗忘的楼：头顶挂一个灰云哭脸图标，不占用建筑材质。 */
-  private addMoodIcon(position: THREE.Vector3): void {
+  /** 遗忘的楼：头顶挂一个灰云哭脸图标，自带光晕，点击可直接选中这块。 */
+  private addMoodIcon(
+    position: THREE.Vector3,
+    regionId: string,
+    blockIndex: number,
+  ): void {
     if (!this.moodTexture) this.moodTexture = this.makeMoodTexture();
     const material = new THREE.SpriteMaterial({
       map: this.moodTexture,
@@ -865,18 +871,21 @@ export class TownScene {
     });
     const sprite = new THREE.Sprite(material);
     sprite.position.copy(position);
-    sprite.scale.set(0.6, 0.6, 1);
+    sprite.scale.set(0.62, 0.62, 1);
+    sprite.userData.regionId = regionId;
+    sprite.userData.blockIndex = blockIndex;
+    this.pickRoots.push(sprite);
     this.scene.add(sprite);
   }
 
-  /** 16×16 像素灰云 + 哭脸，最近邻放大，保持像素边。 */
+  /** 16×16 像素灰云 + 哭脸，外面套一圈柔和光晕，始终是亮的。 */
   private makeMoodTexture(): THREE.Texture {
     const size = 16;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const context = canvas.getContext('2d');
-    if (context) {
+    const icon = document.createElement('canvas');
+    icon.width = size;
+    icon.height = size;
+    const iconContext = icon.getContext('2d');
+    if (iconContext) {
       const outline = '#5c635e';
       const cloud = '#b9beb8';
       const blobs: Array<[number, number, number, number]> = [
@@ -884,20 +893,44 @@ export class TownScene {
         [2, 6, 12, 4],
         [1, 8, 14, 3],
       ];
-      context.fillStyle = outline;
+      iconContext.fillStyle = outline;
       for (const [x, y, w, h] of blobs) {
-        context.fillRect(x - 1, y - 1, w + 2, h + 2);
+        iconContext.fillRect(x - 1, y - 1, w + 2, h + 2);
       }
-      context.fillStyle = cloud;
+      iconContext.fillStyle = cloud;
       for (const [x, y, w, h] of blobs) {
-        context.fillRect(x, y, w, h);
+        iconContext.fillRect(x, y, w, h);
       }
-      context.fillStyle = '#4a4f4b';
-      context.fillRect(5, 7, 1, 2);
-      context.fillRect(10, 7, 1, 2);
-      context.fillRect(6, 11, 1, 1);
-      context.fillRect(9, 11, 1, 1);
-      context.fillRect(7, 10, 2, 1);
+      iconContext.fillStyle = '#4a4f4b';
+      iconContext.fillRect(5, 7, 1, 2);
+      iconContext.fillRect(10, 7, 1, 2);
+      iconContext.fillRect(6, 11, 1, 1);
+      iconContext.fillRect(9, 11, 1, 1);
+      iconContext.fillRect(7, 10, 2, 1);
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = size * 2;
+    canvas.height = size * 2;
+    const context = canvas.getContext('2d');
+    if (context) {
+      // 先铺一层径向光晕，让图标在暗场景里始终显得自发光。
+      const glow = context.createRadialGradient(
+        size,
+        size,
+        2,
+        size,
+        size,
+        size,
+      );
+      glow.addColorStop(0, 'rgba(255,255,255,0.55)');
+      glow.addColorStop(0.55, 'rgba(255,255,255,0.18)');
+      glow.addColorStop(1, 'rgba(255,255,255,0)');
+      context.fillStyle = glow;
+      context.fillRect(0, 0, size * 2, size * 2);
+
+      context.imageSmoothingEnabled = false;
+      context.drawImage(icon, 0, 0, size * 2, size * 2);
     }
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -1391,6 +1424,11 @@ export class TownScene {
     this.labelRenderer?.domElement.remove();
 
     this.scene?.traverse((object) => {
+      const sprite = object as THREE.Sprite;
+      if (sprite.isSprite) {
+        sprite.material.dispose();
+        return;
+      }
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh) return;
       if ((mesh as THREE.InstancedMesh).isInstancedMesh) {
