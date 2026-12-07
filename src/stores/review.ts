@@ -18,11 +18,11 @@ import {
   type ReviewQueueItem,
 } from '@/data/services/reviewQueue';
 import { useToast } from '@/composables/useToast';
-import { getDeck, getDeckProgress } from '@/data/services/deckService';
+import { getDeck } from '@/data/services/deckService';
 import type { AppDatabase } from '@/data/sqlite/appDatabase';
 import { createFsrsScheduler } from '@/domain/scheduler';
 import { DAY_MS, MINUTE_MS, localDate } from '@/domain/time';
-import type { LevelInfo, MemorySnapshot, Rating } from '@/domain/types';
+import type { MemorySnapshot, Rating } from '@/domain/types';
 import { xpForReview } from '@/domain/xp';
 import { makeCommandContext } from '@/platform/appContext';
 import { getDatabase } from '@/platform/db';
@@ -105,7 +105,6 @@ export const useReviewStore = defineStore('review', () => {
   const error = ref('');
   const deckId = ref<string | undefined>(undefined);
   const deckName = ref('');
-  const deckLevel = ref<LevelInfo | null>(null);
   const stats = ref<ReviewSummary>(emptySummary());
   const { toast, showToast } = useToast();
   const levelUp = ref<{
@@ -223,7 +222,6 @@ export const useReviewStore = defineStore('review', () => {
     levelUp.value = null;
     deckId.value = nextDeckId;
     deckName.value = nextDeckName;
-    deckLevel.value = null;
 
     try {
       const database = await ensureDb();
@@ -234,8 +232,6 @@ export const useReviewStore = defineStore('review', () => {
           const deck = await getDeck(database, nextDeckId);
           deckName.value = deck?.name ?? '';
         }
-        const progress = await getDeckProgress(database, nextDeckId);
-        deckLevel.value = progress.deckLevel;
       }
 
       const now = Date.now();
@@ -486,7 +482,6 @@ export const useReviewStore = defineStore('review', () => {
     error,
     deckId,
     deckName,
-    deckLevel,
     stats,
     toast,
     levelUp,

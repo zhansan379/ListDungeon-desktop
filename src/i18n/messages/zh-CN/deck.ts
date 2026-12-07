@@ -277,8 +277,6 @@ const deck = {
     expand: '展开 {name}',
     collapse: '收起 {name}',
     dragHint: '{name}（拖动可调整顺序，右键更多操作）',
-    maxLevel: '已满级',
-    xpProgress: '{current}/{need} XP',
   },
   card: {
     favorite: '收藏',

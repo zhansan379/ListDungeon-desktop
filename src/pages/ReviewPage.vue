@@ -68,9 +68,7 @@ const deckOptions = computed(() => [
   { value: '', label: labels.value.allDecks },
   ...decks.value.map((item) => ({
     value: item.deck.id,
-    label: showXp.value
-      ? `${t('common.level', { level: item.deckLevel.level })} · ${item.deck.name}`
-      : item.deck.name,
+    label: item.deck.name,
   })),
 ]);
 

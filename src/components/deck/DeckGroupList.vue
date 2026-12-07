@@ -29,7 +29,7 @@ const emit = defineEmits<{
 
 const deckStore = useDeckStore();
 const { t } = useI18n();
-const { labels, showXp } = useUiMode();
+const { labels } = useUiMode();
 const listRef = ref<HTMLElement | null>(null);
 
 /** 从指针位置找分组块：分组容器在拖动中不发生高度变化，可以直接用 rect。 */
@@ -106,17 +106,6 @@ function deckLabel(item: DeckSummary): string {
   return item.deck.name.trim() || labels.value.unnamedDeck;
 }
 
-function deckLevelTitle(item: DeckSummary): string {
-  const { level, currentLevelXP, needXP, isMax } = item.deckLevel;
-  const head = t('common.level', { level });
-  return isMax
-    ? `${head} · ${t('deck.deck.maxLevel')}`
-    : `${head} · ${t('deck.deck.xpProgress', {
-        current: currentLevelXP,
-        need: needXP,
-      })}`;
-}
-
 function selectDeck(deckId: string): void {
   if (suppressClick()) return;
   emit('select', deckId);
@@ -174,12 +163,6 @@ function toggleDeck(deckId: string): void {
           @click="selectDeck(item.deck.id)"
           @pointerdown="onPointerDown(item.deck.id, $event)"
         >
-          <span
-            v-if="showXp"
-            class="deck-level"
-            :title="deckLevelTitle(item)"
-            >{{ t('common.level', { level: item.deckLevel.level }) }}</span
-          >
           <span class="deck-name">{{ deckLabel(item) }}</span>
           <span v-if="item.dueCount" class="due-badge">{{
             item.dueCount
@@ -283,24 +266,6 @@ function toggleDeck(deckId: string): void {
   color: var(--ld-ink);
   text-align: left;
   cursor: grab;
-}
-
-.deck-level {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  height: 16px;
-  padding: 0 4px;
-  font-size: var(--ld-fs-micro);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-  line-height: 1;
-  color: var(--ld-text-soft);
-  background-color: var(--ld-bg-alt);
-  border: 1px solid var(--ld-line);
-  border-radius: var(--ld-radius);
 }
 
 .deck-name {

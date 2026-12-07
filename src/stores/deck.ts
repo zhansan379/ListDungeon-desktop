@@ -21,7 +21,6 @@ import {
   updateDeck,
 } from '@/data/commands';
 import type { DeckGroupRow, DeckRow } from '@/data/rows';
-import type { LevelInfo } from '@/domain/types';
 import type { BuiltinDeck } from '@/data/builtinDecks';
 import { BUILTIN_DECK_META } from '@/data/builtinDeckMeta';
 import {
@@ -50,8 +49,6 @@ export const useDeckStore = defineStore('deck', () => {
   const decks = ref<DeckSummary[]>([]);
   const groups = ref<DeckGroupRow[]>([]);
   const deck = ref<DeckRow | null>(null);
-  const deckXP = ref(0);
-  const deckLevel = ref<LevelInfo | null>(null);
   const chapters = ref<DeckRow[]>([]);
   const cards = ref<CardWithState[]>([]);
   const loading = ref(false);
@@ -165,8 +162,6 @@ export const useDeckStore = defineStore('deck', () => {
       const detail = await getDeckDetail(database, deckId);
       if (!detail) throw new Error('DECK_NOT_FOUND');
       deck.value = detail.deck;
-      deckXP.value = detail.deckXP;
-      deckLevel.value = detail.deckLevel;
       chapters.value = detail.chapters;
       cards.value = detail.cards;
     } catch (errorValue) {
@@ -626,8 +621,6 @@ export const useDeckStore = defineStore('deck', () => {
     decks,
     groups,
     deck,
-    deckXP,
-    deckLevel,
     chapters,
     cards,
     loading,

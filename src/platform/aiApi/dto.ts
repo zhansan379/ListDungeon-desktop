@@ -1,6 +1,5 @@
 import type { CardWithState, DeckSummary } from '@/data/services/deckService';
 import type { TaskListItem } from '@/data/services/taskService';
-import type { LevelInfo } from '@/domain/types';
 import type {
   CardRow,
   DeckRow,
@@ -79,8 +78,6 @@ export interface DeckDto {
   dueCount: number;
   newCount: number;
   masteredCount: number;
-  deckXP: number;
-  level: LevelInfo;
   chapters: ChapterDto[];
 }
 
@@ -186,10 +183,7 @@ export function noteToDto(note: NoteRow): NoteDto {
 
 function deckBase(
   deck: DeckRow,
-): Omit<
-  DeckDto,
-  'cardCount' | 'dueCount' | 'newCount' | 'masteredCount' | 'deckXP' | 'level'
-> {
+): Omit<DeckDto, 'cardCount' | 'dueCount' | 'newCount' | 'masteredCount'> {
   return {
     id: deck.id,
     name: deck.name,
@@ -220,15 +214,11 @@ export interface DeckStats {
   dueCount: number;
   newCount: number;
   masteredCount: number;
-  deckXP: number;
-  level: LevelInfo;
 }
 
 /** 从卡组详情里的卡片状态实时统计，避免章节只有 0 这种误导值。 */
 export function deckStatsFromCards(
   cards: readonly CardWithState[],
-  deckXP: number,
-  level: LevelInfo,
   now = Date.now(),
 ): DeckStats {
   const stats: DeckStats = {
@@ -236,8 +226,6 @@ export function deckStatsFromCards(
     dueCount: 0,
     newCount: 0,
     masteredCount: 0,
-    deckXP,
-    level,
   };
   for (const { state } of cards) {
     if (state.in_study_pool !== 1) continue;
@@ -255,8 +243,6 @@ export function deckSummaryToDto(summary: DeckSummary): DeckDto {
     dueCount: summary.dueCount,
     newCount: summary.newCount,
     masteredCount: summary.masteredCount,
-    deckXP: summary.deckXP,
-    level: summary.deckLevel,
     chapters: summary.chapters.map(chapterToDto),
   };
 }
