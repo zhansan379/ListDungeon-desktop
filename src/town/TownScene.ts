@@ -82,6 +82,10 @@ export class TownScene {
 
   private groundMap: THREE.Texture | null = null;
   private moodTexture: THREE.Texture | null = null;
+  private nightFactor = 0;
+  private readonly windowMaterials = new Set<THREE.MeshStandardMaterial>();
+  private readonly glowingMaterials = new Set<THREE.MeshStandardMaterial>();
+  private readonly windowTextures = new Map<string, THREE.Texture>();
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -188,6 +192,12 @@ export class TownScene {
     this.scene.environmentIntensity = state.environmentIntensity;
 
     const night = 1 - state.daylight;
+    this.nightFactor = night;
+    for (const material of this.windowMaterials) {
+      if (this.glowingMaterials.has(material)) continue;
+      material.emissive.set(0xffffff);
+      material.emissiveIntensity = night * 0.75;
+    }
     if (this.lampGlassMaterial) {
       this.lampGlassMaterial.emissiveIntensity = night * 1.9;
     }
@@ -700,22 +710,84 @@ export class TownScene {
     if (!model) return null;
 
     const building = model.clone(true);
-    // 材质独立一份，选中发光才不会把同型号的楼一起点亮。
+    // 材质独立一份，选中发光和窗户亮灯才不会串到同型号的楼上。
+    const cloned: THREE.MeshStandardMaterial[] = [];
     building.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
       const material = mesh.material as
         THREE.Material | THREE.Material[] | undefined;
       if (!material) return;
-      mesh.material = Array.isArray(material)
+      const next = Array.isArray(material)
         ? material.map((item) => item.clone())
         : material.clone();
+      mesh.material = next;
+      const list = Array.isArray(next) ? next : [next];
+      for (const item of list) cloned.push(item as THREE.MeshStandardMaterial);
     });
+    for (const material of cloned) this.attachWindowGlow(material);
     building.position.set(slot.x, 0, slot.z);
     building.scale.set(scale, scale, scale);
     building.rotation.y = THREE.MathUtils.degToRad((seed % 4) * 90);
     root.add(building);
     return building;
+  }
+
+  /**
+   * 从建筑贴图里找偏蓝的玻璃像素生成 emissiveMap，
+   * 夜里只让窗户亮，不用给每个模型单独做遮罩。
+   */
+  private attachWindowGlow(material: THREE.MeshStandardMaterial): void {
+    if (!material?.map) return;
+    const glow = this.windowGlowTexture(material.map);
+    if (!glow) return;
+    material.emissiveMap = glow;
+    material.emissive.set(0xffffff);
+    material.emissiveIntensity = this.nightFactor * 0.75;
+    material.needsUpdate = true;
+    this.windowMaterials.add(material);
+  }
+
+  private windowGlowTexture(source: THREE.Texture): THREE.Texture | null {
+    const cached = this.windowTextures.get(source.uuid);
+    if (cached) return cached;
+
+    const image = source.image as
+      HTMLImageElement | HTMLCanvasElement | ImageBitmap | undefined;
+    if (!image || !image.width || !image.height) return null;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(image, 0, 0);
+    const data = context.getImageData(0, 0, canvas.width, canvas.height);
+    const pixels = data.data;
+    for (let index = 0; index < pixels.length; index += 4) {
+      const r = pixels[index];
+      const g = pixels[index + 1];
+      const b = pixels[index + 2];
+      // 这些模型里窗户是偏蓝的玻璃，按蓝色偏移找玻璃，比按亮度准。
+      if (b > r + 12 && b > g + 4) {
+        const strength = Math.min(1, 0.35 + (b - r) / 90);
+        pixels[index] = Math.round(255 * strength);
+        pixels[index + 1] = Math.round(180 * strength);
+        pixels[index + 2] = Math.round(95 * strength);
+      } else {
+        pixels[index] = 0;
+        pixels[index + 1] = 0;
+        pixels[index + 2] = 0;
+      }
+    }
+    context.putImageData(data, 0, 0);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.flipY = source.flipY;
+    texture.needsUpdate = true;
+    this.windowTextures.set(source.uuid, texture);
+    return texture;
   }
 
   /** 广场地标：掌握最好的技能系占一块外圈空地。 */
@@ -772,6 +844,12 @@ export class TownScene {
         standard.roughness = 1;
         standard.metalness = 0;
         standard.needsUpdate = true;
+        // 忘得差不多的楼不再亮窗，和灰云一起表示停摆。
+        if (standard.emissiveMap) {
+          standard.emissive.set(0x000000);
+          standard.emissiveIntensity = 0;
+          this.windowMaterials.delete(standard);
+        }
       }
     });
   }
@@ -1231,9 +1309,20 @@ export class TownScene {
       for (const material of materials) {
         const standard = material as THREE.MeshStandardMaterial;
         if (!standard.emissive) continue;
-        if (intensity > 0) standard.emissive.set(0xffb347);
-        else standard.emissive.set(0x000000);
-        standard.emissiveIntensity = intensity;
+        if (intensity > 0) {
+          standard.emissive.set(0xffb347);
+          standard.emissiveIntensity = intensity;
+          this.glowingMaterials.add(standard);
+        } else {
+          this.glowingMaterials.delete(standard);
+          if (standard.emissiveMap) {
+            standard.emissive.set(0xffffff);
+            standard.emissiveIntensity = this.nightFactor * 0.75;
+          } else {
+            standard.emissive.set(0x000000);
+            standard.emissiveIntensity = 0;
+          }
+        }
       }
     });
   }
@@ -1295,6 +1384,10 @@ export class TownScene {
     this.groundMap = null;
     this.moodTexture?.dispose();
     this.moodTexture = null;
+    for (const texture of this.windowTextures.values()) texture.dispose();
+    this.windowTextures.clear();
+    this.windowMaterials.clear();
+    this.glowingMaterials.clear();
     this.labelRenderer?.domElement.remove();
 
     this.scene?.traverse((object) => {
