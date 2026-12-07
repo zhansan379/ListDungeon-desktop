@@ -66,7 +66,29 @@ function prepareStatue(root: THREE.Group): THREE.Group {
     const materials = Array.isArray(mesh.material)
       ? mesh.material
       : [mesh.material];
-    for (const material of materials) {
+    // 这些素材用了 KHR_materials_unlit，GLTFLoader 给的是 MeshBasicMaterial，
+    // 完全不吃场景灯光，夜里也和白天一样亮。换成 Standard 材质才会跟着光变。
+    const converted = materials.map((material) => {
+      const basic = material as THREE.MeshBasicMaterial;
+      if (!basic?.isMeshBasicMaterial) return material;
+      return new THREE.MeshStandardMaterial({
+        name: basic.name,
+        map: basic.map,
+        color: basic.color.clone(),
+        vertexColors: basic.vertexColors,
+        side: basic.side,
+        transparent: basic.transparent,
+        opacity: basic.opacity,
+        alphaTest: basic.alphaTest,
+        depthWrite: basic.depthWrite,
+        toneMapped: basic.toneMapped,
+        roughness: 0.9,
+        metalness: 0,
+      });
+    });
+    mesh.material = Array.isArray(mesh.material) ? converted : converted[0]!;
+
+    for (const material of converted) {
       const standard = material as THREE.MeshStandardMaterial;
       if (!standard?.isMeshStandardMaterial) continue;
       // 有的导出没写 metallicFactor，glTF 默认就是 1，模型会发黑。
