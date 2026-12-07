@@ -1385,6 +1385,17 @@ async function seedMockData(db: AppDatabase): Promise<void> {
         continue;
       }
 
+      // 让 Mock 数据覆盖不同掌握度：前 9 张记牢、9-17 半熟、18-26 几乎忘光，最后 9 张未学。
+      // 城镇页因此能看到高楼、矮楼、积灰的楼，而不是清一色同样高度。
+      const masteryInterval =
+        index < 9
+          ? 45
+          : index < 18
+            ? 21
+            : index < 27
+              ? 2
+              : card.lastIntervalDays;
+
       const slot = index % 10;
       const dueOffset =
         card.lastOffset === 0
@@ -1413,7 +1424,7 @@ async function seedMockData(db: AppDatabase): Promise<void> {
          ) VALUES (?,?,?,?,?,?,?,?,0.9,?,1,?,?,2,?,?)`,
         [
           card.id,
-          card.lastIntervalDays,
+          masteryInterval,
           dueAt,
           card.lastScheduleId,
           card.lastRating,

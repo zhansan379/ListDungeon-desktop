@@ -14,4 +14,4 @@ export const MOCK_DATABASE_NAME = MOCK_ENABLED
   : 'listdungeon';
 
 /** 修改数据结构或想强制重灌时，把这个版本号 +1。 */
-export const MOCK_SEED_VERSION = 11;
+export const MOCK_SEED_VERSION = 12;
