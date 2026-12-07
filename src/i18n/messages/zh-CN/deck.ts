@@ -62,6 +62,7 @@ const deck = {
     viewModeLabel: '卡片展示方式',
     listMode: '列表模式',
     mindmapMode: '思维导图模式',
+    townMode: '城镇视图',
     poolFilterLabel: '学习卡池筛选',
     poolTabsLabel: '学习卡池分类',
     selectedCount: '已选 {count} 张',

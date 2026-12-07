@@ -1,11 +1,5 @@
 export default {
   empty: '还没有{deck}',
-  emptyAction: '去卡组库',
-  enter: '进入',
-  back: '返回',
-  close: '关闭',
-  learned: '{learned}/{total} 学过',
-  due: '{count} 待复习',
   error: '城镇加载失败',
   help: '怎么看这张地图',
   helpTitle: '怎么看这张地图',
@@ -16,8 +10,5 @@ export default {
   helpHeight: '楼越高，这一块记得越牢',
   helpPark: '掌握最好的卡组会有一座广场',
   helpDust: '楼上方挂灰云：学过，但已经忘得差不多',
-  helpClick: '点地块看整门课，点楼看这一块',
-  blockFallback: '第 {index} 段',
-  blockCards: '{count} 张卡',
-  blockMastery: '掌握 {percent}%',
+  helpClick: '点地块或楼，进入对应卡组',
 };

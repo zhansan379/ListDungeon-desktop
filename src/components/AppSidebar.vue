@@ -57,12 +57,6 @@ const navItems = computed(() => [
     count: 0,
   },
   {
-    path: '/town',
-    label: labels.value.townNav,
-    icon: 'town',
-    count: 0,
-  },
-  {
     path: '/review',
     label: labels.value.reviewNav,
     icon: 'play',
