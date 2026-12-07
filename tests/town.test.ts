@@ -411,7 +411,7 @@ describe('townStatues', () => {
     expect(townStatueCount(0.66)).toBe(3);
   });
 
-  it('全镇雕像不重复，每块最多 3 座', () => {
+  it('全镇合计最多 3 座，且角色不重复', () => {
     const plan = planTownStatues([
       { id: 'deck-java', mastery: 0.6 },
       { id: 'deck-english', mastery: 0.45 },
@@ -419,6 +419,7 @@ describe('townStatues', () => {
       { id: 'deck-design', mastery: 0 },
     ]);
     const all = [...plan.values()].flat();
+    expect(all.length).toBeLessThanOrEqual(3);
     expect(new Set(all).size).toBe(all.length);
     for (const statues of plan.values()) {
       expect(statues.length).toBeLessThanOrEqual(3);
@@ -435,7 +436,7 @@ describe('townStatues', () => {
     const second = planTownStatues(regions);
     expect(first).toEqual(second);
     expect(first.get('high')).toHaveLength(3);
-    expect(first.get('low')).toHaveLength(1);
+    expect(first.get('low')).toHaveLength(0);
     const all = [...first.values()].flat();
     expect(new Set(all).size).toBe(all.length);
   });
