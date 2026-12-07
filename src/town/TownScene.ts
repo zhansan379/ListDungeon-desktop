@@ -37,6 +37,8 @@ export interface TownSceneOptions {
   container: HTMLElement;
   layout: TownLayout;
   onSelect: (selection: TownSelection | null) => void;
+  /** 双击地块/楼时直接进入对应卡组。 */
+  onOpen?: (selection: TownSelection) => void;
 }
 
 export interface TownSelection {
@@ -69,6 +71,7 @@ export class TownScene {
   private readonly layout: TownLayout;
   private readonly regions: TownRegion[];
   private readonly onSelect: (selection: TownSelection | null) => void;
+  private readonly onOpen?: (selection: TownSelection) => void;
 
   private renderer!: THREE.WebGLRenderer;
   private labelRenderer!: CSS2DRenderer;
@@ -110,6 +113,7 @@ export class TownScene {
     this.layout = options.layout;
     this.regions = options.layout.regions;
     this.onSelect = options.onSelect;
+    this.onOpen = options.onOpen;
   }
 
   async mount(): Promise<void> {
@@ -1263,6 +1267,12 @@ export class TownScene {
       event.stopPropagation();
       this.select({ regionId: region.id, blockIndex: null });
     });
+    label.addEventListener('dblclick', (event) => {
+      event.stopPropagation();
+      const selection = { regionId: region.id, blockIndex: null };
+      this.select(selection);
+      this.onOpen?.(selection);
+    });
 
     const object = new CSS2DObject(label);
     object.position.set(center.x, 2.9, center.z);
@@ -1288,11 +1298,19 @@ export class TownScene {
   private bindEvents(): void {
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
     this.canvas.addEventListener('pointerup', this.handlePointerUp);
+    this.canvas.addEventListener('dblclick', this.handleDoubleClick);
     window.addEventListener('keydown', this.onKeyDown);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.container);
   }
+
+  private handleDoubleClick = (event: MouseEvent): void => {
+    const selection = this.pick(event as PointerEvent);
+    if (!selection) return;
+    this.select(selection);
+    this.onOpen?.(selection);
+  };
 
   private handlePointerDown = (event: PointerEvent): void => {
     this.pointerDown = { x: event.clientX, y: event.clientY, time: Date.now() };
@@ -1499,6 +1517,7 @@ export class TownScene {
 
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     this.canvas.removeEventListener('pointerup', this.handlePointerUp);
+    this.canvas.removeEventListener('dblclick', this.handleDoubleClick);
     window.removeEventListener('keydown', this.onKeyDown);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
