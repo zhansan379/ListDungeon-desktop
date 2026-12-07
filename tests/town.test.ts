@@ -9,8 +9,8 @@ import {
   townCardScore,
   townFootprint,
   townLitTiles,
+  planTownStatues,
   townStatueCount,
-  townStatues,
   townTileOffsets,
   townVariant,
   type TownCardState,
@@ -411,15 +411,32 @@ describe('townStatues', () => {
     expect(townStatueCount(0.66)).toBe(3);
   });
 
-  it('同一进度每次挑到同一批角色，且不重复', () => {
-    const first = townStatues({ id: 'deck-java', mastery: 0.6 });
-    const second = townStatues({ id: 'deck-java', mastery: 0.6 });
-    expect(first).toEqual(second);
-    expect(new Set(first).size).toBe(first.length);
-    expect(first).toHaveLength(2);
+  it('全镇雕像不重复，每块最多 3 座', () => {
+    const plan = planTownStatues([
+      { id: 'deck-java', mastery: 0.6 },
+      { id: 'deck-english', mastery: 0.45 },
+      { id: 'deck-flashcards', mastery: 0.44 },
+      { id: 'deck-design', mastery: 0 },
+    ]);
+    const all = [...plan.values()].flat();
+    expect(new Set(all).size).toBe(all.length);
+    for (const statues of plan.values()) {
+      expect(statues.length).toBeLessThanOrEqual(3);
+    }
+    expect(plan.get('deck-design')).toEqual([]);
   });
 
-  it('没掌握就不立雕像', () => {
-    expect(townStatues({ id: 'deck-empty', mastery: 0 })).toEqual([]);
+  it('掌握高的先分到雕像，同一份进度结果稳定', () => {
+    const regions = [
+      { id: 'low', mastery: 0.2 },
+      { id: 'high', mastery: 0.9 },
+    ];
+    const first = planTownStatues(regions);
+    const second = planTownStatues(regions);
+    expect(first).toEqual(second);
+    expect(first.get('high')).toHaveLength(3);
+    expect(first.get('low')).toHaveLength(1);
+    const all = [...first.values()].flat();
+    expect(new Set(all).size).toBe(all.length);
   });
 });
