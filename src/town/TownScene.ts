@@ -8,10 +8,11 @@ import {
 import {
   buildTownRoadBands,
   pickLandmark,
-  townStatues,
+  planTownStatues,
   townTileOffsets,
   type TownLayout,
   type TownRegion,
+  type TownStatueName,
 } from '@/domain/town';
 import { townLightAt, townSunPosition } from '@/domain/townLight';
 import {
@@ -299,6 +300,7 @@ export class TownScene {
     this.buildBase();
 
     const landmarkId = pickLandmark(this.regions);
+    const statuePlan = planTownStatues(this.regions);
 
     for (const region of this.regions) {
       const root = new THREE.Group();
@@ -316,7 +318,13 @@ export class TownScene {
         this.buildLandmark(root, region, offsets, used);
       }
       this.buildTrees(root, region, offsets, used);
-      this.buildStatues(root, region, offsets, used);
+      this.buildStatues(
+        root,
+        region,
+        offsets,
+        used,
+        statuePlan.get(region.id) ?? [],
+      );
 
       const label = this.createLabel(region, center);
       this.entries.set(region.id, { region, root, center, label, blocks });
@@ -1009,8 +1017,8 @@ export class TownScene {
     region: TownRegion,
     offsets: ReturnType<typeof townTileOffsets>,
     used: Set<number>,
+    names: TownStatueName[],
   ): void {
-    const names = townStatues(region);
     if (names.length === 0 || this.statues.size === 0) return;
 
     const maxX = Math.max(0, region.plotWidth / 2 - 0.8);

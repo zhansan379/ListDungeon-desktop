@@ -205,6 +205,8 @@ export const TOWN_STATUE_MODELS = [
   'mouse',
 ] as const;
 
+export type TownStatueName = (typeof TOWN_STATUE_MODELS)[number];
+
 /**
  * 掌握分 → 雕像数量：掌握越好，地块上立的雕像越多，最多 3 个。
  * 门槛刻意比楼高（0.34 / 0.67）低一点，雕像先出现，楼再长高。
@@ -217,29 +219,36 @@ export function townStatueCount(mastery: number): number {
 }
 
 /**
- * 给一个技能系挑雕像：数量和角色都由掌握分与 id 稳定派生，
- * 同一份进度每次打开都是同一批雕像，进度变了才会换。
+ * 给整座城镇分雕像：按掌握从高到低依次发放，每个角色只出现一次。
+ * 掌握越好先拿到雕像，也先拿到更早的顺序；池子发完为止。
+ * 同一份进度每次打开分配结果相同。
  */
-export function townStatues(region: {
-  id: string;
-  mastery: number;
-}): Array<(typeof TOWN_STATUE_MODELS)[number]> {
-  const count = townStatueCount(region.mastery);
-  if (count <= 0) return [];
-
-  let seed = 0;
-  for (let index = 0; index < region.id.length; index += 1) {
-    seed = (seed * 31 + region.id.charCodeAt(index)) >>> 0;
+export function planTownStatues(
+  regions: Array<{ id: string; mastery: number }>,
+): Map<string, TownStatueName[]> {
+  let seed = 7;
+  for (const region of regions) {
+    for (let index = 0; index < region.id.length; index += 1) {
+      seed = (seed * 31 + region.id.charCodeAt(index)) >>> 0;
+    }
   }
 
+  // 先按同一颗种子洗牌，再按掌握顺序发放，角色分布看起来是随机的。
   const pool = [...TOWN_STATUE_MODELS];
-  const picked: Array<(typeof TOWN_STATUE_MODELS)[number]> = [];
-  for (let index = 0; index < count && pool.length > 0; index += 1) {
+  for (let index = pool.length - 1; index > 0; index -= 1) {
     seed = (seed * 1103515245 + 12345) >>> 0;
-    const choice = pool.splice(seed % pool.length, 1)[0];
-    if (choice) picked.push(choice);
+    const swap = seed % (index + 1);
+    [pool[index], pool[swap]] = [pool[swap]!, pool[index]!];
   }
-  return picked;
+
+  const plan = new Map<string, TownStatueName[]>();
+  const ordered = [...regions].sort(
+    (a, b) => b.mastery - a.mastery || (a.id < b.id ? -1 : 1),
+  );
+  for (const region of ordered) {
+    plan.set(region.id, pool.splice(0, townStatueCount(region.mastery)));
+  }
+  return plan;
 }
 
 /** 楼高：只看这一块自己的掌握分，0.34 / 0.67 两档。 */
