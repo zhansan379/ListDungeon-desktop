@@ -207,8 +207,11 @@ export const TOWN_STATUE_MODELS = [
 
 export type TownStatueName = (typeof TOWN_STATUE_MODELS)[number];
 
+/** 整座城镇最多立 3 座雕像，所有技能系加起来也不超过。 */
+export const TOWN_STATUE_LIMIT = 3;
+
 /**
- * 掌握分 → 雕像数量：掌握越好，地块上立的雕像越多，最多 3 个。
+ * 掌握分 → 想立的雕像数：掌握越好想立得越多，单块最多 3 个。
  * 门槛刻意比楼高（0.34 / 0.67）低一点，雕像先出现，楼再长高。
  */
 export function townStatueCount(mastery: number): number {
@@ -219,8 +222,8 @@ export function townStatueCount(mastery: number): number {
 }
 
 /**
- * 给整座城镇分雕像：按掌握从高到低依次发放，每个角色只出现一次。
- * 掌握越好先拿到雕像，也先拿到更早的顺序；池子发完为止。
+ * 给整座城镇分雕像：掌握从高到低依次发放，每个角色只出现一次，
+ * 且全图合计最多 TOWN_STATUE_LIMIT 座。
  * 同一份进度每次打开分配结果相同。
  */
 export function planTownStatues(
@@ -245,8 +248,12 @@ export function planTownStatues(
   const ordered = [...regions].sort(
     (a, b) => b.mastery - a.mastery || (a.id < b.id ? -1 : 1),
   );
+  let remaining = TOWN_STATUE_LIMIT;
   for (const region of ordered) {
-    plan.set(region.id, pool.splice(0, townStatueCount(region.mastery)));
+    const count = Math.min(townStatueCount(region.mastery), remaining);
+    const picked = pool.splice(0, count);
+    plan.set(region.id, picked);
+    remaining -= picked.length;
   }
   return plan;
 }
