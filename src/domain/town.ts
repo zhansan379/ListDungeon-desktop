@@ -195,6 +195,53 @@ export function chunkTownBlocks(
   });
 }
 
+/** 雕像角色；素材不在仓库里时渲染层自动跳过，不影响布局。 */
+export const TOWN_STATUE_MODELS = [
+  'frog',
+  'cat',
+  'rabbit',
+  'bear',
+  'dragon',
+  'mouse',
+] as const;
+
+/**
+ * 掌握分 → 雕像数量：掌握越好，地块上立的雕像越多，最多 3 个。
+ * 门槛刻意比楼高（0.34 / 0.67）低一点，雕像先出现，楼再长高。
+ */
+export function townStatueCount(mastery: number): number {
+  if (mastery >= 0.66) return 3;
+  if (mastery >= 0.4) return 2;
+  if (mastery >= 0.16) return 1;
+  return 0;
+}
+
+/**
+ * 给一个技能系挑雕像：数量和角色都由掌握分与 id 稳定派生，
+ * 同一份进度每次打开都是同一批雕像，进度变了才会换。
+ */
+export function townStatues(region: {
+  id: string;
+  mastery: number;
+}): Array<(typeof TOWN_STATUE_MODELS)[number]> {
+  const count = townStatueCount(region.mastery);
+  if (count <= 0) return [];
+
+  let seed = 0;
+  for (let index = 0; index < region.id.length; index += 1) {
+    seed = (seed * 31 + region.id.charCodeAt(index)) >>> 0;
+  }
+
+  const pool = [...TOWN_STATUE_MODELS];
+  const picked: Array<(typeof TOWN_STATUE_MODELS)[number]> = [];
+  for (let index = 0; index < count && pool.length > 0; index += 1) {
+    seed = (seed * 1103515245 + 12345) >>> 0;
+    const choice = pool.splice(seed % pool.length, 1)[0];
+    if (choice) picked.push(choice);
+  }
+  return picked;
+}
+
 /** 楼高：只看这一块自己的掌握分，0.34 / 0.67 两档。 */
 export function townBlockLevel(score: number): 1 | 2 | 3 {
   if (score >= 0.67) return 3;

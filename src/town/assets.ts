@@ -39,6 +39,88 @@ export interface TownAssets {
   environment: THREE.CubeTexture;
 }
 
+/**
+ * 雕像素材：奶蛙家族的第三方模型，只在本地 public/statues 下，
+ * 不进仓库也不进安装包。缺文件时返回空 Map，城镇照常显示。
+ */
+const STATUE_MANIFEST = 'statues/manifest.json';
+
+function prepareStatue(root: THREE.Group): THREE.Group {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  // 统一到约一格高，底座落在 y=0，模型之间大小一致。
+  const scale = 1.05 / Math.max(size.y, 0.001);
+
+  const wrapper = new THREE.Group();
+  root.scale.setScalar(scale);
+  root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+  wrapper.add(root);
+  wrapper.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    const materials = Array.isArray(mesh.material)
+      ? mesh.material
+      : [mesh.material];
+    for (const material of materials) {
+      const standard = material as THREE.MeshStandardMaterial;
+      if (!standard?.isMeshStandardMaterial) continue;
+      // 有的导出没写 metallicFactor，glTF 默认就是 1，模型会发黑。
+      // 雕像统一按哑光处理，不用金属反射。
+      if (standard.metalness > 0.5) standard.metalness = 0;
+      standard.roughness = Math.max(0.8, standard.roughness);
+
+      // 个别模型把贴图烘在 emissiveTexture 里、底色是纯黑（奶蛙就是）。
+      // 换回普通颜色贴图，否则白天底座全黑。
+      if (!standard.map && standard.emissiveMap) {
+        standard.map = standard.emissiveMap;
+        standard.map.colorSpace = THREE.SRGBColorSpace;
+        standard.emissiveMap = null;
+        standard.emissive.set(0x000000);
+        standard.color.set(0xffffff);
+        standard.needsUpdate = true;
+      }
+    }
+  });
+  return wrapper;
+}
+
+/** 载入本地雕像包；没有授权素材时静默返回空，不影响城镇。 */
+export async function loadTownStatues(): Promise<Map<string, THREE.Group>> {
+  try {
+    const response = await fetch(assetUrl(STATUE_MANIFEST));
+    if (!response.ok) return new Map();
+    const data = (await response.json()) as { files?: unknown };
+    if (!Array.isArray(data.files)) return new Map();
+    const names = data.files
+      .filter((file): file is string => typeof file === 'string')
+      .map((file) => file.replace(/\.glb$/i, ''));
+
+    const loader = new GLTFLoader();
+    const entries = await Promise.all(
+      names.map(async (name) => {
+        try {
+          const gltf = await loader.loadAsync(assetUrl(`statues/${name}.glb`));
+          return [name, prepareStatue(gltf.scene)] as const;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return new Map(
+      entries.filter(
+        (entry): entry is readonly [string, THREE.Group] => entry !== null,
+      ),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
 function prepare(root: THREE.Group): THREE.Group {
   root.traverse((child) => {
     const mesh = child as THREE.Mesh;
