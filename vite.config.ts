@@ -1,9 +1,27 @@
+import { rmSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
+/**
+ * 雕像素材只在本地开发用（未获再分发授权），
+ * public/statues 已被 gitignore，构建后也把它从 dist 里删掉。
+ */
+function dropLocalStatues(): Plugin {
+  return {
+    name: 'drop-local-statues',
+    apply: 'build',
+    closeBundle() {
+      rmSync(fileURLToPath(new URL('./dist/statues', import.meta.url)), {
+        recursive: true,
+        force: true,
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), dropLocalStatues()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
