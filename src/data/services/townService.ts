@@ -25,11 +25,11 @@ interface TownCardRow {
 }
 
 /**
- * 城镇只读快照：顶层技能系 + 卡片进度。
+ * 城镇只读快照：顶层卡组 + 卡片进度。
  *
  * 全部从现有 deck / card / memory_state 派生，
  * 不新增表、不写库，因此也不参与迁移与同步。
- * 没有卡片的技能系不会返回，城镇里也就不会有一块空地。
+ * 没有卡片的卡组不会返回，城镇里也就不会有一块空地。
  */
 export async function listTownDecks(
   db: AppDatabase,
@@ -64,7 +64,7 @@ export async function listTownDecks(
       [now],
     );
 
-    // 逐张取状态用于切内容块：楼高看的是「这一块」的间隔进度，不是技能系等级。
+    // 逐张取状态用于切内容块：楼高看的是「这一块」的间隔进度，不是卡组等级。
     const cards = await tx.all<TownCardRow>(
       `SELECT c.deck_id,
               c.chapter_id,

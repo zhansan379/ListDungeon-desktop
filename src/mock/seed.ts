@@ -142,7 +142,7 @@ const TASKS_ZH: TaskSeed[] = [
     due: { offset: 3, hour: 17 },
     created: { offset: -3, hour: 14 },
     steps: [
-      { title: '空状态：没有任务、没有技能系、没有收藏', done: true },
+      { title: '空状态：没有任务、没有卡组、没有收藏', done: true },
       { title: '加载状态：首屏骨架与按钮忙碌态', done: true },
       { title: '错误状态：数据库打开失败、导入失败、通知权限被拒' },
       { title: '长文本：标题、备注、标签、章节名、卡片题面与答案' },
@@ -1440,7 +1440,7 @@ async function seedMockData(db: AppDatabase): Promise<void> {
       );
     }
 
-    // 额外技能系：让城镇有多个地块，才能生成街道 -------------------------
+    // 额外卡组：让城镇有多个地块，才能生成街道 -------------------------
     const extraDecks = [
       {
         id: 'mock-deck-java',

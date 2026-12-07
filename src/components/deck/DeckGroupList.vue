@@ -5,8 +5,8 @@ import DeckChapterList from './DeckChapterList.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
-import { useSkillStore } from '@/stores/skill';
-import type { DeckSummary } from '@/data/services/skillService';
+import { useDeckStore } from '@/stores/deck';
+import type { DeckSummary } from '@/data/services/deckService';
 
 const props = defineProps<{
   groupKey: string;
@@ -27,7 +27,7 @@ const emit = defineEmits<{
   dragHover: [sourceKey: string, targetKey: string];
 }>();
 
-const skill = useSkillStore();
+const deckStore = useDeckStore();
 const { t } = useI18n();
 const { labels, showXp } = useUiMode();
 const listRef = ref<HTMLElement | null>(null);
@@ -59,11 +59,11 @@ const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
     const targetKey = target?.dataset.groupKey || props.groupKey;
 
     if (targetKey === props.groupKey) {
-      if (orderedIds) await skill.reorderDeckItems(orderedIds);
+      if (orderedIds) await deckStore.reorderDeckItems(orderedIds);
       return;
     }
 
-    await skill.moveDeckIntoGroup(movedId, target?.dataset.groupId || null);
+    await deckStore.moveDeckIntoGroup(movedId, target?.dataset.groupId || null);
   },
   gap: 2,
   ignoreSelector: '.deck-toggle',
@@ -110,8 +110,8 @@ function deckLevelTitle(item: DeckSummary): string {
   const { level, currentLevelXP, needXP, isMax } = item.deckLevel;
   const head = t('common.level', { level });
   return isMax
-    ? `${head} · ${t('skill.deck.maxLevel')}`
-    : `${head} · ${t('skill.deck.xpProgress', {
+    ? `${head} · ${t('deck.deck.maxLevel')}`
+    : `${head} · ${t('deck.deck.xpProgress', {
         current: currentLevelXP,
         need: needXP,
       })}`;
@@ -149,13 +149,13 @@ function toggleDeck(deckId: string): void {
           :aria-controls="`deck-chapters-${item.deck.id}`"
           :aria-label="
             isExpanded(item.deck.id)
-              ? t('skill.deck.collapse', { name: deckLabel(item) })
-              : t('skill.deck.expand', { name: deckLabel(item) })
+              ? t('deck.deck.collapse', { name: deckLabel(item) })
+              : t('deck.deck.expand', { name: deckLabel(item) })
           "
           :title="
             isExpanded(item.deck.id)
-              ? t('skill.deck.collapse', { name: deckLabel(item) })
-              : t('skill.deck.expand', { name: deckLabel(item) })
+              ? t('deck.deck.collapse', { name: deckLabel(item) })
+              : t('deck.deck.expand', { name: deckLabel(item) })
           "
           @click.stop="toggleDeck(item.deck.id)"
         >
@@ -170,7 +170,7 @@ function toggleDeck(deckId: string): void {
           type="button"
           class="deck-select"
           :aria-current="item.deck.id === selectedDeckId ? 'true' : undefined"
-          :title="t('skill.deck.dragHint', { name: deckLabel(item) })"
+          :title="t('deck.deck.dragHint', { name: deckLabel(item) })"
           @click="selectDeck(item.deck.id)"
           @pointerdown="onPointerDown(item.deck.id, $event)"
         >

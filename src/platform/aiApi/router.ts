@@ -39,7 +39,7 @@ import {
   renameNoteGroup,
   updateNote,
 } from '@/data/services/noteService';
-import { getDeckDetail, listDeckSummaries } from '@/data/services/skillService';
+import { getDeckDetail, listDeckSummaries } from '@/data/services/deckService';
 import {
   createDeck,
   deleteDeck,
@@ -334,7 +334,7 @@ const ENDPOINTS = [
   {
     method: 'GET',
     path: '/api/v1/overview',
-    summary: '任务/便签/技能数量概览',
+    summary: '任务/便签/卡组数量概览',
   },
   {
     method: 'GET',
@@ -410,19 +410,19 @@ const ENDPOINTS = [
   {
     method: 'GET',
     path: '/api/v1/decks',
-    summary: '技能系列表（含章节与计数）',
+    summary: '卡组列表（含章节与计数）',
   },
-  { method: 'POST', path: '/api/v1/decks', summary: '新建技能系或章节' },
+  { method: 'POST', path: '/api/v1/decks', summary: '新建卡组或章节' },
   {
     method: 'GET',
     path: '/api/v1/decks/{id}',
-    summary: '技能系详情（含卡片）',
+    summary: '卡组详情（含卡片）',
   },
-  { method: 'PATCH', path: '/api/v1/decks/{id}', summary: '技能系/章节改名' },
+  { method: 'PATCH', path: '/api/v1/decks/{id}', summary: '卡组/章节改名' },
   {
     method: 'DELETE',
     path: '/api/v1/decks/{id}',
-    summary: '删除技能系（软删除）',
+    summary: '删除卡组（软删除）',
   },
   {
     method: 'GET',
@@ -943,7 +943,7 @@ async function handleNotes(
   );
 }
 
-async function handleSkills(
+async function handleDecks(
   db: AppDatabase,
   req: AiApiRequest,
   path: string,
@@ -969,7 +969,7 @@ async function handleSkills(
     });
     const detail = await getDeckDetail(db, row.id);
     if (!detail) {
-      throw new ApiProblem(404, 'DECK_NOT_FOUND', `技能系不存在: ${row.id}`);
+      throw new ApiProblem(404, 'DECK_NOT_FOUND', `卡组不存在: ${row.id}`);
     }
     return ok({
       deck: deckToDto(
@@ -986,7 +986,7 @@ async function handleSkills(
     if (req.method === 'GET') {
       const detail = await getDeckDetail(db, deckId);
       if (!detail) {
-        throw new ApiProblem(404, 'DECK_NOT_FOUND', `技能系不存在: ${deckId}`);
+        throw new ApiProblem(404, 'DECK_NOT_FOUND', `卡组不存在: ${deckId}`);
       }
       const withCards = parseQuery(req).get('cards') !== '0';
       return ok({
@@ -1006,7 +1006,7 @@ async function handleSkills(
       await updateDeck(db, makeCommandContext(), { deckId, name });
       const detail = await getDeckDetail(db, deckId);
       if (!detail) {
-        throw new ApiProblem(404, 'DECK_NOT_FOUND', `技能系不存在: ${deckId}`);
+        throw new ApiProblem(404, 'DECK_NOT_FOUND', `卡组不存在: ${deckId}`);
       }
       return ok({
         deck: deckToDto(
@@ -1172,8 +1172,8 @@ async function handleOverview(db: AppDatabase): Promise<AiApiReply> {
     today,
     tasks: { open, future, done },
     notes: { count: notes.notes, groups: notes.groups },
-    skills: {
-      decks: decks.length,
+    decks: {
+      count: decks.length,
       cards: decks.reduce((sum, item) => sum + item.cardCount, 0),
       due: decks.reduce((sum, item) => sum + item.dueCount, 0),
     },
@@ -1223,7 +1223,7 @@ export async function handleAiApiRequest(
       path.startsWith('/api/v1/decks') ||
       path.startsWith('/api/v1/cards')
     ) {
-      reply = await handleSkills(db, req, path, tz);
+      reply = await handleDecks(db, req, path, tz);
     } else {
       throw new ApiProblem(
         404,
@@ -1241,7 +1241,7 @@ export async function handleAiApiRequest(
   }
 }
 
-function scopeOf(path: string): 'tasks' | 'tags' | 'notes' | 'skills' {
+function scopeOf(path: string): 'tasks' | 'tags' | 'notes' | 'decks' {
   if (
     path.startsWith('/api/v1/notes') ||
     path.startsWith('/api/v1/note-groups')
@@ -1250,14 +1250,14 @@ function scopeOf(path: string): 'tasks' | 'tags' | 'notes' | 'skills' {
   }
   if (path.startsWith('/api/v1/tags')) return 'tags';
   if (path.startsWith('/api/v1/decks') || path.startsWith('/api/v1/cards')) {
-    return 'skills';
+    return 'decks';
   }
   return 'tasks';
 }
 
 /** 通知主界面刷新；App.vue 监听后刷新对应 store，任务变化会再广播给悬浮窗。 */
 export function notifyDataChanged(
-  scope: 'tasks' | 'tags' | 'notes' | 'skills',
+  scope: 'tasks' | 'tags' | 'notes' | 'decks',
 ): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(

@@ -12,7 +12,7 @@ import quest from './quest';
 import review from './review';
 import settings from './settings';
 import shell from './shell';
-import skill from './skill';
+import deck from './deck';
 import town from './town';
 import widget from './widget';
 
@@ -22,7 +22,7 @@ const enUS: Messages = {
   quest,
   focus,
   festivals,
-  skill,
+  deck,
   town,
   review,
   growth,

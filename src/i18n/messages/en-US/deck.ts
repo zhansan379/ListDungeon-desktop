@@ -1,4 +1,4 @@
-const skill = {
+const deck = {
   index: {
     tabAll: 'All',
     tabUngrouped: 'Ungrouped',
@@ -333,4 +333,4 @@ const skill = {
   },
 };
 
-export default skill;
+export default deck;

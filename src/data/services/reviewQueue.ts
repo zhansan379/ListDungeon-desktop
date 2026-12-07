@@ -221,7 +221,7 @@ export async function getReviewQueue(
 
 /**
  * 选卡面板候选：未学、未到期的卡片。
- * 全局选卡时按技能系/章节分组，单技能系选卡时只返回该技能系。
+ * 全局选卡时按卡组/章节分组，单卡组选卡时只返回该卡组。
  * 选卡只安排学习顺序，不设每日上限；每天真正学多少由队列决定。
  */
 export async function listNewCardCandidates(
@@ -272,7 +272,7 @@ export async function listNewCardCandidates(
 
 /**
  * 返回仍然存在（未 tombstone）的卡片 id。
- * 复习会话是内存快照，期间卡片/技能系可能被删除，回到页面时用它清理队列。
+ * 复习会话是内存快照，期间卡片/卡组可能被删除，回到页面时用它清理队列。
  */
 export async function filterExistingCardIds(
   db: AppDatabase,

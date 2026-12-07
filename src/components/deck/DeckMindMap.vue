@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
-import type { CardWithState } from '@/data/services/skillService';
+import type { CardWithState } from '@/data/services/deckService';
 import type { DeckRow } from '@/data/rows';
 import { storage } from '@/platform/storage';
 import {
@@ -25,7 +25,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const { labels } = useUiMode();
 
-/* ---------------- 数据：技能系 → 章节 → 卡片 ---------------- */
+/* ---------------- 数据：卡组 → 章节 → 卡片 ---------------- */
 
 const UNGROUPED_KEY = '__ungrouped';
 
@@ -39,7 +39,7 @@ interface MindmapGroup {
 function cardTitle(item: CardWithState): string {
   const split = splitAnswerLineText(item.card.front);
   const text = plainFlashcardText(split ? split.question : item.card.front);
-  return text.replace(/\s+/g, ' ').trim() || t('skill.study.imageCard');
+  return text.replace(/\s+/g, ' ').trim() || t('deck.study.imageCard');
 }
 
 const groups = computed<MindmapGroup[]>(() => {
@@ -64,7 +64,7 @@ const groups = computed<MindmapGroup[]>(() => {
   if (ungrouped.length > 0 || list.length === 0) {
     list.push({
       key: UNGROUPED_KEY,
-      name: t('skill.ungroupedChapter'),
+      name: t('deck.ungroupedChapter'),
       cards: ungrouped,
     });
   }
@@ -151,7 +151,7 @@ const MM_CARD_WIDTH = 320;
 
 type MindmapDirection = 'both' | 'right' | 'left';
 
-const DIRECTION_KEY = 'listdungeon.skillMindmapDirection';
+const DIRECTION_KEY = 'listdungeon.deckMindmapDirection';
 
 function readDirection(): MindmapDirection {
   const raw = storage.get(DIRECTION_KEY);
@@ -160,9 +160,9 @@ function readDirection(): MindmapDirection {
 
 const direction = ref<MindmapDirection>(readDirection());
 const directionLabel = computed(() => {
-  if (direction.value === 'right') return t('skill.mindmap.right');
-  if (direction.value === 'left') return t('skill.mindmap.left');
-  return t('skill.mindmap.both');
+  if (direction.value === 'right') return t('deck.mindmap.right');
+  if (direction.value === 'left') return t('deck.mindmap.left');
+  return t('deck.mindmap.both');
 });
 
 function cycleDirection(): void {
@@ -568,8 +568,8 @@ onUnmounted(() => {
       <button
         type="button"
         class="mindmap-tool"
-        :aria-label="t('skill.mindmap.zoomOut')"
-        :title="t('skill.mindmap.zoomOut')"
+        :aria-label="t('deck.mindmap.zoomOut')"
+        :title="t('deck.mindmap.zoomOut')"
         @click="zoomBy(-1)"
       >
         <PixelIcon name="minus" :size="14" aria-hidden="true" />
@@ -578,8 +578,8 @@ onUnmounted(() => {
       <button
         type="button"
         class="mindmap-tool"
-        :aria-label="t('skill.mindmap.zoomIn')"
-        :title="t('skill.mindmap.zoomIn')"
+        :aria-label="t('deck.mindmap.zoomIn')"
+        :title="t('deck.mindmap.zoomIn')"
         @click="zoomBy(1)"
       >
         <PixelIcon name="plus" :size="14" aria-hidden="true" />
@@ -587,8 +587,8 @@ onUnmounted(() => {
       <button
         type="button"
         class="mindmap-tool mindmap-direction"
-        :aria-label="t('skill.mindmap.directionToggle')"
-        :title="t('skill.mindmap.directionTitle', { label: directionLabel })"
+        :aria-label="t('deck.mindmap.directionToggle')"
+        :title="t('deck.mindmap.directionTitle', { label: directionLabel })"
         @click="cycleDirection"
       >
         {{ directionLabel }}
@@ -600,8 +600,8 @@ onUnmounted(() => {
         :aria-expanded="allExpanded"
         :title="
           allExpanded
-            ? t('skill.mindmap.collapseAll')
-            : t('skill.mindmap.expandAll')
+            ? t('deck.mindmap.collapseAll')
+            : t('deck.mindmap.expandAll')
         "
         @click="setAllExpanded(!allExpanded)"
       >
@@ -611,7 +611,7 @@ onUnmounted(() => {
           aria-hidden="true"
         />
         {{
-          allExpanded ? t('skill.mindmap.collapse') : t('skill.mindmap.expand')
+          allExpanded ? t('deck.mindmap.collapse') : t('deck.mindmap.expand')
         }}
       </button>
     </div>

@@ -6,8 +6,8 @@ import DeckGroupList from './DeckGroupList.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
-import { useSkillStore } from '@/stores/skill';
-import type { DeckSummary } from '@/data/services/skillService';
+import { useDeckStore } from '@/stores/deck';
+import type { DeckSummary } from '@/data/services/deckService';
 import type { DeckGroupRow } from '@/data/rows';
 
 const props = defineProps<{
@@ -28,11 +28,11 @@ const emit = defineEmits<{
   paneChange: [pane: 'favorites' | 'builtin'];
 }>();
 
-const skill = useSkillStore();
+const deckStore = useDeckStore();
 const { t } = useI18n();
 const { labels } = useUiMode();
 
-/** 分组顺序跟随后端，未分组的技能系永远排在最后。 */
+/** 分组顺序跟随后端，未分组的卡组永远排在最后。 */
 const buckets = computed(() => {
   const grouped = props.groups.map((group) => ({
     key: group.id,
@@ -45,7 +45,7 @@ const buckets = computed(() => {
     : grouped;
 });
 
-/** 技能系折叠状态：默认只展开当前选中的技能系。 */
+/** 卡组折叠状态：默认只展开当前选中的卡组。 */
 const expandedDecks = ref<Set<string>>(new Set());
 const expandedDeckIds = computed(() => [...expandedDecks.value]);
 
@@ -53,7 +53,7 @@ watch(
   () => props.selectedDeckId,
   (deckId) => {
     if (!deckId) return;
-    // 选中新的技能系时只保留它的章节展开，避免左栏无限变长。
+    // 选中新的卡组时只保留它的章节展开，避免左栏无限变长。
     expandedDecks.value = new Set([deckId]);
   },
   { immediate: true },
@@ -89,7 +89,7 @@ const {
   rowSelector: '.group-block.is-sortable',
   ids: () => props.groups.map((group) => group.id),
   commit: async (orderedIds) => {
-    await skill.reorderGroupItems(orderedIds);
+    await deckStore.reorderGroupItems(orderedIds);
   },
   gap: 12,
   ignoreSelector: '.deck-menu-btn',
@@ -115,7 +115,7 @@ const {
         @click="emit('paneChange', 'favorites')"
       >
         <PixelIcon name="star" :size="13" aria-hidden="true" />
-        {{ t('skill.favorites.title') }}
+        {{ t('deck.favorites.title') }}
       </button>
       <button
         type="button"
@@ -125,7 +125,7 @@ const {
         @click="emit('paneChange', 'builtin')"
       >
         <PixelIcon name="cards" :size="13" aria-hidden="true" />
-        {{ t('skill.index.builtinLibrary') }}
+        {{ t('deck.index.builtinLibrary') }}
       </button>
     </nav>
 
@@ -133,7 +133,7 @@ const {
       <span class="pane-title">{{ labels.deck }}</span>
       <button type="button" class="mini-btn" @click="emit('newGroup')">
         <PixelIcon name="plus" :size="12" aria-hidden="true" />
-        {{ t('skill.groups.entity') }}
+        {{ t('deck.groups.entity') }}
       </button>
     </div>
 
@@ -156,7 +156,7 @@ const {
           class="group-head"
           :title="
             bucket.group
-              ? t('skill.groups.dragHint', { name: bucket.group.name })
+              ? t('deck.groups.dragHint', { name: bucket.group.name })
               : undefined
           "
           @pointerdown="
@@ -171,9 +171,9 @@ const {
             type="button"
             class="deck-menu-btn"
             :aria-label="
-              t('skill.groups.menuLabel', { name: bucket.group.name })
+              t('deck.groups.menuLabel', { name: bucket.group.name })
             "
-            :title="t('skill.groups.menuLabel', { name: bucket.group.name })"
+            :title="t('deck.groups.menuLabel', { name: bucket.group.name })"
             @click="openGroupMenu(bucket.group.id, $event)"
           >
             <PixelIcon name="more" :size="16" aria-hidden="true" />
@@ -200,7 +200,7 @@ const {
 
       <div v-if="decks.length === 0" class="empty">
         <div class="empty-title">{{ labels.noDecks }}</div>
-        <div>{{ t('skill.emptyDecksHint') }}</div>
+        <div>{{ t('deck.emptyDecksHint') }}</div>
       </div>
     </div>
   </section>

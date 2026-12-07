@@ -8,13 +8,13 @@ import {
   reorderDecks,
   reorderFavorites,
   toggleCardFavorite,
-} from '../src/data/commands/skillCommands';
+} from '../src/data/commands';
 import { listTaskItems } from '../src/data/services/taskService';
 import { listFavorites } from '../src/data/services/favoriteService';
 import {
   getDeckDetail,
   listDeckSummaries,
-} from '../src/data/services/skillService';
+} from '../src/data/services/deckService';
 import { T0, ctxAt, openTestDb } from './helpers/testDb';
 
 describe('manual ordering', () => {
@@ -38,7 +38,7 @@ describe('manual ordering', () => {
     ]);
   });
 
-  it('moves a deck up and down in the skill list', async () => {
+  it('moves a deck up and down in the deck list', async () => {
     const { db } = await openTestDb();
     const first = await createDeck(db, ctxAt(), { name: '英语词汇' });
     const second = await createDeck(db, ctxAt(T0 + 1_000), {

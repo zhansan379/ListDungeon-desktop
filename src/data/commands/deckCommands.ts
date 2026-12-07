@@ -119,7 +119,7 @@ export async function updateDeck(
   });
 }
 
-/** 更新技能系的内置来源与版本，用于旧数据回填和内容更新。 */
+/** 更新卡组的内置来源与版本，用于旧数据回填和内容更新。 */
 export async function setDeckBuiltinSource(
   db: AppDatabase,
   ctx: CommandContext,
@@ -143,7 +143,7 @@ export async function setDeckBuiltinSource(
 }
 
 /**
- * 用内置牌组内容创建技能系。
+ * 用内置牌组内容创建卡组。
  * 卡片带 chapter 时，先按首次出现顺序建分支，再把卡片挂到对应分支。
  */
 export async function createDeckFromBuiltin(
@@ -239,7 +239,7 @@ export async function createDeckFromBuiltin(
   });
 }
 
-/** 删除技能分支，卡片回到未分组，历史与经验保留。返回取消分组的卡片数。 */
+/** 删除章节分支，卡片回到未分组，历史与经验保留。返回取消分组的卡片数。 */
 export async function deleteChapter(
   db: AppDatabase,
   ctx: CommandContext,
@@ -365,7 +365,7 @@ export interface MoveCardToChapterInput {
   chapterId: string | null;
 }
 
-/** 取卡片并校验目标分支属于同一技能系。 */
+/** 取卡片并校验目标分支属于同一卡组。 */
 async function loadCardForChapterMove(
   tx: RawSql,
   cardId: string,
@@ -487,7 +487,7 @@ export async function moveCard(
   );
 }
 
-/** 按给定顺序重排同一技能系下的章节。 */
+/** 按给定顺序重排同一卡组下的章节。 */
 export async function reorderChapters(
   db: AppDatabase,
   ctx: CommandContext,
@@ -509,7 +509,7 @@ export async function reorderChapters(
   });
 }
 
-/** 按给定顺序重排根技能系。 */
+/** 按给定顺序重排根卡组。 */
 export async function reorderDecks(
   db: AppDatabase,
   ctx: CommandContext,
@@ -531,7 +531,7 @@ export async function reorderDecks(
   });
 }
 
-/** 在技能系之间上移或下移。 */
+/** 在卡组之间上移或下移。 */
 export async function moveDeck(
   db: AppDatabase,
   ctx: CommandContext,
@@ -542,7 +542,7 @@ export async function moveDeck(
   );
 }
 
-/** 在同一层级的技能分支之间上移或下移。 */
+/** 在同一层级的章节分支之间上移或下移。 */
 export async function moveChapter(
   db: AppDatabase,
   ctx: CommandContext,

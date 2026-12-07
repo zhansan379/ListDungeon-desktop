@@ -5,7 +5,7 @@ import {
   recordReview,
   setCardsStudyPool,
   setCardStudyPool,
-} from '@/data/commands/skillCommands';
+} from '@/data/commands';
 import {
   filterExistingCardIds,
   getNewCardsByIds,
@@ -18,7 +18,7 @@ import {
   type ReviewQueueItem,
 } from '@/data/services/reviewQueue';
 import { useToast } from '@/composables/useToast';
-import { getDeck, getDeckProgress } from '@/data/services/skillService';
+import { getDeck, getDeckProgress } from '@/data/services/deckService';
 import type { AppDatabase } from '@/data/sqlite/appDatabase';
 import { createFsrsScheduler } from '@/domain/scheduler';
 import { DAY_MS, MINUTE_MS, localDate } from '@/domain/time';
@@ -71,11 +71,11 @@ function emptySummary(): ReviewSummary {
 function intervalText(dueAt: number, now: number): string {
   const diff = Math.max(0, dueAt - now);
   if (diff < DAY_MS) {
-    return t('skill.cardFormat.inMinutes', {
+    return t('deck.cardFormat.inMinutes', {
       count: Math.max(1, Math.round(diff / MINUTE_MS)),
     });
   }
-  return t('skill.cardFormat.inDays', {
+  return t('deck.cardFormat.inDays', {
     count: Math.max(1, Math.round(diff / DAY_MS)),
   });
 }
@@ -308,7 +308,7 @@ export const useReviewStore = defineStore('review', () => {
   }
 
   /**
-   * 清理本轮队列里已被删除的卡片（例如在技能页删掉了卡片/技能系）。
+   * 清理本轮队列里已被删除的卡片（例如在卡组页删掉了卡片/卡组）。
    * 回到复习页或窗口重新聚焦时调用，避免评分时反复报 CARD_NOT_FOUND。
    */
   async function dropDeletedCards(): Promise<void> {
@@ -390,7 +390,7 @@ export const useReviewStore = defineStore('review', () => {
       const database = await ensureDb();
       const items = await getNewCardsByIds(database, ids);
       if (items.length === 0) return 0;
-      // 选卡加入本轮的同时加入学习卡池，返回技能系后仍显示已加入。
+      // 选卡加入本轮的同时加入学习卡池，返回卡组后仍显示已加入。
       await setCardsStudyPool(
         database,
         makeCommandContext(),

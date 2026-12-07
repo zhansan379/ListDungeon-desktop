@@ -71,7 +71,7 @@ const settings = {
   clearData: '清空数据',
   clearDataTitle: '清空全部数据？',
   clearDataContent:
-    '将删除全部任务、技能、复习、成长和专注记录，且无法恢复。建议先导出备份。',
+    '将删除全部任务、卡组、复习、成长和专注记录，且无法恢复。建议先导出备份。',
   clearDataConfirm: '清空',
   clearingData: '正在清空…',
   clearDataDone: '已清空，正在重启…',
@@ -241,7 +241,7 @@ const settings = {
   syncTraffic: '（上传 {up}，下载 {down}）',
   syncTrafficPlain: '上传 {up} · 下载 {down}',
   syncHintBottom:
-    '同步任务、技能、复习、专注记录和便签；主题、悬浮窗等界面设置仍按设备保存。',
+    '同步任务、卡组、复习、专注记录和便签；主题、悬浮窗等界面设置仍按设备保存。',
   syncErrNotConfigured: '先填写账号和应用密码。',
   syncErrServer: '服务器地址需要以 http:// 或 https:// 开头。',
   syncErrAuth: '账号或应用密码不正确。',

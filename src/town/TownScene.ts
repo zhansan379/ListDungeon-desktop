@@ -61,7 +61,7 @@ interface RegionEntry {
 
 /**
  * 城镇场景：CubeCity 的正交相机 + 方向光/半球光 + GLB 模型，
- * 去掉它的经济、物理与建造玩法，只保留「一块地 = 一个技能系」的展示。
+ * 去掉它的经济、物理与建造玩法，只保留「一块地 = 一个卡组」的展示。
  */
 export class TownScene {
   private readonly canvas: HTMLCanvasElement;
@@ -813,7 +813,7 @@ export class TownScene {
     return texture;
   }
 
-  /** 广场地标：掌握最好的技能系占一块外圈空地。 */
+  /** 广场地标：掌握最好的卡组占一块外圈空地。 */
   private buildLandmark(
     root: THREE.Group,
     region: TownRegion,
@@ -1005,7 +1005,7 @@ export class TownScene {
   }
 
   /**
-   * 雕像：掌握越好的技能系，地块上立的雕像越多。
+   * 雕像：掌握越好的卡组，地块上立的雕像越多。
    * 只放在点亮过、且没被楼/树/广场占用的格子上，沿着外圈均匀散开。
    */
   private buildStatues(
@@ -1250,7 +1250,7 @@ export class TownScene {
     label.type = 'button';
     label.className = 'town-label';
     label.dataset.regionId = region.id;
-    // 技能系多的时候只留名字：楼高本身已经说明等级，标签再挤就糊成一团。
+    // 卡组多的时候只留名字：楼高本身已经说明等级，标签再挤就糊成一团。
     const dense = this.regions.length > 9;
     if (dense) label.classList.add('is-dense');
 

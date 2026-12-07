@@ -9,14 +9,14 @@ import { notifyQuestsChanged } from '@/platform/questSync';
 import { readWebDavConfig, runWebDavSync } from '@/platform/syncClient';
 import { syncErrorText, syncResultText } from '@/platform/syncMessages';
 import { useQuestStore } from '@/stores/quest';
-import { useSkillStore } from '@/stores/skill';
+import { useDeckStore } from '@/stores/deck';
 import { useMottoStore } from '@/stores/motto';
 import { useI18n } from '@/i18n';
 
 const { t } = useI18n();
 const { toast, showToast } = useToast(2400);
 const quest = useQuestStore();
-const skill = useSkillStore();
+const deckStore = useDeckStore();
 const motto = useMottoStore();
 const desktop = isTauri();
 const maximized = ref(false);
@@ -49,7 +49,11 @@ async function syncNow(): Promise<void> {
   try {
     const result = await runWebDavSync();
     try {
-      await Promise.all([quest.refresh(), skill.loadDecks(), reloadTaskTags()]);
+      await Promise.all([
+        quest.refresh(),
+        deckStore.loadDecks(),
+        reloadTaskTags(),
+      ]);
     } catch {
       // 同步已经成功，页面刷新失败不影响结果
     }

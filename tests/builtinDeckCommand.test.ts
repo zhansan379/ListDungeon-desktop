@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_DECKS } from '../src/data/builtinDecks';
-import { createDeckFromBuiltin } from '../src/data/commands/skillCommands';
+import { createDeckFromBuiltin } from '../src/data/commands';
 import { openTestDb, ctxAt } from './helpers/testDb';
 
 describe('builtin deck with chapters', () => {

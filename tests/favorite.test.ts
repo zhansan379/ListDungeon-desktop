@@ -4,7 +4,7 @@ import {
   createDeck,
   deleteChapter,
   toggleCardFavorite,
-} from '../src/data/commands/skillCommands';
+} from '../src/data/commands';
 import { listFavorites } from '../src/data/services/favoriteService';
 import { ctxAt, openTestDb, T0 } from './helpers/testDb';
 

@@ -2,7 +2,7 @@
 import { useRouter } from 'vue-router';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
-import BuiltinDecksPane from '@/components/skill/BuiltinDecksPane.vue';
+import BuiltinDecksPane from '@/components/deck/BuiltinDecksPane.vue';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
 
@@ -11,11 +11,11 @@ const { t } = useI18n();
 const { labels } = useUiMode();
 
 function openDeck(deckId: string): void {
-  void router.push({ path: '/skills', query: { deckId } });
+  void router.push({ path: '/decks', query: { deckId } });
 }
 
-function backToSkills(): void {
-  void router.push('/skills');
+function backToDecks(): void {
+  void router.push('/decks');
 }
 </script>
 
@@ -23,9 +23,9 @@ function backToSkills(): void {
   <div class="builtin-page">
     <header class="page-header">
       <div class="page-header-actions">
-        <PixelButton variant="ghost" @click="backToSkills">
+        <PixelButton variant="ghost" @click="backToDecks">
           <PixelIcon name="arrow-left" :size="14" aria-hidden="true" />
-          {{ t('skill.backToLibrary', { library: labels.deckLibrary }) }}
+          {{ t('deck.backToLibrary', { library: labels.deckLibrary }) }}
         </PixelButton>
       </div>
     </header>

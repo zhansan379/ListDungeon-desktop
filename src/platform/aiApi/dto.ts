@@ -1,4 +1,4 @@
-import type { CardWithState, DeckSummary } from '@/data/services/skillService';
+import type { CardWithState, DeckSummary } from '@/data/services/deckService';
 import type { TaskListItem } from '@/data/services/taskService';
 import type { LevelInfo } from '@/domain/types';
 import type {
@@ -224,7 +224,7 @@ export interface DeckStats {
   level: LevelInfo;
 }
 
-/** 从技能系详情里的卡片状态实时统计，避免章节只有 0 这种误导值。 */
+/** 从卡组详情里的卡片状态实时统计，避免章节只有 0 这种误导值。 */
 export function deckStatsFromCards(
   cards: readonly CardWithState[],
   deckXP: number,

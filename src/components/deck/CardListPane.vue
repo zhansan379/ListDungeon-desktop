@@ -3,15 +3,15 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import LdToast from '@/components/LdToast.vue';
-import SkillMindMap from '@/components/skill/SkillMindMap.vue';
+import DeckMindMap from '@/components/deck/DeckMindMap.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
 import { useToast } from '@/composables/useToast';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
-import { useSkillStore } from '@/stores/skill';
-import type { CardWithState, StudyQuota } from '@/data/services/skillService';
-import { getStudyQuota } from '@/data/services/skillService';
+import { useDeckStore } from '@/stores/deck';
+import type { CardWithState, StudyQuota } from '@/data/services/deckService';
+import { getStudyQuota } from '@/data/services/deckService';
 import type { DeckRow } from '@/data/rows';
 import { DAY_MS, localDate } from '@/domain/time';
 import { getTimeZone } from '@/platform/device';
@@ -44,7 +44,7 @@ const emit = defineEmits<{
   chapterMenu: [chapterId: string, event: MouseEvent];
 }>();
 
-const skill = useSkillStore();
+const deckStore = useDeckStore();
 const { t } = useI18n();
 const { labels } = useUiMode();
 
@@ -118,14 +118,14 @@ const poolWarning = computed(() => {
   if (poolFilter.value === 'in' || selectedPoolCount.value === 0) return '';
   const totalAfterAdd = addedToday.value + selectedPoolCount.value;
   if (totalAfterAdd > quota.value.limit) {
-    return t('skill.study.warnAddedOver', {
+    return t('deck.study.warnAddedOver', {
       added: addedToday.value,
       total: totalAfterAdd,
       limit: quota.value.limit,
     });
   }
   if (selectedPoolCount.value > remainingQuota.value) {
-    return t('skill.study.warnQuotaOver', {
+    return t('deck.study.warnQuotaOver', {
       remaining: remainingQuota.value,
       selected: selectedPoolCount.value,
     });
@@ -240,7 +240,7 @@ async function fillPool(mode: 'order' | 'random'): Promise<void> {
       (item) => item.state.in_study_pool !== 1 && !manual.has(item.card.id),
     );
   if (pool.length === 0) {
-    showToast(t('skill.study.poolEmpty'));
+    showToast(t('deck.study.poolEmpty'));
     return;
   }
 
@@ -250,11 +250,11 @@ async function fillPool(mode: 'order' | 'random'): Promise<void> {
   );
   if (room === 0) {
     if (addedRoom.value === 0) {
-      showToast(t('skill.study.quotaFull', { added: addedToday.value }));
+      showToast(t('deck.study.quotaFull', { added: addedToday.value }));
     } else if (remainingQuota.value === 0) {
-      showToast(t('skill.study.quotaUsed'));
+      showToast(t('deck.study.quotaUsed'));
     } else {
-      showToast(t('skill.study.selectionFull'));
+      showToast(t('deck.study.selectionFull'));
     }
     return;
   }
@@ -287,18 +287,18 @@ async function applyPool(): Promise<void> {
   const nextInPool = poolFilter.value !== 'in';
   poolBusy.value = true;
   try {
-    const ok = await skill.setCardsStudyPool(ids, nextInPool);
+    const ok = await deckStore.setCardsStudyPool(ids, nextInPool);
     if (!ok) {
-      showToast(skill.error || t('skill.study.actionFailed'));
+      showToast(deckStore.error || t('deck.study.actionFailed'));
       return;
     }
     showToast(
       nextInPool
-        ? t('skill.study.added', {
+        ? t('deck.study.added', {
             count: ids.length,
             limit: quota.value.limit,
           })
-        : t('skill.study.removedCount', { count: ids.length }),
+        : t('deck.study.removedCount', { count: ids.length }),
     );
     poolSelectedIds.value = [];
     poolAutoIds.value = [];
@@ -393,7 +393,7 @@ const chapterGroups = computed<ChapterGroup[]>(() => {
   );
   const ungrouped = buckets.get(UNGROUPED_KEY) ?? [];
   if (ungrouped.length > 0 || groups.length === 0) {
-    groups.push(toGroup(UNGROUPED_KEY, null, t('skill.ungroupedChapter')));
+    groups.push(toGroup(UNGROUPED_KEY, null, t('deck.ungroupedChapter')));
   }
 
   return hasActiveFilter.value
@@ -538,7 +538,7 @@ const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
       index = dropIndexInChapter(key, movedId, point.y);
     }
 
-    await skill.moveCardToChapterAt(
+    await deckStore.moveCardToChapterAt(
       movedId,
       key === UNGROUPED_KEY ? null : key,
       index,
@@ -618,7 +618,7 @@ function isOverdue(item: CardWithState): boolean {
           <span
             class="pool-quota"
             :title="
-              t('skill.study.quotaTitle', {
+              t('deck.study.quotaTitle', {
                 used: quota.used,
                 limit: quota.limit,
                 added: addedToday,
@@ -626,7 +626,7 @@ function isOverdue(item: CardWithState): boolean {
             "
           >
             {{
-              t('skill.study.quotaLine', {
+              t('deck.study.quotaLine', {
                 used: quota.used,
                 limit: quota.limit,
                 added: addedToday,
@@ -638,15 +638,15 @@ function isOverdue(item: CardWithState): boolean {
           <PixelButton
             size="sm"
             variant="ghost"
-            :aria-label="t('skill.chapters.new')"
+            :aria-label="t('deck.chapters.new')"
             @click="emit('createChapter')"
           >
             <PixelIcon name="plus" :size="14" aria-hidden="true" />
-            {{ t('skill.chapters.entity') }}
+            {{ t('deck.chapters.entity') }}
           </PixelButton>
           <PixelButton
             size="sm"
-            :aria-label="t('skill.editor.newCard')"
+            :aria-label="t('deck.editor.newCard')"
             @click="emit('create')"
           >
             <PixelIcon name="plus" :size="14" aria-hidden="true" />
@@ -667,8 +667,8 @@ function isOverdue(item: CardWithState): boolean {
             class="text-input search-input"
             :value="query"
             type="search"
-            :placeholder="t('skill.study.searchCards')"
-            :aria-label="t('skill.study.searchCards')"
+            :placeholder="t('deck.study.searchCards')"
+            :aria-label="t('deck.study.searchCards')"
             autocomplete="off"
             spellcheck="false"
             @input="
@@ -680,14 +680,14 @@ function isOverdue(item: CardWithState): boolean {
           ref="viewSegRef"
           class="segmented view-seg"
           role="group"
-          :aria-label="t('skill.study.viewModeLabel')"
+          :aria-label="t('deck.study.viewModeLabel')"
         >
           <button
             type="button"
             class="segmented-item"
             :class="{ 'is-active': viewMode === 'list' }"
-            :title="t('skill.study.listMode')"
-            :aria-label="t('skill.study.listMode')"
+            :title="t('deck.study.listMode')"
+            :aria-label="t('deck.study.listMode')"
             :aria-pressed="viewMode === 'list'"
             @click="emit('update:viewMode', 'list')"
           >
@@ -702,8 +702,8 @@ function isOverdue(item: CardWithState): boolean {
             type="button"
             class="segmented-item"
             :class="{ 'is-active': viewMode === 'mindmap' }"
-            :title="t('skill.study.mindmapMode')"
-            :aria-label="t('skill.study.mindmapMode')"
+            :title="t('deck.study.mindmapMode')"
+            :aria-label="t('deck.study.mindmapMode')"
             :aria-pressed="viewMode === 'mindmap'"
             @click="emit('update:viewMode', 'mindmap')"
           >
@@ -721,7 +721,7 @@ function isOverdue(item: CardWithState): boolean {
         <div
           class="pool-tools"
           role="group"
-          :aria-label="t('skill.study.poolFilterLabel')"
+          :aria-label="t('deck.study.poolFilterLabel')"
         >
           <button type="button" class="pool-tool" @click="toggleAllPool">
             <span
@@ -755,10 +755,10 @@ function isOverdue(item: CardWithState): boolean {
           </button>
           <template v-if="poolFilter !== 'in'">
             <button type="button" class="pool-tool" @click="fillPool('order')">
-              {{ t('skill.study.order') }}
+              {{ t('deck.study.order') }}
             </button>
             <button type="button" class="pool-tool" @click="fillPool('random')">
-              {{ t('skill.study.random') }}
+              {{ t('deck.study.random') }}
             </button>
           </template>
         </div>
@@ -766,8 +766,8 @@ function isOverdue(item: CardWithState): boolean {
           <span class="pool-toolbar-count">
             {{
               selectedPoolCount > 0
-                ? t('skill.study.selectedCount', { count: selectedPoolCount })
-                : t('skill.study.totalLine', {
+                ? t('deck.study.selectedCount', { count: selectedPoolCount })
+                : t('deck.study.totalLine', {
                     count: items.length,
                     inPool: inPoolCount,
                   })
@@ -781,8 +781,8 @@ function isOverdue(item: CardWithState): boolean {
           >
             {{
               poolFilter === 'in'
-                ? t('skill.study.removeCount', { count: selectedPoolCount })
-                : t('skill.study.addCount', { count: selectedPoolCount })
+                ? t('deck.study.removeCount', { count: selectedPoolCount })
+                : t('deck.study.addCount', { count: selectedPoolCount })
             }}
           </button>
         </div>
@@ -792,7 +792,7 @@ function isOverdue(item: CardWithState): boolean {
         v-show="viewMode === 'list'"
         class="pool-tabs"
         role="tablist"
-        :aria-label="t('skill.study.poolTabsLabel')"
+        :aria-label="t('deck.study.poolTabsLabel')"
       >
         <button
           type="button"
@@ -802,7 +802,7 @@ function isOverdue(item: CardWithState): boolean {
           :aria-selected="poolFilter === 'all'"
           @click="setPoolFilter('all')"
         >
-          {{ t('skill.study.tabAll') }}
+          {{ t('deck.study.tabAll') }}
           <span class="pool-tab-count">{{ items.length }}</span>
         </button>
         <button
@@ -813,7 +813,7 @@ function isOverdue(item: CardWithState): boolean {
           :aria-selected="poolFilter === 'in'"
           @click="setPoolFilter('in')"
         >
-          {{ t('skill.study.tabInStudy') }}
+          {{ t('deck.study.tabInStudy') }}
           <span class="pool-tab-count">{{ inPoolCount }}</span>
         </button>
         <button
@@ -824,7 +824,7 @@ function isOverdue(item: CardWithState): boolean {
           :aria-selected="poolFilter === 'out'"
           @click="setPoolFilter('out')"
         >
-          {{ t('skill.study.tabNotStudy') }}
+          {{ t('deck.study.tabNotStudy') }}
           <span class="pool-tab-count">{{ unselectedCount }}</span>
         </button>
       </div>
@@ -842,7 +842,7 @@ function isOverdue(item: CardWithState): boolean {
           v-if="listSourceItems.length === 0 && hasActiveFilter"
           class="empty"
         >
-          {{ t('skill.study.noMatch') }}
+          {{ t('deck.study.noMatch') }}
         </div>
 
         <div
@@ -868,7 +868,7 @@ function isOverdue(item: CardWithState): boolean {
               }"
               :aria-pressed="groupAllSelected(group)"
               :aria-label="
-                t('skill.study.selectChapterLabel', { name: group.name })
+                t('deck.study.selectChapterLabel', { name: group.name })
               "
               @click.stop="toggleGroupPool(group)"
             >
@@ -910,9 +910,9 @@ function isOverdue(item: CardWithState): boolean {
               type="button"
               class="chapter-menu-btn"
               :aria-label="
-                t('skill.study.chapterMenuLabel', { name: group.name })
+                t('deck.study.chapterMenuLabel', { name: group.name })
               "
-              :title="t('skill.study.chapterMenuLabel', { name: group.name })"
+              :title="t('deck.study.chapterMenuLabel', { name: group.name })"
               @click="openChapterMenu(group.chapter.id, $event)"
             >
               <PixelIcon name="more" :size="14" aria-hidden="true" />
@@ -927,8 +927,8 @@ function isOverdue(item: CardWithState): boolean {
             <div v-if="group.cards.length === 0" class="chapter-empty">
               {{
                 chapters.length
-                  ? t('skill.study.chapterEmpty')
-                  : t('skill.study.noCards')
+                  ? t('deck.study.chapterEmpty')
+                  : t('deck.study.noCards')
               }}
             </div>
             <div
@@ -942,7 +942,7 @@ function isOverdue(item: CardWithState): boolean {
               }"
               :style="rowStyle(entry.item.card.id)"
               :data-card-id="entry.item.card.id"
-              :title="canReorder ? t('skill.study.dragCardHint') : undefined"
+              :title="canReorder ? t('deck.study.dragCardHint') : undefined"
               @pointerdown="onPointerDown(entry.item.card.id, $event)"
             >
               <button
@@ -956,8 +956,8 @@ function isOverdue(item: CardWithState): boolean {
                 :aria-label="
                   t(
                     selectedPoolSet.has(entry.item.card.id)
-                      ? 'skill.study.deselectCardLabel'
-                      : 'skill.study.selectCardLabel',
+                      ? 'deck.study.deselectCardLabel'
+                      : 'deck.study.selectCardLabel',
                     { name: entry.front },
                   )
                 "
@@ -1008,7 +1008,7 @@ function isOverdue(item: CardWithState): boolean {
               >
                 <span class="card-title-row">
                   <span class="card-item-front">{{
-                    entry.front || t('skill.study.imageCard')
+                    entry.front || t('deck.study.imageCard')
                   }}</span>
                 </span>
                 <span
@@ -1028,7 +1028,7 @@ function isOverdue(item: CardWithState): boolean {
         </div>
       </div>
 
-      <SkillMindMap
+      <DeckMindMap
         v-if="viewMode === 'mindmap'"
         :deck="deck"
         :items="items"
@@ -1040,7 +1040,7 @@ function isOverdue(item: CardWithState): boolean {
 
     <div v-else class="empty">
       <div class="empty-title">
-        {{ t('skill.study.pickDeckLeft', { deck: labels.deck }) }}
+        {{ t('deck.study.pickDeckLeft', { deck: labels.deck }) }}
       </div>
     </div>
 

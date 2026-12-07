@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOCK_ENABLED } from '../src/mock/config';
 import { maybeSeedMockData } from '../src/mock/seed';
-import { listDeckSummaries } from '../src/data/services/skillService';
+import { listDeckSummaries } from '../src/data/services/deckService';
 import { T0, openTestDb } from './helpers/testDb';
 
 describe('mock seed', () => {

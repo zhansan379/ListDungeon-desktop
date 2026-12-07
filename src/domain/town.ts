@@ -1,10 +1,10 @@
 ﻿/**
- * 城镇地图：把技能系映射成一张地图上的一块地。
+ * 城镇地图：把卡组映射成一张地图上的一块地。
  *
  * 只做纯计算（尺寸、布局、等级映射、点亮格数），不依赖平台与界面，
  * 桌面端与移动端可共用。渲染层拿 TownRegion 自行决定怎么画。
  *
- * 三个信号分开表达，都是「学过多少 / 现在记住多少」的直读，不掺技能系等级：
+ * 三个信号分开表达，都是「学过多少 / 现在记住多少」的直读，不掺卡组等级：
  * - 卡片数量 → 地块多大（内容有多少）
  * - 已学（只增不减）→ 点亮多少格（走过的地方）
  * - 掌握（可涨可跌，按间隔 / 30 天连续计分）→ 每栋楼多高、草地多饱和
@@ -54,7 +54,7 @@ export interface TownBlock {
   label: string | null;
 }
 
-/** 一个技能系的原始进度，由数据层聚合得到。 */
+/** 一个卡组的原始进度，由数据层聚合得到。 */
 export interface TownDeckInput {
   id: string;
   name: string;
@@ -207,7 +207,7 @@ export const TOWN_STATUE_MODELS = [
 
 export type TownStatueName = (typeof TOWN_STATUE_MODELS)[number];
 
-/** 整座城镇最多立 3 座雕像，所有技能系加起来也不超过。 */
+/** 整座城镇最多立 3 座雕像，所有卡组加起来也不超过。 */
 export const TOWN_STATUE_LIMIT = 3;
 
 /**
@@ -265,7 +265,7 @@ export function townBlockLevel(score: number): 1 | 2 | 3 {
   return 1;
 }
 
-/** 稳定的小整数哈希：同一技能系每次打开都是同一种建筑外观。 */
+/** 稳定的小整数哈希：同一卡组每次打开都是同一种建筑外观。 */
 export function townVariant(id: string, variants = 4): number {
   let hash = 0;
   for (let index = 0; index < id.length; index += 1) {
@@ -325,7 +325,7 @@ export function townLitTiles(
 /**
  * 按输入顺序逐行铺开，行内放不下就换行；奇数行反向，形成蛇形。
  * 每行独立居中，所以宽度不一时边缘是参差的，比强制对齐更像村镇。
- * 没有卡片的技能系不上图，避免地图被空地块占满。
+ * 没有卡片的卡组不上图，避免地图被空地块占满。
  */
 export function layoutTown(decks: TownDeckInput[]): TownLayout {
   const visible = decks.filter((deck) => deck.cardCount > 0);
@@ -422,7 +422,7 @@ export function layoutTown(decks: TownDeckInput[]): TownLayout {
   };
 }
 
-/** 掌握最好的技能系获得广场地标；卡片太少的不参与，避免 3 张卡 100% 抢走地标。 */
+/** 掌握最好的卡组获得广场地标；卡片太少的不参与，避免 3 张卡 100% 抢走地标。 */
 export function pickLandmark(regions: TownRegion[]): string | null {
   const eligible = regions.filter(
     (region) => region.cardCount >= 12 && region.mastery > 0,

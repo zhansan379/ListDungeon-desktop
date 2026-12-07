@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
 import PixelButton from '@/components/pixel/PixelButton.vue';
-import FavoritesPane from '@/components/skill/FavoritesPane.vue';
+import FavoritesPane from '@/components/deck/FavoritesPane.vue';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
 import type { FavoriteCard } from '@/data/services/favoriteService';
@@ -12,13 +12,13 @@ const { labels } = useUiMode();
 
 function openCard(item: FavoriteCard): void {
   void router.push({
-    path: '/skills',
+    path: '/decks',
     query: { deckId: item.card.deck_id, cardId: item.card.id },
   });
 }
 
-function backToSkills(): void {
-  void router.push('/skills');
+function backToDecks(): void {
+  void router.push('/decks');
 }
 </script>
 
@@ -27,17 +27,17 @@ function backToSkills(): void {
     <header class="page-header">
       <div class="page-header-main">
         <div class="page-sub">
-          {{ t('skill.favorites.pageSubtitle', { deck: labels.deck }) }}
+          {{ t('deck.favorites.pageSubtitle', { deck: labels.deck }) }}
         </div>
       </div>
       <div class="page-header-actions">
-        <PixelButton variant="ghost" @click="backToSkills">
-          {{ t('skill.backToLibrary', { library: labels.deckLibrary }) }}
+        <PixelButton variant="ghost" @click="backToDecks">
+          {{ t('deck.backToLibrary', { library: labels.deckLibrary }) }}
         </PixelButton>
       </div>
     </header>
 
-    <FavoritesPane @select="openCard" @browse="backToSkills" />
+    <FavoritesPane @select="openCard" @browse="backToDecks" />
   </div>
 </template>
 

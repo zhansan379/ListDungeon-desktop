@@ -15,8 +15,8 @@
 | 冒险任务 | 四象限 | 任务日历 |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/zh/quest-home.png" width="420" alt="冒险任务" /> | <img src="docs/screenshots/zh/quadrant.png" width="420" alt="四象限" /> | <img src="docs/screenshots/zh/calendar.png" width="420" alt="任务日历" /> |
-| **技能书** | **复习** | **成长** |
-| <img src="docs/screenshots/zh/skill-library.png" width="420" alt="技能书" /> | <img src="docs/screenshots/zh/review-answer.png" width="420" alt="复习" /> | <img src="docs/screenshots/zh/growth.png" width="420" alt="成长" /> |
+| **卡组** | **复习** | **成长** |
+| <img src="docs/screenshots/zh/deck-library.png" width="420" alt="卡组" /> | <img src="docs/screenshots/zh/review-answer.png" width="420" alt="复习" /> | <img src="docs/screenshots/zh/growth.png" width="420" alt="成长" /> |
 | **专注** | **便签看板** | **便签画布** |
 | <img src="docs/screenshots/zh/focus.png" width="420" alt="专注" /> | <img src="docs/screenshots/zh/notes-board.png" width="420" alt="便签看板" /> | <img src="docs/screenshots/zh/notes-canvas.png" width="420" alt="便签画布" /> |
 
@@ -52,9 +52,9 @@ Windows 10 / 11 x64：[下载最新安装包](https://github.com/zhansan379/List
 
 标签是独立定义（名称 + 颜色），不只是任务上的字符串。设置页的「标签」面板可以新建空标签、改名（改成已有标签会自动合并）、修改颜色、删除（同时从所有任务上移除）；任务行、详情、筛选栏、待办悬浮窗和任务切换器都会显示对应色点。首次读取旧数据时会自动补登记历史标签。
 
-**技能与闪卡**
+**卡组与闪卡**
 
-技能系、分组、章节、收藏夹和学习卡池。技能页是两级导航：技能系折叠面板 + 卡片列表 / 思维导图；列表内嵌卡池，可多选卡片或章节、查看复习倒计时饼图、顺选补位或随机加入、批量移入移出。内置小林coding 23 个技能系、1657 张卡片，支持按章节添加、副本与内容更新。收藏与内置题库保留独立入口。
+卡组、分组、章节、收藏夹和学习卡池。卡组页是两级导航：卡组折叠面板 + 卡片列表 / 思维导图；列表内嵌卡池，可多选卡片或章节、查看复习倒计时饼图、顺选补位或随机加入、批量移入移出。内置小林coding 23 个卡组、1657 张卡片，支持按章节添加、副本与内容更新。收藏与内置题库保留独立入口。
 
 **复习**
 
@@ -151,9 +151,9 @@ FSRS-6 调度，保留 MVP 间隔降级；可在设置里切换「按钮评分 /
 
 ## 外观与个性化
 
-简体中文 / English 即时切换，不改变任务与卡片内容；提供「像素纸卷 / 现代晴空」两套主题，以及「普通 / 冒险」两套文案。默认普通模式 + 跟随系统语言；冒险模式恢复冒险任务、技能系、闪卡、心流等说法，并显示经验与等级。
+简体中文 / English 即时切换，不改变任务与卡片内容；提供「像素纸卷 / 现代晴空」两套主题，以及「普通 / 冒险」两套文案。默认普通模式 + 跟随系统语言；冒险模式恢复冒险任务、卡组、闪卡、心流等说法，并显示经验与等级。
 
-设置 → 外观可以换背景图片、调背景透明度，并分别设置工作音乐和休息音乐（试听、恢复默认）。侧边栏可收缩为图标栏，任务页与技能页的详情栏可以拖动分隔线调整宽度，偏好按设备保存在本地。
+设置 → 外观可以换背景图片、调背景透明度，并分别设置工作音乐和休息音乐（试听、恢复默认）。侧边栏可收缩为图标栏，任务页与卡组页的详情栏可以拖动分隔线调整宽度，偏好按设备保存在本地。
 
 ## 本地优先与数据
 
@@ -167,7 +167,7 @@ Windows 端使用原生 SQLite（WAL），写入采用事件溯源，删除使�
 - 增量：只上传 outbox 里尚未同步的改动；每 50 条变更或 2 MB 压缩一次快照，其它设备只拉 cursor 之后的 change
 - 兼容：首次同步会先导入旧版的 `ListDungeon/listdungeon-sync.json`
 - 加密：填写加密口令后，远端文件使用 PBKDF2 + AES-GCM 加密；口令不落盘
-- 范围：任务、标签、技能、复习、便签、专注记录；主题、悬浮窗等界面设置仍按设备保存
+- 范围：任务、标签、卡组、复习、便签、专注记录；主题、悬浮窗等界面设置仍按设备保存
 - 合并规则：实体按 `updated_at + updated_by` 取新，复习与事件求并集，重复同步不会重复发经验
 
 详见 [云同步说明](docs/SYNC.md)。
@@ -178,7 +178,7 @@ Windows 端使用原生 SQLite（WAL），写入采用事件溯源，删除使�
 
 - 设置 → AI 接口：开关、端口（默认 `46321`）、Token 重置 / 复制、一键复制自包含提示词。
 - 认证：每个请求都要带 `Authorization: Bearer <Token>`；Token 存在本地 `meta` 表，不参与导出和云同步。
-- 范围：任务、标签、便签、技能卡、成长统计；`GET /api/v1/openapi` 返回完整端点清单。
+- 范围：任务、标签、便签、卡片、成长统计；`GET /api/v1/openapi` 返回完整端点清单。
 - 适合能在本机执行命令的 AI 助手；纯网页聊天窗口无法访问 `127.0.0.1`。
 - 配套 skill：`.opencode/skills/listdungeon-data-api`，命令行脚本 `scripts/ld-api.mjs`。
 
@@ -239,9 +239,9 @@ src/
 ├─ data/        # schema / 迁移 / 命令 / 查询 / 导入导出 / 内置题库
 ├─ i18n/        # 中英文案、语言切换、普通 / 冒险模式
 ├─ platform/    # 平台适配：SQLite / 存储 / 文件 / 通知 / 图片 / 悬浮窗同步
-├─ stores/      # Pinia：quest / skill / review / focus / growth / settings
-├─ components/  # 像素控件、页面组件、便签画布、任务与技能子组件
-├─ pages/       # quests / skills / review / growth / settings / focus / notes
+├─ stores/      # Pinia：quest / deck / review / focus / growth / settings
+├─ components/  # 像素控件、页面组件、便签画布、任务与卡组子组件
+├─ pages/       # quests / decks / review / growth / settings / focus / notes
 ├─ widget/      # 桌面待办悬浮窗 + 专注组件
 ├─ note-widget/ # 独立桌面便签窗
 ├─ switcher/    # 全屏任务 / 便签切换器

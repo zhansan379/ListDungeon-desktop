@@ -236,7 +236,7 @@ describe('townLitTiles', () => {
 });
 
 describe('buildTownRoadBands', () => {
-  it('单个技能系不修路', () => {
+  it('单个卡组不修路', () => {
     const layout = layoutTown([deck({ id: 'a', cardCount: 12 })]);
     expect(buildTownRoadBands(layout)).toEqual([]);
   });
@@ -292,7 +292,7 @@ describe('buildTownRoadBands', () => {
 });
 
 describe('pickLandmark', () => {
-  it('卡片够多且掌握最好的技能系拿到广场', () => {
+  it('卡片够多且掌握最好的卡组拿到广场', () => {
     const layout = layoutTown([
       deck({ id: 'tiny', cardCount: 6, learnedCount: 6 }),
       deck({ id: 'big', cardCount: 48, learnedCount: 48 }),
@@ -301,14 +301,14 @@ describe('pickLandmark', () => {
     expect(pickLandmark(layout.regions)).toBe('big');
   });
 
-  it('没有合格技能系时不给广场', () => {
+  it('没有合格卡组时不给广场', () => {
     const layout = layoutTown([deck({ id: 'small', cardCount: 6 })]);
     expect(pickLandmark(layout.regions)).toBeNull();
   });
 });
 
 describe('layoutTown', () => {
-  it('没有卡片的技能系不上图', () => {
+  it('没有卡片的卡组不上图', () => {
     const layout = layoutTown([
       deck({ id: 'a', cardCount: 0 }),
       deck({ id: 'b', cardCount: 3 }),
@@ -317,7 +317,7 @@ describe('layoutTown', () => {
     expect(layout.regions[0].plotWidth).toBe(3);
   });
 
-  it('楼高只由块掌握分决定，没有技能系等级', () => {
+  it('楼高只由块掌握分决定，没有卡组等级', () => {
     const layout = layoutTown([
       {
         id: 'mixed',

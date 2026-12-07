@@ -5,14 +5,14 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import { useI18n } from '@/i18n';
-import type { CardWithState } from '@/data/services/skillService';
+import type { CardWithState } from '@/data/services/deckService';
 import type { DeckRow } from '@/data/rows';
 import { parseFlashcard, splitAnswerLineText } from '@/utils/flashcardMarkdown';
 import { getDatabase } from '@/platform/db';
 import { pickImageAsDataUrl } from '@/platform/image';
 import { makeCommandContext } from '@/platform/appContext';
-import { moveCardToChapter, updateCard } from '@/data/commands/skillCommands';
-import { useSkillStore } from '@/stores/skill';
+import { moveCardToChapter, updateCard } from '@/data/commands';
+import { useDeckStore } from '@/stores/deck';
 import { useToast } from '@/composables/useToast';
 import { messageOf } from '@/utils/error';
 
@@ -30,7 +30,7 @@ const emit = defineEmits<{ close: []; saved: [] }>();
 
 const BODY_MAX = 200000;
 
-const skill = useSkillStore();
+const deckStore = useDeckStore();
 const { showToast } = useToast();
 const { t } = useI18n();
 
@@ -81,7 +81,7 @@ function setViewMode(next: 'edit' | 'preview'): void {
 
 function insert(text: string): void {
   if (body.value.length + text.length > BODY_MAX) {
-    showToast(t('skill.cardEdit.contentTooLong'));
+    showToast(t('deck.cardEdit.contentTooLong'));
     return;
   }
   const element = bodyRef.value;
@@ -100,17 +100,17 @@ function insertAnswerLine(): void {
 }
 
 function insertHighlight(): void {
-  insert(t('skill.cardEdit.highlightInsert'));
+  insert(t('deck.cardEdit.highlightInsert'));
 }
 
 function insertCloze(): void {
-  insert(`{{${t('skill.cardEdit.clozeWord')}}}`);
+  insert(`{{${t('deck.cardEdit.clozeWord')}}}`);
 }
 
 function choiceTemplate(kind: 'single' | 'multiple' | 'judge'): string {
-  if (kind === 'single') return t('skill.cardEdit.choiceSingleTemplate');
-  if (kind === 'multiple') return t('skill.cardEdit.choiceMultipleTemplate');
-  return t('skill.cardEdit.choiceJudgeTemplate');
+  if (kind === 'single') return t('deck.cardEdit.choiceSingleTemplate');
+  if (kind === 'multiple') return t('deck.cardEdit.choiceMultipleTemplate');
+  return t('deck.cardEdit.choiceJudgeTemplate');
 }
 
 function toggleChoice(): void {
@@ -133,7 +133,7 @@ function toggleImage(): void {
 }
 
 function insertImageMarkdown(url: string): void {
-  insert(`\n![${t('skill.cardEdit.imageAlt')}](${url})\n`);
+  insert(`\n![${t('deck.cardEdit.imageAlt')}](${url})\n`);
   imageOpen.value = false;
   imageUrl.value = '';
 }
@@ -163,7 +163,7 @@ async function save(): Promise<void> {
   const nextFront = questionText.value;
   const nextBack = answerText.value;
   if (!nextFront) {
-    showToast(t('skill.cardEdit.frontRequired'));
+    showToast(t('deck.cardEdit.frontRequired'));
     return;
   }
   const cardId = props.card?.card.id;
@@ -182,18 +182,18 @@ async function save(): Promise<void> {
           chapterId: chapterId.value || null,
         });
       }
-      showToast(t('skill.cardEdit.saved'));
+      showToast(t('deck.cardEdit.saved'));
     } else {
-      const ok = await skill.addCard(
+      const ok = await deckStore.addCard(
         nextFront,
         nextBack,
         chapterId.value || null,
       );
       if (!ok) {
-        showToast(skill.error || t('skill.cardEdit.addFailed'));
+        showToast(deckStore.error || t('deck.cardEdit.addFailed'));
         return;
       }
-      showToast(t('skill.cardEdit.added'));
+      showToast(t('deck.cardEdit.added'));
     }
     emit('saved');
   } catch (errorValue) {
@@ -205,7 +205,7 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <Teleport to="#skill-editor-focus" :disabled="!expanded">
+  <Teleport to="#deck-editor-focus" :disabled="!expanded">
     <div class="card-editor" :class="{ 'is-expanded': expanded }">
       <div class="editor-shell">
         <div class="editor-head-row">
@@ -213,15 +213,15 @@ async function save(): Promise<void> {
             <h2 class="card-detail-title">
               {{
                 mode === 'create'
-                  ? t('skill.editor.newCard')
-                  : t('skill.preview.editCard')
+                  ? t('deck.editor.newCard')
+                  : t('deck.preview.editCard')
               }}
             </h2>
             <span class="editor-order">{{ order }} / {{ total }}</span>
             <div
               class="editor-mode"
               role="group"
-              :aria-label="t('skill.cardEdit.modeLabel')"
+              :aria-label="t('deck.cardEdit.modeLabel')"
             >
               <button
                 type="button"
@@ -250,13 +250,13 @@ async function save(): Promise<void> {
               :class="{ 'is-active': expanded }"
               :aria-label="
                 expanded
-                  ? t('skill.cardEdit.collapseEditor')
-                  : t('skill.cardEdit.expandEditor')
+                  ? t('deck.cardEdit.collapseEditor')
+                  : t('deck.cardEdit.expandEditor')
               "
               :title="
                 expanded
-                  ? t('skill.cardEdit.collapseEditor')
-                  : t('skill.cardEdit.expandEditor')
+                  ? t('deck.cardEdit.collapseEditor')
+                  : t('deck.cardEdit.expandEditor')
               "
               :aria-pressed="expanded"
               @click="expanded = !expanded"
@@ -275,7 +275,7 @@ async function save(): Promise<void> {
         <div v-if="viewMode === 'preview'" class="editor-preview">
           <div class="preview-card">
             <div class="card-block is-question">
-              <div class="card-label">{{ t('skill.preview.front') }}</div>
+              <div class="card-label">{{ t('deck.preview.front') }}</div>
               <MarkdownBody :html="preview.questionHtml" />
             </div>
             <FlashcardChoiceList
@@ -287,7 +287,7 @@ async function save(): Promise<void> {
               v-if="previewRevealed && hasAnswer"
               class="card-block is-answer"
             >
-              <div class="card-label">{{ t('skill.card.answer') }}</div>
+              <div class="card-label">{{ t('deck.card.answer') }}</div>
               <MarkdownBody :html="preview.answerHtml" />
             </div>
           </div>
@@ -301,12 +301,12 @@ async function save(): Promise<void> {
             >
               {{
                 previewRevealed
-                  ? t('skill.preview.collapseAnswer')
-                  : t('skill.preview.viewAnswer')
+                  ? t('deck.preview.collapseAnswer')
+                  : t('deck.preview.viewAnswer')
               }}
             </PixelButton>
             <span v-else class="preview-empty">{{
-              t('skill.card.noAnswer')
+              t('deck.card.noAnswer')
             }}</span>
           </div>
         </div>
@@ -315,10 +315,10 @@ async function save(): Promise<void> {
           <div class="field editor-field">
             <div class="editor-field-head">
               <span class="field-label">{{
-                t('skill.cardEdit.fieldLabel')
+                t('deck.cardEdit.fieldLabel')
               }}</span>
               <span class="editor-foot-hint">{{
-                t('skill.cardEdit.hint')
+                t('deck.cardEdit.hint')
               }}</span>
             </div>
             <div class="editor-sheet">
@@ -327,12 +327,12 @@ async function save(): Promise<void> {
                 v-model="body"
                 class="text-area body-area"
                 :maxlength="BODY_MAX"
-                :placeholder="t('skill.cardEdit.bodyPlaceholder')"
+                :placeholder="t('deck.cardEdit.bodyPlaceholder')"
               />
             </div>
             <div class="editor-foot">
               <span class="editor-count">{{
-                t('skill.cardEdit.charCount', { count: charCount })
+                t('deck.cardEdit.charCount', { count: charCount })
               }}</span>
               <div class="editor-tools">
                 <button
@@ -340,14 +340,14 @@ async function save(): Promise<void> {
                   class="editor-tool"
                   @click="insertHighlight"
                 >
-                  {{ t('skill.cardEdit.toolHighlight') }}
+                  {{ t('deck.cardEdit.toolHighlight') }}
                 </button>
                 <button
                   type="button"
                   class="editor-tool"
                   @click="insertAnswerLine"
                 >
-                  {{ t('skill.cardEdit.toolAnswerLine') }}
+                  {{ t('deck.cardEdit.toolAnswerLine') }}
                 </button>
                 <button
                   type="button"
@@ -355,10 +355,10 @@ async function save(): Promise<void> {
                   :class="{ 'is-active': imageOpen }"
                   @click="toggleImage"
                 >
-                  {{ t('skill.cardEdit.toolImage') }}
+                  {{ t('deck.cardEdit.toolImage') }}
                 </button>
                 <button type="button" class="editor-tool" @click="insertCloze">
-                  {{ t('skill.cardEdit.toolCloze') }}
+                  {{ t('deck.cardEdit.toolCloze') }}
                 </button>
                 <button
                   type="button"
@@ -366,7 +366,7 @@ async function save(): Promise<void> {
                   :class="{ 'is-active': choiceOpen }"
                   @click="toggleChoice"
                 >
-                  {{ t('skill.cardEdit.toolChoice') }}
+                  {{ t('deck.cardEdit.toolChoice') }}
                 </button>
               </div>
             </div>
@@ -378,21 +378,21 @@ async function save(): Promise<void> {
               class="editor-tool"
               @click="insertChoice('single')"
             >
-              {{ t('skill.cardEdit.single') }}
+              {{ t('deck.cardEdit.single') }}
             </button>
             <button
               type="button"
               class="editor-tool"
               @click="insertChoice('multiple')"
             >
-              {{ t('skill.cardEdit.multiple') }}
+              {{ t('deck.cardEdit.multiple') }}
             </button>
             <button
               type="button"
               class="editor-tool"
               @click="insertChoice('judge')"
             >
-              {{ t('skill.cardEdit.judge') }}
+              {{ t('deck.cardEdit.judge') }}
             </button>
           </div>
 
@@ -401,8 +401,8 @@ async function save(): Promise<void> {
               ref="imageInputRef"
               v-model="imageUrl"
               class="text-input image-input"
-              :placeholder="t('skill.cardEdit.imageUrlLabel')"
-              :aria-label="t('skill.cardEdit.imageUrlLabel')"
+              :placeholder="t('deck.cardEdit.imageUrlLabel')"
+              :aria-label="t('deck.cardEdit.imageUrlLabel')"
               @keydown.enter.prevent="insertImageUrl"
             />
             <div class="image-actions">
@@ -414,8 +414,8 @@ async function save(): Promise<void> {
               >
                 {{
                   pickingImage
-                    ? t('skill.cardEdit.processing')
-                    : t('skill.cardEdit.localImage')
+                    ? t('deck.cardEdit.processing')
+                    : t('deck.cardEdit.localImage')
                 }}
               </PixelButton>
               <PixelButton
@@ -423,7 +423,7 @@ async function save(): Promise<void> {
                 :disabled="!imageUrl.trim()"
                 @click="insertImageUrl"
               >
-                {{ t('skill.cardEdit.insertLink') }}
+                {{ t('deck.cardEdit.insertLink') }}
               </PixelButton>
               <PixelButton size="sm" variant="ghost" @click="imageOpen = false">
                 {{ t('common.cancel') }}
@@ -432,7 +432,7 @@ async function save(): Promise<void> {
           </div>
 
           <div v-if="chapters.length" class="field editor-chapters">
-            <span class="field-label">{{ t('skill.chapters.entity') }}</span>
+            <span class="field-label">{{ t('deck.chapters.entity') }}</span>
             <div class="chapter-chips">
               <button
                 type="button"
@@ -440,7 +440,7 @@ async function save(): Promise<void> {
                 :class="{ 'is-active': chapterId === '' }"
                 @click="chapterId = ''"
               >
-                {{ t('skill.ungroupedChapter') }}
+                {{ t('deck.ungroupedChapter') }}
               </button>
               <button
                 v-for="chapter in chapters"

@@ -10,7 +10,7 @@ import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import SelectMenu from '@/components/SelectMenu.vue';
 import { useReviewStore } from '@/stores/review';
-import { useSkillStore } from '@/stores/skill';
+import { useDeckStore } from '@/stores/deck';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
@@ -18,13 +18,13 @@ import { confirmModal } from '@/platform/confirm';
 import type { Rating } from '@/domain/types';
 
 const review = useReviewStore();
-const skill = useSkillStore();
+const deckStore = useDeckStore();
 const router = useRouter();
 const route = useRoute();
 const { t } = useI18n();
 const { labels, showXp } = useUiMode();
 
-const { decks } = storeToRefs(skill);
+const { decks } = storeToRefs(deckStore);
 const {
   current,
   revealed,
@@ -44,7 +44,7 @@ const {
   budget,
 } = storeToRefs(review);
 
-// 首帧就用路由参数确定筛选，避免先显示上一次选的技能系再跳回「全部」。
+// 首帧就用路由参数确定筛选，避免先显示上一次选的卡组再跳回「全部」。
 const deckQuery =
   typeof route.query.deckId === 'string' ? route.query.deckId : '';
 const nameQuery = typeof route.query.name === 'string' ? route.query.name : '';
@@ -135,8 +135,8 @@ async function addCandidate(cardId: string): Promise<void> {
   showCandidates.value = false;
 }
 
-function goSkills(): void {
-  void router.push('/skills');
+function goDecks(): void {
+  void router.push('/decks');
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -189,8 +189,8 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('focus', onWindowFocus);
   bound = true;
-  // 技能系列表只喂下拉框，别让它挡在复习队列前面。
-  void skill.loadDecks();
+  // 卡组列表只喂下拉框，别让它挡在复习队列前面。
+  void deckStore.loadDecks();
   void review.start(deckQuery || undefined, nameQuery);
 });
 
@@ -283,8 +283,8 @@ onUnmounted(() => {
         <PixelButton v-if="remainingSlots > 0" @click="openCandidates">
           {{ t('review.pickNew') }}
         </PixelButton>
-        <PixelButton variant="ghost" @click="goSkills">{{
-          t('skill.backToLibrary', { library: labels.deckLibrary })
+        <PixelButton variant="ghost" @click="goDecks">{{
+          t('deck.backToLibrary', { library: labels.deckLibrary })
         }}</PixelButton>
       </div>
     </div>
@@ -331,8 +331,8 @@ onUnmounted(() => {
         >
           {{ t('review.pickAdded', { count: remainingSlots }) }}
         </PixelButton>
-        <PixelButton variant="ghost" @click="goSkills">{{
-          t('skill.backToLibrary', { library: labels.deckLibrary })
+        <PixelButton variant="ghost" @click="goDecks">{{
+          t('deck.backToLibrary', { library: labels.deckLibrary })
         }}</PixelButton>
       </div>
     </div>

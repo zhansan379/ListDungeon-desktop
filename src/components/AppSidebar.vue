@@ -51,9 +51,9 @@ const navItems = computed(() => [
       ]
     : []),
   {
-    path: '/skills',
-    label: labels.value.skillsNav,
-    icon: 'skill',
+    path: '/decks',
+    label: labels.value.decksNav,
+    icon: 'deck',
     count: 0,
   },
   {

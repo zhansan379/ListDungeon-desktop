@@ -8,15 +8,15 @@ import type {
   BuiltinCategory,
   BuiltinDeck,
 } from '@/data/builtinDecks';
-import type { DeckSummary } from '@/data/services/skillService';
+import type { DeckSummary } from '@/data/services/deckService';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
-import { useSkillStore } from '@/stores/skill';
+import { useDeckStore } from '@/stores/deck';
 import { useToast } from '@/composables/useToast';
 
 const emit = defineEmits<{ open: [deckId: string] }>();
 
-const skill = useSkillStore();
+const deckStore = useDeckStore();
 const { toast, showToast } = useToast();
 const { t } = useI18n();
 const { labels } = useUiMode();
@@ -70,7 +70,9 @@ const selected = computed(
 );
 
 function existingSummary(item: BuiltinDeck): DeckSummary | null {
-  return skill.decks.find((entry) => entry.deck.builtin_id === item.id) ?? null;
+  return (
+    deckStore.decks.find((entry) => entry.deck.builtin_id === item.id) ?? null
+  );
 }
 
 function existingId(item: BuiltinDeck): string {
@@ -99,7 +101,7 @@ function subcategoryLabel(item: BuiltinDeck): string {
 
 function deckMeta(item: BuiltinDeck): string {
   const parts = [
-    t('skill.catalog.cardsCount', { count: item.cards.length }),
+    t('deck.catalog.cardsCount', { count: item.cards.length }),
     categoryLabel(item.category),
   ];
   const sub = subcategoryLabel(item);
@@ -112,7 +114,7 @@ const detailChapters = computed(() => {
   if (!item) return [];
   const buckets = new Map<string, BuiltinCard[]>();
   for (const card of item.cards) {
-    const key = card.chapter?.trim() || t('skill.ungroupedChapter');
+    const key = card.chapter?.trim() || t('deck.ungroupedChapter');
     const bucket = buckets.get(key);
     if (bucket) bucket.push(card);
     else buckets.set(key, [card]);
@@ -150,12 +152,12 @@ async function addDeck(item: BuiltinDeck): Promise<void> {
   busyId.value = item.id;
   errorText.value = '';
   try {
-    const deckId = await skill.addBuiltinDeck(item);
+    const deckId = await deckStore.addBuiltinDeck(item);
     if (!deckId) {
-      errorText.value = skill.error || t('skill.catalog.addFailed');
+      errorText.value = deckStore.error || t('deck.catalog.addFailed');
       return;
     }
-    showToast(t('skill.builtinActions.addedToast', { name: item.name }));
+    showToast(t('deck.builtinActions.addedToast', { name: item.name }));
   } finally {
     busyId.value = '';
   }
@@ -172,15 +174,17 @@ async function addCopy(item: BuiltinDeck): Promise<void> {
   busyId.value = item.id;
   errorText.value = '';
   try {
-    const deckId = await skill.addBuiltinDeck(item, { allowDuplicate: true });
+    const deckId = await deckStore.addBuiltinDeck(item, {
+      allowDuplicate: true,
+    });
     if (!deckId) {
-      errorText.value = skill.error || t('skill.catalog.copyFailed');
+      errorText.value = deckStore.error || t('deck.catalog.copyFailed');
       return;
     }
     const copyName =
-      skill.decks.find((entry) => entry.deck.id === deckId)?.deck.name ??
+      deckStore.decks.find((entry) => entry.deck.id === deckId)?.deck.name ??
       labels.value.copyName(item.name);
-    showToast(t('skill.catalog.copiedToast', { name: copyName }));
+    showToast(t('deck.catalog.copiedToast', { name: copyName }));
   } finally {
     busyId.value = '';
   }
@@ -192,13 +196,14 @@ async function updateDeck(item: BuiltinDeck): Promise<void> {
   updatingId.value = item.id;
   errorText.value = '';
   try {
-    const ok = await skill.syncBuiltinDeck(deckId, item);
+    const ok = await deckStore.syncBuiltinDeck(deckId, item);
     if (!ok) {
-      errorText.value = skill.error || t('skill.builtinActions.updateFailed');
+      errorText.value =
+        deckStore.error || t('deck.builtinActions.updateFailed');
       return;
     }
     showToast(
-      t('skill.builtinActions.updatedToast', {
+      t('deck.builtinActions.updatedToast', {
         name: item.name,
         version: item.version ?? 1,
       }),
@@ -231,14 +236,14 @@ onMounted(() => {
           v-model="query"
           class="text-input builtin-search"
           type="search"
-          :placeholder="t('skill.index.searchBuiltinDecks')"
-          :aria-label="t('skill.index.searchBuiltinDecks')"
+          :placeholder="t('deck.index.searchBuiltinDecks')"
+          :aria-label="t('deck.index.searchBuiltinDecks')"
           autocomplete="off"
           spellcheck="false"
         />
         <span v-if="!loading" class="builtin-count">
           {{
-            t('skill.catalog.deckCount', {
+            t('deck.catalog.deckCount', {
               decks: decks.length,
               cards: totalCards,
             })
@@ -249,7 +254,7 @@ onMounted(() => {
       <div
         class="builtin-cats"
         role="group"
-        :aria-label="t('skill.catalog.categoriesLabel')"
+        :aria-label="t('deck.catalog.categoriesLabel')"
       >
         <button
           v-for="category in categories"
@@ -278,7 +283,7 @@ onMounted(() => {
     </div>
 
     <div v-if="loading" class="builtin-state" role="status">
-      {{ t('skill.catalog.loading') }}
+      {{ t('deck.catalog.loading') }}
     </div>
 
     <div v-else class="builtin-browser">
@@ -296,7 +301,7 @@ onMounted(() => {
           <span class="builtin-meta">
             {{ deckMeta(item) }}
             <span v-if="existingId(item)" class="builtin-added">{{
-              t('skill.builtin.added')
+              t('deck.builtin.added')
             }}</span>
           </span>
         </button>
@@ -325,7 +330,7 @@ onMounted(() => {
               </div>
             </div>
             <span v-if="existingId(selected)" class="builtin-badge">
-              {{ t('skill.builtin.added') }}
+              {{ t('deck.builtin.added') }}
             </span>
           </div>
 
@@ -340,14 +345,14 @@ onMounted(() => {
               >
                 {{
                   busyId === selected.id
-                    ? t('skill.builtin.adding')
-                    : t('skill.builtin.add')
+                    ? t('deck.builtin.adding')
+                    : t('deck.builtin.add')
                 }}
               </PixelButton>
             </template>
             <template v-else>
               <PixelButton size="sm" @click="openExisting(selected)">
-                {{ t('skill.builtin.open') }}
+                {{ t('deck.builtin.open') }}
               </PixelButton>
               <PixelButton
                 size="sm"
@@ -357,7 +362,7 @@ onMounted(() => {
               >
                 {{
                   busyId === selected.id
-                    ? t('skill.catalog.creating')
+                    ? t('deck.catalog.creating')
                     : labels.newCopy
                 }}
               </PixelButton>
@@ -370,8 +375,8 @@ onMounted(() => {
               >
                 {{
                   updatingId === selected.id
-                    ? t('skill.builtin.updating')
-                    : t('skill.catalog.checkUpdate', {
+                    ? t('deck.builtin.updating')
+                    : t('deck.catalog.checkUpdate', {
                         from: existingVersion(selected),
                         to: selected.version ?? 1,
                       })
@@ -385,7 +390,7 @@ onMounted(() => {
           </div>
 
           <div v-if="updateAvailable(selected)" class="builtin-update-note">
-            {{ t('skill.catalog.updateNote') }}
+            {{ t('deck.catalog.updateNote') }}
           </div>
 
           <div class="builtin-chapters">
@@ -412,7 +417,7 @@ onMounted(() => {
         </template>
 
         <div v-else class="builtin-detail is-empty">
-          {{ t('skill.catalog.pickHint') }}
+          {{ t('deck.catalog.pickHint') }}
         </div>
       </div>
     </div>

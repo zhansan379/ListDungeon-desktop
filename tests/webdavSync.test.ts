@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import {
-  createCard,
-  createDeck,
-  recordReview,
-} from '../src/data/commands/skillCommands';
+import { createCard, createDeck, recordReview } from '../src/data/commands';
 import { createTask } from '../src/data/commands/taskCommands';
 import { exportBundle } from '../src/data/transfer/exportImport';
 import {

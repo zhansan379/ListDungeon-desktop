@@ -15,8 +15,8 @@
 | Quests | Four quadrants | Task calendar |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/en/quest-home.png" width="420" alt="Quests" /> | <img src="docs/screenshots/en/quadrant.png" width="420" alt="Four quadrants" /> | <img src="docs/screenshots/en/calendar.png" width="420" alt="Task calendar" /> |
-| **Skill book** | **Review** | **Growth** |
-| <img src="docs/screenshots/en/skill-library.png" width="420" alt="Skill book" /> | <img src="docs/screenshots/en/review-answer.png" width="420" alt="Review" /> | <img src="docs/screenshots/en/growth.png" width="420" alt="Growth" /> |
+| **Decks** | **Review** | **Growth** |
+| <img src="docs/screenshots/en/deck-library.png" width="420" alt="Decks" /> | <img src="docs/screenshots/en/review-answer.png" width="420" alt="Review" /> | <img src="docs/screenshots/en/growth.png" width="420" alt="Growth" /> |
 | **Focus** | **Notes board** | **Note canvas** |
 | <img src="docs/screenshots/en/focus.png" width="420" alt="Focus" /> | <img src="docs/screenshots/en/notes-board.png" width="420" alt="Notes board" /> | <img src="docs/screenshots/en/notes-canvas.png" width="420" alt="Note canvas" /> |
 
@@ -52,9 +52,9 @@ A month view by due date, with completed tasks filed by completion date. Repeati
 
 Tags are first-class definitions (name + color), not just strings on tasks. Settings → Tags lets you create empty tags, rename (renaming to an existing tag merges them), recolor, and delete (removing the tag from every task). Colored dots appear in rows, details, filters, the task widget, and the switcher. Legacy tags are registered automatically on first read.
 
-**Skills and flashcards**
+**Decks and flashcards**
 
-Skill decks, groups, chapters, favorites, and a study pool. The skill page has two-level navigation: a collapsible deck tree plus a card list or mind map. The card list embeds the study pool with multi-select cards/chapters, a review-countdown pie, in-order fill or random add, and batch move in/out. The built-in library includes 23 decks and 1,657 cards from 小林coding, addable by chapter, with copies and content updates. Favorites and built-in decks keep their own routes.
+Decks, groups, chapters, favorites, and a study pool. The deck page has two-level navigation: a collapsible deck tree plus a card list or mind map. The card list embeds the study pool with multi-select cards/chapters, a review-countdown pie, in-order fill or random add, and batch move in/out. The built-in library includes 23 decks and 1,657 cards from 小林coding, addable by chapter, with copies and content updates. Favorites and built-in decks keep their own routes.
 
 **Review**
 
@@ -151,9 +151,9 @@ A separate always-on-top note window opened from the note switcher; "Jot note" o
 
 ## Appearance and personalization
 
-Switch between Chinese and English instantly without touching task or card content. Two themes (Pixel / Modern) and two copy modes (Plain / Adventure) are included. New installs default to plain mode with the system language; adventure mode restores quest / skill deck / flashcard / flow wording and shows XP and levels.
+Switch between Chinese and English instantly without touching task or card content. Two themes (Pixel / Modern) and two copy modes (Plain / Adventure) are included. New installs default to plain mode with the system language; adventure mode restores quest / deck / flashcard / flow wording and shows XP and levels.
 
-Settings → Appearance lets you choose a background image, adjust its opacity, and set separate work and break music (with preview and reset to default). The sidebar can collapse to an icon rail, and the detail pane on the task and skill pages can be resized by dragging its divider; preferences are stored per device.
+Settings → Appearance lets you choose a background image, adjust its opacity, and set separate work and break music (with preview and reset to default). The sidebar can collapse to an icon rail, and the detail pane on the task and deck pages can be resized by dragging its divider; preferences are stored per device.
 
 ## Local-first and data
 
@@ -167,7 +167,7 @@ Settings → Data → Cloud sync accepts a WebDAV URL (Jianguoyun: `https://dav.
 - Incremental: only the local outbox is uploaded; every 50 changes or 2 MB is compacted into a snapshot, and peers pull only changes after their cursor
 - Compatibility: the first sync imports the legacy `ListDungeon/listdungeon-sync.json`
 - Encryption: with a passphrase, the remote files use PBKDF2 + AES-GCM; the passphrase is never stored
-- Scope: tasks, tags, skills, reviews, notes, and focus records; theme and widget preferences stay per device
+- Scope: tasks, tags, decks, reviews, notes, and focus records; theme and widget preferences stay per device
 - Merge: entities use `updated_at + updated_by`, reviews and events are unioned, so repeated syncs never grant XP twice
 
 See [Cloud sync notes](docs/SYNC.md) (Chinese).
@@ -178,7 +178,7 @@ Off by default. When enabled, a Rust `tiny_http` server listens on `127.0.0.1` o
 
 - Settings → AI API: toggle, port (default `46321`), reset / copy token, and a one-click copyable prompt.
 - Auth: every request needs `Authorization: Bearer <Token>`; the token lives in the local `meta` table and is excluded from export and cloud sync.
-- Scope: tasks, tags, notes, skill cards, and growth stats; `GET /api/v1/openapi` returns the full endpoint list.
+- Scope: tasks, tags, notes, cards, and growth stats; `GET /api/v1/openapi` returns the full endpoint list.
 - Intended for agents that can run commands on the same machine; a pure web chat cannot reach `127.0.0.1`.
 - Bundled skill: `.opencode/skills/listdungeon-data-api`, with the CLI at `scripts/ld-api.mjs`.
 
@@ -239,9 +239,9 @@ src/
 ├─ data/        # Schema / migrations / commands / queries / import-export / built-in decks
 ├─ i18n/        # Chinese and English messages, locale switching, plain / adventure mode
 ├─ platform/    # Platform adapters: SQLite / storage / files / notifications / images / widget sync
-├─ stores/      # Pinia: quest / skill / review / focus / growth / settings
-├─ components/  # Pixel controls, page components, note canvas, task and skill panes
-├─ pages/       # quests / skills / review / growth / settings / focus / notes
+├─ stores/      # Pinia: quest / deck / review / focus / growth / settings
+├─ components/  # Pixel controls, page components, note canvas, task and deck panes
+├─ pages/       # quests / decks / review / growth / settings / focus / notes
 ├─ widget/      # Desktop task widget + focus component
 ├─ note-widget/ # Standalone desktop note window
 ├─ switcher/    # Full-screen task / note switcher

@@ -30,8 +30,8 @@ HTTP 状态码：200 成功；400 参数错误；401 Token 错误；404 id 不�
 
 ## 工作流程
 1. 先 GET /health 确认服务可用。
-2. GET /overview 了解现状，再按需读取任务、便签或技能。
-3. 写入前先告诉我准备改哪些条目；删除、批量完成、改名合并标签、删除技能系之前必须等我确认。
+2. GET /overview 了解现状，再按需读取任务、便签或卡组。
+3. 写入前先告诉我准备改哪些条目；删除、批量完成、改名合并标签、删除卡组之前必须等我确认。
 4. 多条修改优先用 POST /tasks/batch，不要连续循环几十次 PATCH。
 5. 写完重新 GET 受影响的数据，报告实际改了多少条，而不是「已尝试」。
 
@@ -45,8 +45,8 @@ HTTP 状态码：200 成功；400 参数错误；401 Token 错误；404 id 不�
 - quadrant：q1 重要且紧急、q2 重要不紧急、q3 不重要但紧急、q4 不重要不紧急、null 未分类。
 - difficulty：easy/normal/hard，只影响完成时发的经验。
 - 便签 content 是受限 HTML，只保留 b/i/u/s/br/div/p/img，写入会自动清洗；纯文本直接用换行或 <br>。
-- 新建技能卡默认不在学习卡池，要进入复习需 POST /cards/{id}/study-pool {"inPool":true}。
-- 修改技能卡只支持 front/back，收藏用 POST /cards/{id}/favorite 切换。
+- 新建卡片默认不在学习卡池，要进入复习需 POST /cards/{id}/study-pool {"inPool":true}。
+- 修改卡片只支持 front/back，收藏用 POST /cards/{id}/favorite 切换。
 
 ## 接口清单
 任务
@@ -73,7 +73,7 @@ HTTP 状态码：200 成功；400 参数错误；401 Token 错误；404 id 不�
 - PATCH /notes/{id} {"content":"...","color":"...","groupId":"..."}；DELETE /notes/{id}
 - GET/POST /note-groups {"name":"..."}；PATCH/DELETE /note-groups/{id}
 
-技能卡
+卡片
 - GET /decks?q=；POST /decks {"name":"...","parentId":null}
 - GET /decks/{id}?cards=0|1；PATCH /decks/{id} {"name":"..."}；DELETE /decks/{id}
 - GET /cards?deckId=&q=&limit=&offset=；POST /cards {"deckId":"...","front":"...","back":"..."}
@@ -81,7 +81,7 @@ HTTP 状态码：200 成功；400 参数错误；401 Token 错误；404 id 不�
 - POST /cards/{id}/favorite；POST /cards/{id}/study-pool {"inPool":true}
 
 统计
-- GET /overview：任务/便签/技能数量、今日统计、等级、连续天数
+- GET /overview：任务/便签/卡组数量、今日统计、等级、连续天数
 - GET /stats：等级、今天、连续天数、30 天每日统计
 - GET /openapi：当前端点清单
 

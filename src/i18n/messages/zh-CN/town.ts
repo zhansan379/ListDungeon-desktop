@@ -1,6 +1,6 @@
 export default {
   empty: '还没有{deck}',
-  emptyAction: '去技能库',
+  emptyAction: '去卡组库',
   enter: '进入',
   back: '返回',
   close: '关闭',
@@ -14,7 +14,7 @@ export default {
   helpGray: '灰色地块：还没学',
   helpBuild: '一栋楼对应一个内容块：一章，或每 12 张卡',
   helpHeight: '楼越高，这一块记得越牢',
-  helpPark: '掌握最好的技能系会有一座广场',
+  helpPark: '掌握最好的卡组会有一座广场',
   helpDust: '楼上方挂灰云：学过，但已经忘得差不多',
   helpClick: '点地块看整门课，点楼看这一块',
   blockFallback: '第 {index} 段',

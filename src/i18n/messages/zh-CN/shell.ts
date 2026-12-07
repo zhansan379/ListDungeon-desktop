@@ -27,8 +27,8 @@ const shell = {
   syncPushed: '已上传本机更新',
   syncBoth: '已合并双端更新',
   page: {
-    skillsFavorites: '收藏',
-    skillsBuiltin: '内置题库',
+    decksFavorites: '收藏',
+    decksBuiltin: '内置题库',
     focus: '专注',
   },
 };

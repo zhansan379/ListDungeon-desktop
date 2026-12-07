@@ -5,8 +5,8 @@ import {
   deleteDeck,
   recordReview,
   updateDeck,
-} from '../src/data/commands/skillCommands';
-import { getDeck, getDeckDetail } from '../src/data/services/skillService';
+} from '../src/data/commands';
+import { getDeck, getDeckDetail } from '../src/data/services/deckService';
 import { T0, ctxAt, openTestDb } from './helpers/testDb';
 
 describe('deck edit / delete', () => {

@@ -70,12 +70,12 @@ watch(
     >
       <template v-if="menu.kind === 'deck'">
         <button type="button" class="ctx-item" @click="emit('renameDeck')">
-          {{ t('skill.index.menuRename') }}
+          {{ t('deck.index.menuRename') }}
         </button>
         <div class="ctx-divider" />
         <button type="button" class="ctx-item" @click="emit('moveDeck', null)">
           {{
-            t('skill.index.moveGroup', {
+            t('deck.index.moveGroup', {
               group: t('common.ungrouped'),
             })
           }}
@@ -87,7 +87,7 @@ watch(
           class="ctx-item"
           @click="emit('moveDeck', group.id)"
         >
-          {{ t('skill.index.moveGroup', { group: group.name }) }}
+          {{ t('deck.index.moveGroup', { group: group.name }) }}
         </button>
         <div class="ctx-divider" />
         <button
@@ -101,7 +101,7 @@ watch(
       <template v-else-if="menu.kind === 'group'">
         <button type="button" class="ctx-item" @click="emit('renameGroup')">
           {{
-            t('skill.manage.renameTitle', { entity: t('skill.groups.entity') })
+            t('deck.manage.renameTitle', { entity: t('deck.groups.entity') })
           }}
         </button>
         <button
@@ -109,19 +109,19 @@ watch(
           class="ctx-item is-danger"
           @click="emit('deleteGroup')"
         >
-          {{ t('skill.groups.deleteTitle') }}
+          {{ t('deck.groups.deleteTitle') }}
         </button>
       </template>
       <template v-else>
         <button type="button" class="ctx-item" @click="emit('renameChapter')">
-          {{ t('skill.chapters.renameTitle') }}
+          {{ t('deck.chapters.renameTitle') }}
         </button>
         <button
           type="button"
           class="ctx-item is-danger"
           @click="emit('deleteChapter')"
         >
-          {{ t('skill.chapters.deleteTitle') }}
+          {{ t('deck.chapters.deleteTitle') }}
         </button>
       </template>
     </div>
