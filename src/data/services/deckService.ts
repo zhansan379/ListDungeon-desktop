@@ -19,7 +19,7 @@ export interface DeckSummary {
   masteredCount: number;
   deckXP: number;
   deckLevel: LevelInfo;
-  /** 二级菜单用：该技能系下的章节，按 sort_order 排序。 */
+  /** 二级菜单用：该卡组下的章节，按 sort_order 排序。 */
   chapters: DeckRow[];
 }
 
@@ -53,7 +53,7 @@ export interface StudyQuota {
 
 /**
  * 今日新学：今天首次学习的卡片数，按卡片去重。
- * 加入学习池不占额度，每天真正学几张由队列按上限控制；统计范围是所有技能系。
+ * 加入学习池不占额度，每天真正学几张由队列按上限控制；统计范围是所有卡组。
  */
 export async function getStudyQuota(
   db: AppDatabase,

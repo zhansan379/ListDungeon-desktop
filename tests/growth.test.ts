@@ -4,7 +4,7 @@ import {
   createDeck,
   deleteDeck,
   recordReview,
-} from '../src/data/commands/skillCommands';
+} from '../src/data/commands';
 import {
   completeTask,
   createTask,

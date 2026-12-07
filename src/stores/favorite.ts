@@ -1,9 +1,6 @@
 import { ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
-import {
-  reorderFavorites,
-  toggleCardFavorite,
-} from '@/data/commands/skillCommands';
+import { reorderFavorites, toggleCardFavorite } from '@/data/commands';
 import {
   listFavorites,
   type FavoriteCard,

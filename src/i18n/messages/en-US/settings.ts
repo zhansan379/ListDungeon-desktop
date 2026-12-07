@@ -73,7 +73,7 @@ const settings = {
   clearData: 'Clear data',
   clearDataTitle: 'Clear all data?',
   clearDataContent:
-    'This deletes all tasks, skills, reviews, progress and focus records, and cannot be undone. Export a backup first if needed.',
+    'This deletes all tasks, decks, reviews, progress and focus records, and cannot be undone. Export a backup first if needed.',
   clearDataConfirm: 'Clear',
   clearingData: 'Clearing…',
   clearDataDone: 'Cleared. Restarting…',
@@ -256,7 +256,7 @@ const settings = {
   syncTraffic: ' (up {up}, down {down})',
   syncTrafficPlain: 'up {up} · down {down}',
   syncHintBottom:
-    'Tasks, skills, reviews, focus sessions and notes are synced. Theme and widget preferences stay per device.',
+    'Tasks, decks, reviews, focus sessions and notes are synced. Theme and widget preferences stay per device.',
   syncErrNotConfigured: 'Enter an account and app password first.',
   syncErrServer: 'The server URL must start with http:// or https://.',
   syncErrAuth: 'The account or app password is incorrect.',

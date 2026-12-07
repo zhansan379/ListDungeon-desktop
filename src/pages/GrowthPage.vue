@@ -219,7 +219,7 @@ onMounted(() => {
               <StudyChart :days="data.study" :today="today" />
               <div v-if="!hasStudy" class="growth-empty">
                 <span>{{ labels.emptyStudyRecords }}</span>
-                <PixelButton variant="ghost" size="sm" @click="go('/skills')">
+                <PixelButton variant="ghost" size="sm" @click="go('/decks')">
                   {{ labels.goDeckLibrary }}
                 </PixelButton>
               </div>

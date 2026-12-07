@@ -6,25 +6,25 @@ import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import PromptDialog from '@/components/PromptDialog.vue';
 import LdToast from '@/components/LdToast.vue';
-import DeckTreePane from '@/components/skill/DeckTreePane.vue';
-import CardListPane from '@/components/skill/CardListPane.vue';
-import CardDetailPanel from '@/components/skill/CardDetailPanel.vue';
-import CardEditorPanel from '@/components/skill/CardEditorPanel.vue';
-import SkillContextMenu from '@/components/skill/SkillContextMenu.vue';
-import FavoritesPane from '@/components/skill/FavoritesPane.vue';
-import BuiltinDecksPane from '@/components/skill/BuiltinDecksPane.vue';
+import DeckTreePane from '@/components/deck/DeckTreePane.vue';
+import CardListPane from '@/components/deck/CardListPane.vue';
+import CardDetailPanel from '@/components/deck/CardDetailPanel.vue';
+import CardEditorPanel from '@/components/deck/CardEditorPanel.vue';
+import DeckContextMenu from '@/components/deck/DeckContextMenu.vue';
+import FavoritesPane from '@/components/deck/FavoritesPane.vue';
+import BuiltinDecksPane from '@/components/deck/BuiltinDecksPane.vue';
 import DetailResizer from '@/components/DetailResizer.vue';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
-import { useSkillStore } from '@/stores/skill';
+import { useDeckStore } from '@/stores/deck';
 import { useFavoriteStore } from '@/stores/favorite';
-import type { CardWithState, DeckSummary } from '@/data/services/skillService';
+import type { CardWithState, DeckSummary } from '@/data/services/deckService';
 import type { FavoriteCard } from '@/data/services/favoriteService';
 import type { DeckGroupRow, DeckRow } from '@/data/rows';
 import { filterCards } from '@/utils/cardFilter';
 import { getDatabase } from '@/platform/db';
 import { makeCommandContext } from '@/platform/appContext';
-import { deleteCard, setCardStudyPool } from '@/data/commands/skillCommands';
+import { deleteCard, setCardStudyPool } from '@/data/commands';
 import { confirmModal } from '@/platform/confirm';
 import { storage } from '@/platform/storage';
 import { useToast } from '@/composables/useToast';
@@ -32,8 +32,8 @@ import { useToast } from '@/composables/useToast';
 type CardEditorTarget = { mode: 'create' | 'edit'; cardId?: string };
 type CardViewMode = 'list' | 'mindmap';
 
-const CARD_VIEW_KEY = 'listdungeon.skillCardView';
-const DETAIL_WIDTH_KEY = 'listdungeon.skillDetailWidth';
+const CARD_VIEW_KEY = 'listdungeon.deckCardView';
+const DETAIL_WIDTH_KEY = 'listdungeon.deckDetailWidth';
 
 type DialogState =
   | null
@@ -50,19 +50,19 @@ type MenuState =
   | { kind: 'group'; groupId: string; x: number; y: number }
   | { kind: 'chapter'; chapterId: string; x: number; y: number };
 
-const skill = useSkillStore();
+const deckStore = useDeckStore();
 const favorite = useFavoriteStore();
 const route = useRoute();
 const { toast, showToast } = useToast();
 const { t } = useI18n();
 const { labels } = useUiMode();
 
-const { decks, groups, deck, chapters, cards, error } = storeToRefs(skill);
+const { decks, groups, deck, chapters, cards, error } = storeToRefs(deckStore);
 
 const selectedDeckId = ref('');
 const selectedCardId = ref('');
 const query = ref('');
-/** 右侧面板：技能系卡片列表 / 收藏 / 内置题库。 */
+/** 右侧面板：卡组卡片列表 / 收藏 / 内置题库。 */
 const pane = ref<'deck' | 'favorites' | 'builtin'>('deck');
 const viewMode = ref<CardViewMode>(
   storage.get(CARD_VIEW_KEY) === 'mindmap' ||
@@ -119,7 +119,7 @@ const selectedCard = computed<CardWithState | null>(
     cards.value.find((item) => item.card.id === selectedCardId.value) ?? null,
 );
 
-/** 收藏面板里选中的卡片，右侧详情直接展示，不再跳回技能系。 */
+/** 收藏面板里选中的卡片，右侧详情直接展示，不再跳回卡组。 */
 const favoriteCardId = ref('');
 const favoriteCard = computed<FavoriteCard | null>(
   () =>
@@ -127,7 +127,7 @@ const favoriteCard = computed<FavoriteCard | null>(
     null,
 );
 const favoriteChapterName = computed(
-  () => favoriteCard.value?.chapterName || t('skill.ungroupedChapter'),
+  () => favoriteCard.value?.chapterName || t('deck.ungroupedChapter'),
 );
 
 /** 取消收藏或删除后卡片已不在列表里，详情跟着收起。 */
@@ -143,10 +143,10 @@ watch(
 
 const selectedChapterName = computed(() => {
   const chapterId = selectedCard.value?.card.chapter_id;
-  if (!chapterId) return t('skill.ungroupedChapter');
+  if (!chapterId) return t('deck.ungroupedChapter');
   return (
     chapters.value.find((chapter) => chapter.id === chapterId)?.name ??
-    t('skill.ungroupedChapter')
+    t('deck.ungroupedChapter')
   );
 });
 
@@ -176,14 +176,14 @@ const dialogTitle = computed(() => {
   if (!current) return '';
   if (current.kind === 'newDeck') return labels.value.newDeck;
   if (current.kind === 'renameDeck') return labels.value.renameDeck;
-  if (current.kind === 'newGroup') return t('skill.index.newGroupTitle');
+  if (current.kind === 'newGroup') return t('deck.index.newGroupTitle');
   if (current.kind === 'newChapter') {
-    return t('skill.manage.create', { entity: t('skill.chapters.entity') });
+    return t('deck.manage.create', { entity: t('deck.chapters.entity') });
   }
   if (current.kind === 'renameGroup') {
-    return t('skill.manage.renameTitle', { entity: t('skill.groups.entity') });
+    return t('deck.manage.renameTitle', { entity: t('deck.groups.entity') });
   }
-  return t('skill.chapters.renameTitle');
+  return t('deck.chapters.renameTitle');
 });
 const dialogValue = computed(() =>
   dialog.value && 'value' in dialog.value ? dialog.value.value : '',
@@ -225,10 +225,10 @@ async function selectDeck(deckId: string): Promise<void> {
   chapterJump.value = null;
   editor.value = null;
   query.value = '';
-  await skill.loadDeck(deckId);
+  await deckStore.loadDeck(deckId);
 }
 
-/** 左侧章节属于技能系视图，点击时从收藏/内置题库返回。 */
+/** 左侧章节属于卡组视图，点击时从收藏/内置题库返回。 */
 async function jumpToChapter(deckId: string, chapterId: string): Promise<void> {
   if (selectedDeckId.value !== deckId) {
     await selectDeck(deckId);
@@ -247,7 +247,7 @@ function setPane(next: 'deck' | 'favorites' | 'builtin'): void {
   menu.value = null;
 }
 
-/** 收藏面板打开卡片：回到技能系视图并选中对应卡片。 */
+/** 收藏面板打开卡片：回到卡组视图并选中对应卡片。 */
 async function openFavoriteCard(deckId: string, cardId: string): Promise<void> {
   if (selectedDeckId.value !== deckId) {
     await selectDeck(deckId);
@@ -259,12 +259,12 @@ async function openFavoriteCard(deckId: string, cardId: string): Promise<void> {
   if (item) selectCard(item);
 }
 
-/** 内置题库添加/打开后回到技能系视图。 */
+/** 内置题库添加/打开后回到卡组视图。 */
 async function openBuiltinDeck(deckId: string): Promise<void> {
   await selectDeck(deckId);
 }
 
-/** 收藏面板当前打开的卡片：右侧详情内联展示，不跳回技能系。 */
+/** 收藏面板当前打开的卡片：右侧详情内联展示，不跳回卡组。 */
 function selectFavoriteCard(item: FavoriteCard): void {
   favoriteCardId.value = item.card.id;
 }
@@ -277,11 +277,9 @@ async function toggleFavoriteDetail(): Promise<void> {
   const item = favoriteCard.value;
   if (!item) return;
   const wasFavorite = item.card.is_favorite === 1;
-  await skill.toggleFavorite(item.card.id);
+  await deckStore.toggleFavorite(item.card.id);
   await favorite.load();
-  showToast(
-    wasFavorite ? t('skill.card.unfavorite') : t('skill.card.favorite'),
-  );
+  showToast(wasFavorite ? t('deck.card.unfavorite') : t('deck.card.favorite'));
 }
 
 async function togglePoolDetail(): Promise<void> {
@@ -292,13 +290,11 @@ async function togglePoolDetail(): Promise<void> {
   await setCardStudyPool(db, makeCommandContext(), item.card.id, !wasInPool);
   await favorite.load();
   showToast(
-    wasInPool
-      ? t('skill.preview.removedStudy')
-      : t('skill.preview.addedToStudy'),
+    wasInPool ? t('deck.preview.removedStudy') : t('deck.preview.addedToStudy'),
   );
 }
 
-/** 编辑要在所属技能系里完成（章节、顺序都跟着技能系），保存后停在技能系视图。 */
+/** 编辑要在所属卡组里完成（章节、顺序都跟着卡组），保存后停在卡组视图。 */
 async function editFavoriteCard(): Promise<void> {
   const item = favoriteCard.value;
   if (!item) return;
@@ -310,8 +306,8 @@ async function removeFavoriteCard(): Promise<void> {
   const item = favoriteCard.value;
   if (!item) return;
   const ok = await confirmModal({
-    title: t('skill.card.deleteTitle'),
-    content: t('skill.card.deleteContent', { deck: labels.value.deck }),
+    title: t('deck.card.deleteTitle'),
+    content: t('deck.card.deleteContent', { deck: labels.value.deck }),
     confirmText: t('common.delete'),
     danger: true,
   });
@@ -320,10 +316,10 @@ async function removeFavoriteCard(): Promise<void> {
   await deleteCard(db, makeCommandContext(), item.card.id);
   favoriteCardId.value = '';
   await favorite.load();
-  await skill.loadDecks();
+  await deckStore.loadDecks();
   if (selectedCardId.value === item.card.id) selectedCardId.value = '';
   if (deck.value?.id === item.card.deck_id) {
-    await skill.loadDeck(item.card.deck_id);
+    await deckStore.loadDeck(item.card.deck_id);
   }
 }
 
@@ -354,8 +350,8 @@ async function onCardSaved(): Promise<void> {
   const created = editor.value?.mode === 'create';
   editor.value = null;
   detailOpen.value = true;
-  // 新建卡片时 store.addCard 已刷新列表，这里只需保证当前技能系详情是最新的。
-  await skill.loadDeck(selectedDeckId.value);
+  // 新建卡片时 store.addCard 已刷新列表，这里只需保证当前卡组详情是最新的。
+  await deckStore.loadDeck(selectedDeckId.value);
   // 新建完成后直接打开这张卡；编辑则保持原来选中的卡片不动。
   if (created) {
     selectedCardId.value = cards.value[cards.value.length - 1]?.card.id ?? '';
@@ -366,16 +362,16 @@ async function removeCard(): Promise<void> {
   const item = selectedCard.value;
   if (!item) return;
   const ok = await confirmModal({
-    title: t('skill.card.deleteTitle'),
-    content: t('skill.card.deleteContent', { deck: labels.value.deck }),
+    title: t('deck.card.deleteTitle'),
+    content: t('deck.card.deleteContent', { deck: labels.value.deck }),
     confirmText: t('common.delete'),
     danger: true,
   });
   if (!ok) return;
   const db = await getDatabase();
   await deleteCard(db, makeCommandContext(), item.card.id);
-  await skill.loadDeck(selectedDeckId.value);
-  await skill.loadDecks();
+  await deckStore.loadDeck(selectedDeckId.value);
+  await deckStore.loadDecks();
   selectedCardId.value = '';
 }
 
@@ -385,18 +381,16 @@ async function togglePool(): Promise<void> {
   const db = await getDatabase();
   const wasInPool = item.state.in_study_pool === 1;
   await setCardStudyPool(db, makeCommandContext(), item.card.id, !wasInPool);
-  await skill.loadDeck(selectedDeckId.value);
+  await deckStore.loadDeck(selectedDeckId.value);
   showToast(
-    wasInPool
-      ? t('skill.preview.removedStudy')
-      : t('skill.preview.addedToStudy'),
+    wasInPool ? t('deck.preview.removedStudy') : t('deck.preview.addedToStudy'),
   );
 }
 
 async function toggleFavorite(): Promise<void> {
   const item = selectedCard.value;
   if (!item) return;
-  await skill.toggleFavorite(item.card.id);
+  await deckStore.toggleFavorite(item.card.id);
 }
 
 function openDeckMenu(deckId: string, event: MouseEvent): void {
@@ -431,11 +425,11 @@ async function deleteDeck(): Promise<void> {
     danger: true,
   });
   if (!ok) return;
-  await skill.removeDeckById(item.deck.id);
+  await deckStore.removeDeckById(item.deck.id);
   if (selectedDeckId.value === item.deck.id) {
     selectedDeckId.value = decks.value[0]?.deck.id ?? '';
     selectedCardId.value = '';
-    if (selectedDeckId.value) await skill.loadDeck(selectedDeckId.value);
+    if (selectedDeckId.value) await deckStore.loadDeck(selectedDeckId.value);
   }
 }
 
@@ -443,7 +437,7 @@ async function moveDeckTo(groupId: string | null): Promise<void> {
   const summary = menuDeckSummary.value;
   if (!summary) return;
   menu.value = null;
-  await skill.moveDeckIntoGroup(summary.deck.id, groupId);
+  await deckStore.moveDeckIntoGroup(summary.deck.id, groupId);
 }
 
 function openRenameGroup(): void {
@@ -458,13 +452,13 @@ async function deleteGroup(): Promise<void> {
   if (!group) return;
   menu.value = null;
   const ok = await confirmModal({
-    title: t('skill.groups.deleteTitle'),
+    title: t('deck.groups.deleteTitle'),
     content: labels.value.groupDeleteMessage(group.name),
     confirmText: t('common.delete'),
     danger: true,
   });
   if (!ok) return;
-  await skill.removeGroup(group.id);
+  await deckStore.removeGroup(group.id);
 }
 
 async function onDialogConfirm(value: string): Promise<void> {
@@ -473,18 +467,18 @@ async function onDialogConfirm(value: string): Promise<void> {
   dialog.value = null;
   if (!current) return;
   if (current.kind === 'newDeck') {
-    const id = await skill.createEmptyDeck(value);
+    const id = await deckStore.createEmptyDeck(value);
     if (id) await selectDeck(id);
   } else if (current.kind === 'renameDeck') {
-    await skill.renameDeckById(current.deckId, value);
+    await deckStore.renameDeckById(current.deckId, value);
   } else if (current.kind === 'newGroup') {
-    await skill.addGroup(value);
+    await deckStore.addGroup(value);
   } else if (current.kind === 'newChapter') {
-    await skill.addChapter(value);
+    await deckStore.addChapter(value);
   } else if (current.kind === 'renameGroup') {
-    await skill.renameGroup(current.groupId, value);
+    await deckStore.renameGroup(current.groupId, value);
   } else if (current.kind === 'renameChapter') {
-    await skill.renameChapter(current.chapterId, value);
+    await deckStore.renameChapter(current.chapterId, value);
   }
 }
 
@@ -514,8 +508,8 @@ async function deleteChapter(): Promise<void> {
   if (!item) return;
   menu.value = null;
   const ok = await confirmModal({
-    title: t('skill.chapters.deleteTitle'),
-    content: t('skill.chapters.deleteContent', {
+    title: t('deck.chapters.deleteTitle'),
+    content: t('deck.chapters.deleteContent', {
       name: item.name,
       record: t('common.records'),
     }),
@@ -523,7 +517,7 @@ async function deleteChapter(): Promise<void> {
     danger: true,
   });
   if (!ok) return;
-  await skill.removeChapter(item.id);
+  await deckStore.removeChapter(item.id);
   if (activeChapterId.value === item.id) activeChapterId.value = '';
   if (chapterJump.value?.chapterId === item.id) chapterJump.value = null;
 }
@@ -564,7 +558,7 @@ function onKeydown(event: KeyboardEvent): void {
 onMounted(async () => {
   window.addEventListener('click', onGlobalClick);
   window.addEventListener('keydown', onKeydown);
-  await skill.loadDecks();
+  await deckStore.loadDecks();
   await openFromQuery();
 });
 
@@ -575,8 +569,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="skill-page">
-    <aside class="skill-subnav">
+  <div class="deck-page">
+    <aside class="deck-subnav">
       <DeckTreePane
         :decks="decks"
         :groups="groups"
@@ -593,11 +587,11 @@ onUnmounted(() => {
       />
     </aside>
 
-    <div class="skill-main">
+    <div class="deck-main">
       <div
         v-if="pane === 'deck'"
         ref="layoutRef"
-        class="skill-body"
+        class="deck-body"
         :style="{ '--detail-w': `${detailWidth}px` }"
       >
         <CardListPane
@@ -624,12 +618,12 @@ onUnmounted(() => {
             :min-width="320"
             :max-width="1600"
             :reserved-width="301"
-            :label="t('skill.detail.resizeLabel')"
-            controls="skill-detail-pane"
+            :label="t('deck.detail.resizeLabel')"
+            controls="deck-detail-pane"
             @update:width="detailWidth = $event"
           />
 
-          <section id="skill-detail-pane" class="detail-pane">
+          <section id="deck-detail-pane" class="detail-pane">
             <div class="detail-pane-body page-scroll">
               <CardEditorPanel
                 v-if="editor"
@@ -659,15 +653,15 @@ onUnmounted(() => {
                 <button
                   type="button"
                   class="detail-close detail-empty-close"
-                  :aria-label="t('skill.detail.close')"
-                  :title="t('skill.detail.close')"
+                  :aria-label="t('deck.detail.close')"
+                  :title="t('deck.detail.close')"
                   @click="closeDetail"
                 >
                   <PixelIcon name="close" :size="16" aria-hidden="true" />
                 </button>
                 <div class="detail-empty-mark">
                   <PixelIcon
-                    :name="deck ? 'cards' : 'skill'"
+                    :name="deck ? 'cards' : 'deck'"
                     :size="30"
                     tone="accent"
                     aria-hidden="true"
@@ -676,21 +670,21 @@ onUnmounted(() => {
                 <div class="detail-empty-title">
                   {{
                     deck
-                      ? t('skill.detail.pickCard')
-                      : t('skill.detail.pickDeck', { deck: labels.deck })
+                      ? t('deck.detail.pickCard')
+                      : t('deck.detail.pickDeck', { deck: labels.deck })
                   }}
                 </div>
                 <p class="detail-empty-text">
                   {{
                     deck
-                      ? t('skill.detail.pickCardHint')
-                      : t('skill.detail.pickDeckHint', { deck: labels.deck })
+                      ? t('deck.detail.pickCardHint')
+                      : t('deck.detail.pickDeckHint', { deck: labels.deck })
                   }}
                 </p>
                 <div class="detail-empty-actions">
                   <template v-if="deck">
                     <PixelButton @click="startCreateCard">{{
-                      t('skill.editor.newCard')
+                      t('deck.editor.newCard')
                     }}</PixelButton>
                   </template>
                   <template v-else>
@@ -698,7 +692,7 @@ onUnmounted(() => {
                       {{ labels.newDeck }}
                     </PixelButton>
                     <PixelButton variant="ghost" @click="setPane('builtin')">
-                      {{ t('skill.index.builtinLibrary') }}
+                      {{ t('deck.index.builtinLibrary') }}
                     </PixelButton>
                   </template>
                 </div>
@@ -711,7 +705,7 @@ onUnmounted(() => {
       <div
         v-else-if="pane === 'favorites'"
         ref="layoutRef"
-        class="skill-body"
+        class="deck-body"
         :style="{ '--detail-w': `${detailWidth}px` }"
       >
         <FavoritesPane
@@ -728,12 +722,12 @@ onUnmounted(() => {
             :min-width="320"
             :max-width="1600"
             :reserved-width="320"
-            :label="t('skill.detail.resizeLabel')"
-            controls="skill-favorite-detail-pane"
+            :label="t('deck.detail.resizeLabel')"
+            controls="deck-favorite-detail-pane"
             @update:width="detailWidth = $event"
           />
 
-          <section id="skill-favorite-detail-pane" class="detail-pane">
+          <section id="deck-favorite-detail-pane" class="detail-pane">
             <div class="detail-pane-body page-scroll">
               <CardDetailPanel
                 :item="favoriteCard"
@@ -750,20 +744,20 @@ onUnmounted(() => {
       </div>
       <BuiltinDecksPane v-else @open="openBuiltinDeck" />
 
-      <div id="skill-editor-focus" class="skill-editor-focus" />
+      <div id="deck-editor-focus" class="deck-editor-focus" />
     </div>
 
     <PromptDialog
       :visible="dialog !== null"
       :title="dialogTitle"
       :text-value="dialogValue"
-      :placeholder="t('skill.dialogNamePlaceholder')"
+      :placeholder="t('deck.dialogNamePlaceholder')"
       :confirm-text="t('common.save')"
       @close="dialog = null"
       @confirm-text="onDialogConfirm"
     />
 
-    <SkillContextMenu
+    <DeckContextMenu
       :menu="contextMenu"
       :groups="groups"
       @close="menu = null"
@@ -782,11 +776,11 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.skill-page {
+.deck-page {
   display: flex;
   height: 100%;
   min-height: 0;
-  /* 技能页信息密度高，页内字号整体上调一档；数值对齐 theme.css 的字号阶梯。 */
+  /* 卡组页信息密度高，页内字号整体上调一档；数值对齐 theme.css 的字号阶梯。 */
   --ld-fs-micro: 12px;
   --ld-fs-caption: 13px;
   --ld-fs-body-sm: 14px;
@@ -800,7 +794,7 @@ onUnmounted(() => {
 }
 
 /* 二级菜单：贴在主导航右侧、从窗口顶部开始，和主内容区分开。 */
-.skill-subnav {
+.deck-subnav {
   flex: 0 0 208px;
   width: 208px;
   min-height: 0;
@@ -808,7 +802,7 @@ onUnmounted(() => {
   border-right: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
-.skill-main {
+.deck-main {
   position: relative;
   display: flex;
   flex: 1;
@@ -817,20 +811,20 @@ onUnmounted(() => {
   min-height: 0;
 }
 
-.skill-editor-focus {
+.deck-editor-focus {
   position: absolute;
   inset: 0;
   z-index: 50;
   pointer-events: none;
 }
 
-.skill-editor-focus:has(> .card-editor) {
+.deck-editor-focus:has(> .card-editor) {
   pointer-events: auto;
   background-color: var(--ld-bg);
   border-left: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
-.skill-body {
+.deck-body {
   display: flex;
   flex: 1;
   min-width: 0;
@@ -925,7 +919,7 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1180px) {
-  .skill-subnav {
+  .deck-subnav {
     flex-basis: 176px;
     width: 176px;
   }

@@ -74,7 +74,7 @@ function backToRegion(): void {
 function enter(): void {
   if (!selectedRegion.value) return;
   void router.push({
-    path: '/skills',
+    path: '/decks',
     query: { deckId: selectedRegion.value.id },
   });
 }
@@ -221,7 +221,7 @@ onUnmounted(() => {
       <span class="town-empty-text">
         {{ t('town.empty', { deck: labels.deck }) }}
       </span>
-      <PixelButton size="sm" variant="ghost" to="/skills">
+      <PixelButton size="sm" variant="ghost" to="/decks">
         {{ t('town.emptyAction') }}
       </PixelButton>
     </div>

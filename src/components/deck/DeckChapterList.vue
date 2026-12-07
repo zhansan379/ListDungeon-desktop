@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useI18n } from '@/i18n';
-import { useSkillStore } from '@/stores/skill';
+import { useDeckStore } from '@/stores/deck';
 import type { DeckRow } from '@/data/rows';
 
 const props = defineProps<{
@@ -15,7 +15,7 @@ const emit = defineEmits<{
   select: [chapterId: string];
 }>();
 
-const skill = useSkillStore();
+const deckStore = useDeckStore();
 const { t } = useI18n();
 const listRef = ref<HTMLElement | null>(null);
 
@@ -24,7 +24,7 @@ const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
   rowSelector: '.deck-chapter',
   ids: () => props.chapters.map((chapter) => chapter.id),
   commit: async (orderedIds) => {
-    await skill.reorderChapterItems(props.deckId, orderedIds);
+    await deckStore.reorderChapterItems(props.deckId, orderedIds);
   },
   ignoreSelector: '.ld-no-drag',
   virtual: true,
@@ -50,14 +50,14 @@ function onSelect(chapterId: string): void {
         'is-dragging': chapter.id === draggingId,
       }"
       :style="rowStyle(chapter.id)"
-      :title="t('skill.chapters.dragHint', { name: chapter.name })"
+      :title="t('deck.chapters.dragHint', { name: chapter.name })"
       @click="onSelect(chapter.id)"
       @pointerdown="onPointerDown(chapter.id, $event)"
     >
       {{ chapter.name }}
     </button>
     <div v-if="chapters.length === 0" class="deck-chapters-empty">
-      {{ t('skill.chapters.none') }}
+      {{ t('deck.chapters.none') }}
     </div>
   </div>
 </template>

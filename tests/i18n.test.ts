@@ -51,9 +51,9 @@ describe('uiText modes', () => {
     expect(textFor('adventure', 'en-US').xpEnabled).toBe(true);
   });
 
-  it('uses deck wording in plain mode and skill wording in adventure mode', () => {
+  it('uses deck wording in both modes', () => {
     expect(textFor('plain', 'zh-CN').deck).toBe('卡组');
-    expect(textFor('adventure', 'zh-CN').deck).toBe('技能系');
+    expect(textFor('adventure', 'zh-CN').deck).toBe('卡组');
     expect(textFor('plain', 'en-US').questsNav).toBe('Tasks');
     expect(textFor('adventure', 'en-US').questsNav).toBe('Quests');
   });

@@ -5,7 +5,7 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import { useI18n } from '@/i18n';
-import type { CardWithState } from '@/data/services/skillService';
+import type { CardWithState } from '@/data/services/deckService';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
 import { dueLabelOf, formatRating } from '@/utils/cardFormat';
 
@@ -34,7 +34,7 @@ const revealed = ref(false);
 const dueText = computed(() => dueLabelOf(props.item.state));
 const ratingText = computed(() => formatRating(props.item.state.last_rating));
 const chapterText = computed(
-  () => props.chapterName || t('skill.ungroupedChapter'),
+  () => props.chapterName || t('deck.ungroupedChapter'),
 );
 
 watch(
@@ -52,12 +52,12 @@ watch(
         <span class="card-meta-item">{{ chapterText }}</span>
         <span>{{ dueText }}</span>
         <span>{{
-          t('skill.card.reviewTimes', { count: item.state.review_count })
+          t('deck.card.reviewTimes', { count: item.state.review_count })
         }}</span>
         <span v-if="item.state.review_count > 0">{{
-          t('skill.card.lastRating', { label: ratingText })
+          t('deck.card.lastRating', { label: ratingText })
         }}</span>
-        <span v-else>{{ t('skill.cardFormat.unreviewed') }}</span>
+        <span v-else>{{ t('deck.cardFormat.unreviewed') }}</span>
       </div>
 
       <div class="detail-buttons">
@@ -70,15 +70,15 @@ watch(
           />
           {{
             item.card.is_favorite === 1
-              ? t('skill.card.favorited')
-              : t('skill.card.favorite')
+              ? t('deck.card.favorited')
+              : t('deck.card.favorite')
           }}
         </PixelButton>
         <PixelButton size="sm" variant="ghost" @click="emit('togglePool')">
           {{
             item.state.in_study_pool === 1
-              ? t('skill.preview.removeStudy')
-              : t('skill.preview.addToStudy')
+              ? t('deck.preview.removeStudy')
+              : t('deck.preview.addToStudy')
           }}
         </PixelButton>
         <PixelButton size="sm" @click="emit('edit')">{{
@@ -95,8 +95,8 @@ watch(
         <button
           type="button"
           class="detail-close"
-          :aria-label="t('skill.detail.close')"
-          :title="t('skill.detail.close')"
+          :aria-label="t('deck.detail.close')"
+          :title="t('deck.detail.close')"
           @click="emit('close')"
         >
           <PixelIcon name="close" :size="16" aria-hidden="true" />
@@ -106,7 +106,7 @@ watch(
 
     <article class="card-sheet">
       <div class="card-block is-question">
-        <div class="card-label">{{ t('skill.card.front') }}</div>
+        <div class="card-label">{{ t('deck.card.front') }}</div>
         <MarkdownBody :html="preview.questionHtml" />
       </div>
 
@@ -127,11 +127,11 @@ watch(
         >
           {{
             revealed
-              ? t('skill.preview.collapseAnswer')
-              : t('skill.preview.viewAnswer')
+              ? t('deck.preview.collapseAnswer')
+              : t('deck.preview.viewAnswer')
           }}
         </PixelButton>
-        <span v-else class="answer-empty">{{ t('skill.card.noAnswer') }}</span>
+        <span v-else class="answer-empty">{{ t('deck.card.noAnswer') }}</span>
       </div>
 
       <div
@@ -139,7 +139,7 @@ watch(
         id="card-answer"
         class="card-block is-answer"
       >
-        <div class="card-label">{{ t('skill.card.back') }}</div>
+        <div class="card-label">{{ t('deck.card.back') }}</div>
         <MarkdownBody :html="preview.answerHtml" />
       </div>
     </article>

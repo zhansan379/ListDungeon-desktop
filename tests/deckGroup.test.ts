@@ -6,7 +6,7 @@ import {
   moveDeckToGroup,
   renameDeckGroup,
   reorderDeckGroups,
-} from '../src/data/commands/skillCommands';
+} from '../src/data/commands';
 import { exportBundle } from '../src/data/transfer/exportImport';
 import {
   importBundle,
@@ -16,7 +16,7 @@ import {
 import {
   listDeckGroups,
   listDeckSummaries,
-} from '../src/data/services/skillService';
+} from '../src/data/services/deckService';
 import { T0, ctxAt, openTestDb } from './helpers/testDb';
 
 describe('deck groups', () => {

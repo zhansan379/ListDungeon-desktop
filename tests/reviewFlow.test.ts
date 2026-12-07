@@ -4,7 +4,7 @@ import {
   createDeck,
   getMemoryState,
   recordReview,
-} from '../src/data/commands/skillCommands';
+} from '../src/data/commands';
 import { DAY, MINUTE, T0, ctxAt, openTestDb } from './helpers/testDb';
 
 async function setup() {

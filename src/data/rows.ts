@@ -105,7 +105,7 @@ export interface DeckRow {
   parent_id: string | null;
   /** 分组 id；NULL = 未分组 */
   group_id: string | null;
-  /** 内置技能系来源 ID；用户自建为 null */
+  /** 内置卡组来源 ID；用户自建为 null */
   builtin_id: string | null;
   /** 导入时的内置内容版本 */
   builtin_version: number;
@@ -147,7 +147,7 @@ export interface MemoryStateRow {
   updated_at: number;
   first_reviewed_at: number | null;
   first_review_local_date: string | null;
-  /** 1 = 在学习卡池；0 = 已移出学习，但仍在原技能系 */
+  /** 1 = 在学习卡池；0 = 已移出学习，但仍在原卡组 */
   in_study_pool: number;
   /** 最近一次加入学习卡池的本地日期（YYYY-MM-DD），用于每日新卡 */
   study_added_local_date: string | null;
@@ -185,7 +185,7 @@ export interface ActionEventRow {
   type: string;
   source_type: string;
   source_id: string;
-  /** 复习事件归属的技能系，用于按技能系累计 XP */
+  /** 复习事件归属的卡组，用于按卡组累计 XP */
   deck_id: string | null;
   dedupe_key: string;
   xp: number;

@@ -14,7 +14,7 @@
 | 页面 | 可访问名称 | 键盘可达 | 焦点/弹窗 | 对比度 | 点击目标 | 动效 | 布局 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 冒险任务 `/quests` | 通过 | 通过 | 通过 | 通过 | 通过 | 通过 | 通过 |
-| 技能书 `/skills` | 通过 | 通过 | 通过 | 通过 | 通过 | 通过 | 通过 |
+| 卡组 `/decks` | 通过 | 通过 | 通过 | 通过 | 通过 | 通过 | 通过 |
 | 闪卡训练 `/review` | 通过 | 通过 | 通过 | 通过 | 通过 | 通过 | 通过 |
 | 成长 `/growth` | 通过 | 通过 | 通过 | 通过 | 通过（年历为 10px 数据格） | 通过 | 通过 |
 | 设置 `/settings` | 通过 | 通过 | 通过 | 通过 | — | 通过 | 通过 |
@@ -44,7 +44,7 @@
 
 改动文件：`src/composables/useDialogFocus.ts`（新增）、`PixelModal.vue`、`ConfirmDialog.vue`、
 `PixelButton.vue`、`QuestTaskRow.vue`、`QuestDetail.vue`、`SettingsPage.vue`、
-`ReviewPage.vue`、`FocusPage.vue`、`SkillPage.vue`、`QuestPage.vue`、`GrowthPage.vue`、
+`ReviewPage.vue`、`FocusPage.vue`、`DeckPage.vue`、`QuestPage.vue`、`GrowthPage.vue`、
 `ActivityCalendar.vue`、`StudyChart.vue`、`LdToast.vue`、`shared.css`、`desktop.css`、`theme.css`。
 
 ## 对比度与字号补丁（已应用）
@@ -105,7 +105,7 @@
 
 | # | 问题 | 处理 |
 | --- | --- | --- |
-| 1 | 侧栏导航与技能页头部用 `button` + `router.push` | 侧栏改 `RouterLink`；`PixelButton` 增加 `to`，渲染为 `RouterLink`；保留 `aria-current` |
+| 1 | 侧栏导航与卡组页头部用 `button` + `router.push` | 侧栏改 `RouterLink`；`PixelButton` 增加 `to`，渲染为 `RouterLink`；保留 `aria-current` |
 | 2 | 晴空主题 `--ld-muted` 3.47:1、`--ld-faint` 2.13:1 | `--ld-muted: #5f6390`（5.35:1）、`--ld-faint: #6b6f98`（4.52:1）；纸卷 `--ld-faint` 提到 `#736b5e`（4.63:1） |
 | 3 | 搜索/快速添加/悬浮窗输入只有 placeholder | 补 `aria-label`；搜索框改 `type="search"` + `autocomplete="off"` |
 | 4 | 页面标题固定为 ListDungeon | 路由 `meta.title` + `afterEach` 写 `document.title` |

@@ -10,7 +10,7 @@ import { usePersonalizationStore } from '@/stores/personalization';
 import { useFocusStore } from '@/stores/focus';
 import { useQuestStore } from '@/stores/quest';
 import { useReviewStore } from '@/stores/review';
-import { useSkillStore } from '@/stores/skill';
+import { useDeckStore } from '@/stores/deck';
 import { useNoteStore } from '@/stores/note';
 import { getDatabase, databaseFatalMessage } from '@/platform/db';
 import {
@@ -50,7 +50,7 @@ const personalization = usePersonalizationStore();
 const focus = useFocusStore();
 const quest = useQuestStore();
 const review = useReviewStore();
-const skill = useSkillStore();
+const deckStore = useDeckStore();
 const note = useNoteStore();
 const router = useRouter();
 const route = useRoute();
@@ -75,12 +75,12 @@ const pageTitle = computed(() => {
       return labels.value.questsNav;
     case 'notes':
       return t('note.title');
-    case 'skills':
-      return labels.value.skillsNav;
-    case 'skill-favorites':
-      return t('shell.page.skillsFavorites');
-    case 'skill-builtin':
-      return t('shell.page.skillsBuiltin');
+    case 'decks':
+      return labels.value.decksNav;
+    case 'deck-favorites':
+      return t('shell.page.decksFavorites');
+    case 'deck-builtin':
+      return t('shell.page.decksBuiltin');
     case 'review':
       return labels.value.reviewNav;
     case 'growth':
@@ -267,7 +267,7 @@ watch(
 );
 
 /** 本地 AI 接口改完数据后刷新对应 store，避免界面停留在旧内容。 */
-type AiDataScope = 'tasks' | 'tags' | 'notes' | 'skills';
+type AiDataScope = 'tasks' | 'tags' | 'notes' | 'decks';
 
 /**
  * AI 助手往往在一轮对话里连续调用很多次接口。
@@ -285,7 +285,7 @@ let aiLastRefreshAt = 0;
 function onAiDataChanged(event: Event): void {
   const scope = (event as CustomEvent<{ scope?: string }>).detail?.scope;
   aiPendingScopes.add(
-    scope === 'notes' || scope === 'skills' || scope === 'tags'
+    scope === 'notes' || scope === 'decks' || scope === 'tags'
       ? scope
       : 'tasks',
   );
@@ -320,9 +320,9 @@ async function flushAiRefresh(): Promise<void> {
   aiRefreshRunning = true;
   try {
     if (scopes.has('notes')) await note.refresh();
-    if (scopes.has('skills')) {
-      await skill.loadDecks();
-      if (skill.deck) await skill.loadDeck(skill.deck.id);
+    if (scopes.has('decks')) {
+      await deckStore.loadDecks();
+      if (deckStore.deck) await deckStore.loadDeck(deckStore.deck.id);
     }
     if (scopes.has('tasks') || scopes.has('tags')) {
       await quest.refresh().catch(() => {});
@@ -352,7 +352,7 @@ onMounted(() => {
   initReminderChannel();
   void focus.init();
   void quest.init();
-  void skill.loadDecks();
+  void deckStore.loadDecks();
   void refreshReminders();
   void initAiApi();
   window.addEventListener('listdungeon-ai-data-changed', onAiDataChanged);

@@ -44,7 +44,7 @@ listdungeon-sync.json                            旧版单文件（仅用于首�
 | `event:<event_id>` | `action_event` |
 | `task:<id>` / `taskStep:<id>` | 任务 / 子任务 |
 | `card:<id>` | 卡片 + 对应 `memory_state` |
-| `deck:<id>` / `deck_group:<id>` | 技能系 / 分组 |
+| `deck:<id>` / `deck_group:<id>` | 卡组 / 分组 |
 | `review:<id>` | 复习记录 |
 | `completion:<id>` | 完成记录（含撤销后的 `reversed_at`） |
 | `focusSession:<id>` / `focusBreak:<id>` | 专注 / 休息 |
@@ -75,7 +75,7 @@ listdungeon-sync.json                            旧版单文件（仅用于首�
 
 增量同步不改变合并规则：
 
-- 任务、子任务、技能系、分组、卡片：按 `updated_at + updated_by` 整行 LWW
+- 任务、子任务、卡组、分组、卡片：按 `updated_at + updated_by` 整行 LWW
 - 便签：按 `sync_at` LWW。正文/颜色/分组会同时推进 `updated_at`，
   拖动排序和画布位置只推进 `sync_at`，避免布局修改被旧时间戳挡住
 - 便签分组：按 `updated_at` LWW；删除写 `deleted_at` 墓碑，不会在对端复活

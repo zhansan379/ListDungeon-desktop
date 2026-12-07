@@ -258,8 +258,8 @@ async function main() {
       await clickAriaKey('quest.index.listView');
       await sleep(300);
 
-      // 技能库：选中 Mock 卡组。
-      await navigate(`${BASE}/#/skills`, 1300);
+      // 卡组库：选中 Mock 卡组。
+      await navigate(`${BASE}/#/decks`, 1300);
       await clickSelector('.deck-select');
       await sleep(700);
       await screenshot(locale, 'skill-library');

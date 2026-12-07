@@ -5,7 +5,7 @@ import {
   deleteDeck,
   recordReview,
   setCardStudyPool,
-} from '../src/data/commands/skillCommands';
+} from '../src/data/commands';
 import { insertEvent } from '../src/data/commands/common';
 import {
   filterExistingCardIds,
@@ -17,7 +17,7 @@ import {
   pruneRemovedCards,
 } from '../src/data/services/reviewQueue';
 import { writeSettings } from '../src/data/services/settingsService';
-import { getStudyQuota } from '../src/data/services/skillService';
+import { getStudyQuota } from '../src/data/services/deckService';
 import { DAY, MINUTE, T0, ctxAt, openTestDb } from './helpers/testDb';
 
 async function setupDeck() {
@@ -379,13 +379,13 @@ describe('new-card candidates', () => {
   it('lists unlearned cards across every deck when no deck is selected', async () => {
     const { db, deck } = await setupDeck();
     await addCards(db, deck.id, 2);
-    const other = await createDeck(db, ctxAt(), { name: '另一套技能系' });
+    const other = await createDeck(db, ctxAt(), { name: '另一套卡组' });
     await addCards(db, other.id, 3);
 
     const candidates = await listNewCardCandidates(db);
     expect(candidates).toHaveLength(5);
     expect(new Set(candidates.map((item) => item.deckName))).toEqual(
-      new Set(['英语词汇', '另一套技能系']),
+      new Set(['英语词汇', '另一套卡组']),
     );
   });
 

@@ -6,12 +6,12 @@ import {
   markCardKnown,
   recordReview,
   setCardStudyPool,
-} from '../src/data/commands/skillCommands';
+} from '../src/data/commands';
 import {
   getReviewQueue,
   listNewCardCandidates,
 } from '../src/data/services/reviewQueue';
-import { listDeckSummaries } from '../src/data/services/skillService';
+import { listDeckSummaries } from '../src/data/services/deckService';
 import { DAY, MINUTE, T0, ctxAt, openTestDb } from './helpers/testDb';
 
 async function setup() {

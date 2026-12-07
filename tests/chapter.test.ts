@@ -6,11 +6,11 @@ import {
   moveCard,
   moveCardToChapter,
   moveChapter,
-} from '../src/data/commands/skillCommands';
+} from '../src/data/commands';
 import {
   getDeckDetail,
   listDeckSummaries,
-} from '../src/data/services/skillService';
+} from '../src/data/services/deckService';
 import { T0, ctxAt, openTestDb } from './helpers/testDb';
 
 async function setup() {
@@ -28,7 +28,7 @@ async function setup() {
 }
 
 describe('chapters', () => {
-  it('only lists top-level decks as skill systems', async () => {
+  it('only lists top-level decks', async () => {
     const { db } = await setup();
     const summaries = await listDeckSummaries(db, T0);
 

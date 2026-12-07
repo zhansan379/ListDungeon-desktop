@@ -1,6 +1,6 @@
 export default {
   empty: 'No {deck} yet',
-  emptyAction: 'Open skill library',
+  emptyAction: 'Open deck library',
   enter: 'Open',
   back: 'Back',
   close: 'Close',

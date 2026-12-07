@@ -1,5 +1,5 @@
 /**
- * 内置牌组轻量元数据：只给 stores/skill.ts 做来源回填，
+ * 内置牌组轻量元数据：只给 stores/deck.ts 做来源回填，
  * 完整卡片内容见 builtinDecksXiaolin.ts（按需加载）。
  */
 export interface BuiltinDeckMeta {

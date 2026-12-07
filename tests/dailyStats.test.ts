@@ -4,11 +4,7 @@ import {
   createTask,
   undoTaskComplete,
 } from '../src/data/commands/taskCommands';
-import {
-  createCard,
-  createDeck,
-  recordReview,
-} from '../src/data/commands/skillCommands';
+import { createCard, createDeck, recordReview } from '../src/data/commands';
 import { buildDailyStats } from '../src/domain/stats';
 import type { EventType } from '../src/domain/types';
 import type { ActionEventRow, DailyStatRow } from '../src/data/rows';

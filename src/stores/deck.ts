@@ -19,7 +19,7 @@ import {
   setDeckBuiltinSource,
   toggleCardFavorite,
   updateDeck,
-} from '@/data/commands/skillCommands';
+} from '@/data/commands';
 import type { DeckGroupRow, DeckRow } from '@/data/rows';
 import type { LevelInfo } from '@/domain/types';
 import type { BuiltinDeck } from '@/data/builtinDecks';
@@ -30,22 +30,22 @@ import {
   listDeckSummaries,
   type CardWithState,
   type DeckSummary,
-} from '@/data/services/skillService';
+} from '@/data/services/deckService';
 import type { AppDatabase } from '@/data/sqlite/appDatabase';
 import { makeCommandContext } from '@/platform/appContext';
 import { getDatabase } from '@/platform/db';
 import { currentUiText } from '@/i18n/uiMode';
 import { messageOf } from '@/utils/error';
 
-/** 旧版本内置技能系没有 builtin_id，只回填一次，避免长期按名称猜测。 */
+/** 旧版本内置卡组没有 builtin_id，只回填一次，避免长期按名称猜测。 */
 let builtinBackfillChecked = false;
 
-/** 短时间内在 tab 之间来回切时复用技能库数据。 */
+/** 短时间内在 tab 之间来回切时复用卡组库数据。 */
 const SHOW_REFRESH_MS = 20_000;
 
 type ActionResult<T> = { ok: true; value: T } | { ok: false };
 
-export const useSkillStore = defineStore('skill', () => {
+export const useDeckStore = defineStore('deck', () => {
   const db = shallowRef<AppDatabase | null>(null);
   const decks = ref<DeckSummary[]>([]);
   const groups = ref<DeckGroupRow[]>([]);
@@ -66,7 +66,7 @@ export const useSkillStore = defineStore('skill', () => {
   }
 
   /**
-   * 技能库所有写操作的统一外壳：busy / error / 事务后的刷新 / 失败返回。
+   * 卡组库所有写操作的统一外壳：busy / error / 事务后的刷新 / 失败返回。
    * `after` 里抛错也会走同一套错误处理，和原来每个方法各自 try/catch 的行为一致。
    */
   async function runAction<T>(
@@ -126,7 +126,7 @@ export const useSkillStore = defineStore('skill', () => {
         );
       });
     } catch {
-      // 回填失败不阻塞技能库加载，下次启动再试
+      // 回填失败不阻塞卡组库加载，下次启动再试
       builtinBackfillChecked = false;
     }
   }
@@ -296,7 +296,7 @@ export const useSkillStore = defineStore('skill', () => {
     return result.ok ? result.value.id : null;
   }
 
-  /** 按 builtin_id 找已导入的根技能系；查询失败直接抛出，交给调用方的 runAction 处理。 */
+  /** 按 builtin_id 找已导入的根卡组；查询失败直接抛出，交给调用方的 runAction 处理。 */
   async function lookupBuiltinDeckId(
     database: AppDatabase,
     item: BuiltinDeck,

@@ -6,7 +6,7 @@ import {
   markCardKnown,
   recordReview,
   toggleCardFavorite,
-} from '../src/data/commands/skillCommands';
+} from '../src/data/commands';
 import {
   completeTask,
   createTask,

@@ -86,7 +86,7 @@ export async function renameDeckGroup(
   });
 }
 
-/** 删除分组：组内技能系回到未分组，复习历史与经验保留。返回取消分组的技能系数。 */
+/** 删除分组：组内卡组回到未分组，复习历史与经验保留。返回取消分组的卡组数。 */
 export async function deleteDeckGroup(
   db: AppDatabase,
   ctx: CommandContext,
@@ -132,7 +132,7 @@ export interface MoveDeckToGroupInput {
   groupId: string | null;
 }
 
-/** 把技能系移动到指定分组（或未分组），并排到该组末尾。 */
+/** 把卡组移动到指定分组（或未分组），并排到该组末尾。 */
 export async function moveDeckToGroup(
   db: AppDatabase,
   ctx: CommandContext,

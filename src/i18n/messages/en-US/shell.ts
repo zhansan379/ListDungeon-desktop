@@ -28,8 +28,8 @@ const shell = {
   syncPushed: 'Uploaded local updates',
   syncBoth: 'Merged both sides',
   page: {
-    skillsFavorites: 'Favorites',
-    skillsBuiltin: 'Built-in decks',
+    decksFavorites: 'Favorites',
+    decksBuiltin: 'Built-in decks',
     focus: 'Focus',
   },
 };

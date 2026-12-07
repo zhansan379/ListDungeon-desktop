@@ -55,7 +55,7 @@ onMounted(() => {
 <template>
   <div ref="listRef" class="favorites-pane">
     <div v-if="loading && items.length === 0" class="empty">
-      {{ t('skill.favorites.loading') }}
+      {{ t('deck.favorites.loading') }}
     </div>
 
     <div v-else-if="error" class="favorite-error" role="alert">
@@ -85,7 +85,7 @@ onMounted(() => {
           type="button"
           class="favorite-main"
           :title="
-            t('skill.favorites.openTitle', {
+            t('deck.favorites.openTitle', {
               name: plainFlashcardText(item.card.front),
             })
           "
@@ -109,20 +109,18 @@ onMounted(() => {
         <div class="favorite-side">
           <span class="favorite-due">{{ dueLabelOf(item.state) }}</span>
           <span v-if="item.state.review_count > 0" class="favorite-level">
-            {{
-              t('skill.card.reviewTimes', { count: item.state.review_count })
-            }}
+            {{ t('deck.card.reviewTimes', { count: item.state.review_count }) }}
           </span>
           <button
             type="button"
             class="favorite-remove"
             :disabled="busy"
             :aria-label="
-              t('skill.card.unfavoriteLabel', {
+              t('deck.card.unfavoriteLabel', {
                 name: plainFlashcardText(item.card.front),
               })
             "
-            :title="t('skill.card.unfavorite')"
+            :title="t('deck.card.unfavorite')"
             @click.stop="removeCard(item.card.id)"
           >
             <PixelIcon name="star" :size="16" tone="warn" aria-hidden="true" />
@@ -134,17 +132,17 @@ onMounted(() => {
         <span class="favorite-empty-mark" aria-hidden="true">
           <PixelIcon name="star" :size="28" tone="accent" />
         </span>
-        <div class="favorite-empty-title">{{ t('skill.favorites.empty') }}</div>
+        <div class="favorite-empty-title">{{ t('deck.favorites.empty') }}</div>
         <p class="favorite-empty-text">
           {{
-            t('skill.favorites.emptyHint', {
+            t('deck.favorites.emptyHint', {
               library: labels.deckLibrary,
-              favorite: t('skill.card.favorite'),
+              favorite: t('deck.card.favorite'),
             })
           }}
         </p>
         <PixelButton @click="emit('browse')">{{
-          t('skill.favorites.browse', { library: labels.deckLibrary })
+          t('deck.favorites.browse', { library: labels.deckLibrary })
         }}</PixelButton>
       </div>
     </template>

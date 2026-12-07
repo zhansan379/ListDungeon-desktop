@@ -6,11 +6,8 @@ import {
   recordReview,
   toggleCardFavorite,
   updateCard,
-} from '../src/data/commands/skillCommands';
-import {
-  getCardDetail,
-  getDeckDetail,
-} from '../src/data/services/skillService';
+} from '../src/data/commands';
+import { getCardDetail, getDeckDetail } from '../src/data/services/deckService';
 import { T0, ctxAt, openTestDb } from './helpers/testDb';
 
 async function setupCard() {

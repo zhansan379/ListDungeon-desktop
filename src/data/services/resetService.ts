@@ -5,7 +5,7 @@ import { ACTIVE_FOCUS_META_KEY } from './focusService';
 const KEEP_TABLES = new Set(['meta']);
 
 /**
- * 清空全部用户数据：任务、技能、复习、成长统计、专注记录和同步队列。
+ * 清空全部用户数据：任务、卡组、复习、成长统计、专注记录和同步队列。
  * 通过 sqlite_master 动态枚举，后续新增的内容表会自动覆盖。
  *
  * 保留 meta 的原因：设备信息、学习计划等设置要沿用；提醒台账

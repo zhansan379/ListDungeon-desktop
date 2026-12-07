@@ -157,7 +157,7 @@ export async function deleteCard(
 
 /** 切换收藏，返回新状态：1 收藏，0 取消。 */
 /**
- * 加入/移出学习卡池。卡片始终留在原技能系，移出只改变队列可见性。
+ * 加入/移出学习卡池。卡片始终留在原卡组，移出只改变队列可见性。
  */
 async function upsertStudyPool(
   tx: RawSql,
