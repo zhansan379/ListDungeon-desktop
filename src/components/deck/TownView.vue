@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowRef,
+} from 'vue';
+import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import PixelModal from '@/components/pixel/PixelModal.vue';
 import { useI18n } from '@/i18n';
@@ -7,7 +15,7 @@ import { useUiMode } from '@/i18n/uiMode';
 import { getDatabase } from '@/platform/db';
 import { listTownDecks } from '@/data/services/townService';
 import { layoutTown, type TownLayout } from '@/domain/town';
-import { TownScene } from '@/town/TownScene';
+import { TownScene, type TownSelection } from '@/town/TownScene';
 
 const emit = defineEmits<{ open: [deckId: string] }>();
 
@@ -15,6 +23,7 @@ const { t } = useI18n();
 const { labels } = useUiMode();
 
 const layout = ref<TownLayout>({ regions: [], width: 0, depth: 0 });
+const selection = ref<TownSelection | null>(null);
 const helpOpen = ref(false);
 const ready = ref(false);
 const error = ref('');
@@ -23,7 +32,60 @@ const canvasRef = ref<HTMLCanvasElement | null>(null);
 const labelRef = ref<HTMLElement | null>(null);
 const scene = shallowRef<TownScene | null>(null);
 
+const selectedRegion = computed(() => {
+  if (!selection.value) return null;
+  return (
+    layout.value.regions.find(
+      (region) => region.id === selection.value?.regionId,
+    ) ?? null
+  );
+});
+
+const selectedBlock = computed(() => {
+  const region = selectedRegion.value;
+  const index = selection.value?.blockIndex;
+  if (!region || index === null || index === undefined) return null;
+  return region.blocks[index] ?? null;
+});
+
+const blockTitle = computed(() => {
+  if (!selectedBlock.value) return '';
+  if (selectedBlock.value.label) return selectedBlock.value.label;
+  const index = (selection.value?.blockIndex ?? 0) + 1;
+  return t('town.blockFallback', { index });
+});
+
+const blockMastery = computed(() =>
+  Math.round((selectedBlock.value?.score ?? 0) * 100),
+);
+
+function clearSelection(): void {
+  scene.value?.select(null);
+  selection.value = null;
+}
+
+function backToRegion(): void {
+  const regionId = selection.value?.regionId;
+  if (!regionId) return;
+  scene.value?.select({ regionId, blockIndex: null });
+  selection.value = { regionId, blockIndex: null };
+}
+
+function enter(): void {
+  if (selectedRegion.value) emit('open', selectedRegion.value.id);
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape') return;
+  if (helpOpen.value) {
+    helpOpen.value = false;
+    return;
+  }
+  if (selection.value) clearSelection();
+}
+
 onMounted(async () => {
+  window.addEventListener('keydown', onKeydown);
   try {
     const db = await getDatabase();
     const decks = await listTownDecks(db, Date.now());
@@ -43,7 +105,10 @@ onMounted(async () => {
       labelLayer,
       layout: layout.value,
       onSelect: (next) => {
-        if (next?.regionId) emit('open', next.regionId);
+        selection.value = next;
+      },
+      onOpen: (next) => {
+        if (next.regionId) emit('open', next.regionId);
       },
     });
     scene.value = instance;
@@ -55,6 +120,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown);
   scene.value?.dispose();
   scene.value = null;
 });
@@ -76,6 +142,82 @@ onUnmounted(() => {
     >
       <PixelIcon name="help" :size="18" aria-hidden="true" />
     </button>
+
+    <aside v-if="selectedBlock" class="town-card" :aria-label="blockTitle">
+      <div class="town-card-head">
+        <button
+          type="button"
+          class="town-card-back"
+          :aria-label="t('town.back')"
+          :title="t('town.back')"
+          @click="backToRegion"
+        >
+          <PixelIcon name="arrow-left" :size="16" aria-hidden="true" />
+        </button>
+        <span class="town-card-name">{{ blockTitle }}</span>
+        <button
+          type="button"
+          class="town-card-close"
+          :aria-label="t('town.close')"
+          :title="t('town.close')"
+          @click="clearSelection"
+        >
+          <PixelIcon name="close" :size="14" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="town-card-stats">
+        <span>{{
+          t('town.blockCards', { count: selectedBlock.cardCount })
+        }}</span>
+        <span>
+          {{
+            t('town.learned', {
+              learned: selectedBlock.learnedCount,
+              total: selectedBlock.cardCount,
+            })
+          }}
+        </span>
+        <span>{{ t('town.blockMastery', { percent: blockMastery }) }}</span>
+      </div>
+      <PixelButton size="sm" block @click="enter">
+        {{ t('town.enter') }}
+      </PixelButton>
+    </aside>
+
+    <aside
+      v-else-if="selectedRegion"
+      class="town-card"
+      :aria-label="selectedRegion.name"
+    >
+      <div class="town-card-head">
+        <span class="town-card-name">{{ selectedRegion.name }}</span>
+        <button
+          type="button"
+          class="town-card-close"
+          :aria-label="t('town.close')"
+          :title="t('town.close')"
+          @click="clearSelection"
+        >
+          <PixelIcon name="close" :size="14" aria-hidden="true" />
+        </button>
+      </div>
+      <div class="town-card-stats">
+        <span>
+          {{
+            t('town.learned', {
+              learned: selectedRegion.learnedCount,
+              total: selectedRegion.cardCount,
+            })
+          }}
+        </span>
+        <span v-if="selectedRegion.dueCount > 0" class="is-due">
+          {{ t('town.due', { count: selectedRegion.dueCount }) }}
+        </span>
+      </div>
+      <PixelButton size="sm" block @click="enter">
+        {{ t('town.enter') }}
+      </PixelButton>
+    </aside>
 
     <div v-if="ready && layout.regions.length === 0" class="town-empty">
       {{ t('town.empty', { deck: labels.deck }) }}
@@ -175,6 +317,81 @@ onUnmounted(() => {
 
 .town-help :deep(.pxi) {
   background-color: currentColor;
+}
+
+.town-card {
+  position: absolute;
+  bottom: var(--ld-space-16);
+  left: var(--ld-space-16);
+  display: grid;
+  gap: var(--ld-space-8);
+  width: 264px;
+  padding: var(--ld-space-12);
+  background-color: var(--ld-panel);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+  box-shadow:
+    inset -2px -2px 0 var(--ld-bevel-dark),
+    inset 2px 2px 0 var(--ld-bevel-light);
+}
+
+.town-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ld-space-8);
+}
+
+.town-card-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ld-fs-section);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ld-ink);
+  overflow-wrap: anywhere;
+}
+
+.town-card-back,
+.town-card-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--ld-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.town-card-back:hover,
+.town-card-close:hover {
+  color: var(--ld-ink);
+}
+
+.town-card-back :deep(.pxi),
+.town-card-close :deep(.pxi) {
+  background-color: currentColor;
+}
+
+.town-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ld-space-8);
+  font-size: var(--ld-fs-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-muted);
+}
+
+.town-card-stats > span + span::before {
+  margin-right: var(--ld-space-6);
+  color: var(--ld-muted);
+  content: '·';
+}
+
+.town-card-stats .is-due {
+  color: var(--ld-danger);
 }
 
 .town-empty {

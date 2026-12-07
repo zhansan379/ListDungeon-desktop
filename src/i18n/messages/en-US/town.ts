@@ -1,5 +1,10 @@
 export default {
   empty: 'No {deck} yet',
+  enter: 'Open',
+  back: 'Back',
+  close: 'Close',
+  learned: '{learned}/{total} learned',
+  due: '{count} due',
   error: 'The town failed to load',
   help: 'How to read this map',
   helpTitle: 'How to read this map',
@@ -10,5 +15,8 @@ export default {
   helpHeight: 'Taller building: this block is better remembered',
   helpPark: 'The best-mastered deck gets a plaza',
   helpDust: 'Gray cloud above the roof: studied, but mostly forgotten',
-  helpClick: 'Click a plot or building to open that deck',
+  helpClick: 'Click for mastery stats, double-click to open the deck',
+  blockFallback: 'Block {index}',
+  blockCards: '{count} cards',
+  blockMastery: '{percent}% mastered',
 };
