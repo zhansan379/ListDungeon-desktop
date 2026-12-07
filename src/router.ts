@@ -40,6 +40,12 @@ const router = createRouter({
       meta: { title: '内置题库' },
     },
     {
+      path: '/town',
+      name: 'town',
+      component: () => import('@/pages/TownPage.vue'),
+      meta: { title: '城镇' },
+    },
+    {
       path: '/review',
       name: 'review',
       component: () => import('@/pages/ReviewPage.vue'),
