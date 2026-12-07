@@ -975,7 +975,7 @@ async function handleDecks(
       deck: deckToDto(
         detail.deck,
         detail.chapters,
-        deckStatsFromCards(detail.cards, detail.deckXP, detail.deckLevel),
+        deckStatsFromCards(detail.cards),
       ),
     });
   }
@@ -993,7 +993,7 @@ async function handleDecks(
         deck: deckToDto(
           detail.deck,
           detail.chapters,
-          deckStatsFromCards(detail.cards, detail.deckXP, detail.deckLevel),
+          deckStatsFromCards(detail.cards),
         ),
         cards: withCards
           ? detail.cards.map((item) => cardToDto(item, tz))
@@ -1012,7 +1012,7 @@ async function handleDecks(
         deck: deckToDto(
           detail.deck,
           detail.chapters,
-          deckStatsFromCards(detail.cards, detail.deckXP, detail.deckLevel),
+          deckStatsFromCards(detail.cards),
         ),
       });
     }

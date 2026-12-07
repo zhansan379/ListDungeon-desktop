@@ -87,7 +87,6 @@ describe('学习卡池与标记熟识', () => {
       newCount: 0,
       dueCount: 0,
       masteredCount: 1,
-      deckXP: 0,
     });
   });
 });

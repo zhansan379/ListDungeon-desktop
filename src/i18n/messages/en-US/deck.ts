@@ -286,8 +286,6 @@ const deck = {
     expand: 'Expand {name}',
     collapse: 'Collapse {name}',
     dragHint: '{name} (drag to reorder, right-click for more)',
-    maxLevel: 'Max level',
-    xpProgress: '{current}/{need} XP',
   },
   card: {
     favorite: 'Favorite',

@@ -1,5 +1,3 @@
-import { levelFromTotalXP } from '../../domain/level';
-import type { LevelInfo } from '../../domain/types';
 import { getMetaNumber } from '../commands/common';
 import type {
   CardRow,
@@ -17,8 +15,6 @@ export interface DeckSummary {
   dueCount: number;
   newCount: number;
   masteredCount: number;
-  deckXP: number;
-  deckLevel: LevelInfo;
   /** 二级菜单用：该卡组下的章节，按 sort_order 排序。 */
   chapters: DeckRow[];
 }
@@ -27,8 +23,6 @@ export interface DeckDetail {
   deck: DeckRow;
   chapters: DeckRow[];
   cards: CardWithState[];
-  deckXP: number;
-  deckLevel: LevelInfo;
 }
 
 export interface CardWithState {
@@ -107,7 +101,6 @@ export async function listDeckSummaries(
         due_count: number;
         new_count: number;
         mastered_count: number;
-        deck_xp: number;
       }
     >(
       `SELECT d.*,
@@ -128,9 +121,7 @@ export async function listDeckSummaries(
             JOIN memory_state m ON m.card_id = c.id
             WHERE c.deck_id = d.id AND c.deleted_at IS NULL
               AND m.in_study_pool = 1
-              AND m.last_interval_days >= 30) AS mastered_count,
-         (SELECT COALESCE(SUM(e.xp), 0) FROM action_event e
-            WHERE e.deck_id = d.id AND e.type = 'review_recorded') AS deck_xp
+              AND m.last_interval_days >= 30) AS mastered_count
        FROM deck d
        WHERE d.deleted_at IS NULL AND d.parent_id IS NULL
        ORDER BY d.sort_order ASC, d.created_at ASC`,
@@ -151,34 +142,15 @@ export async function listDeckSummaries(
     }
 
     return rows.map((row) => {
-      const deckXP = Number(row.deck_xp ?? 0);
       return {
         deck: row,
         cardCount: Number(row.card_count),
         dueCount: Number(row.due_count),
         newCount: Number(row.new_count),
         masteredCount: Number(row.mastered_count),
-        deckXP,
-        deckLevel: levelFromTotalXP(deckXP),
         chapters: chaptersByDeck.get(row.id) ?? [],
       };
     });
-  });
-}
-
-export async function getDeckProgress(
-  db: AppDatabase,
-  deckId: string,
-): Promise<{ deckXP: number; deckLevel: LevelInfo }> {
-  return db.read(async (tx) => {
-    const row = await tx.get<{ xp: number }>(
-      `SELECT COALESCE(SUM(xp), 0) AS xp
-       FROM action_event
-       WHERE deck_id = ? AND type = 'review_recorded'`,
-      [deckId],
-    );
-    const deckXP = Number(row?.xp ?? 0);
-    return { deckXP, deckLevel: levelFromTotalXP(deckXP) };
   });
 }
 
@@ -204,15 +176,6 @@ export async function getDeckDetail(
     );
     if (!deck) return null;
 
-    const xpRow = await tx.get<{ xp: number }>(
-      `SELECT COALESCE(SUM(xp), 0) AS xp
-       FROM action_event
-       WHERE deck_id = ? AND type = 'review_recorded'`,
-      [deckId],
-    );
-    const deckXP = Number(xpRow?.xp ?? 0);
-    const deckLevel = levelFromTotalXP(deckXP);
-
     const chapters = await tx.all<DeckRow>(
       `SELECT * FROM deck
        WHERE parent_id = ? AND deleted_at IS NULL
@@ -227,7 +190,7 @@ export async function getDeckDetail(
       [deckId],
     );
     if (cards.length === 0) {
-      return { deck, chapters, cards: [], deckXP, deckLevel };
+      return { deck, chapters, cards: [] };
     }
 
     const ids = cards.map((card) => card.id);
@@ -240,8 +203,6 @@ export async function getDeckDetail(
         const state = stateById.get(card.id);
         return state ? [{ card, state }] : [];
       }),
-      deckXP,
-      deckLevel,
     };
   });
 }
