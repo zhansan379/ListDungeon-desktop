@@ -64,6 +64,7 @@ const deck = {
     viewModeLabel: 'Card view',
     listMode: 'List view',
     mindmapMode: 'Mind map view',
+    townMode: 'Town view',
     poolFilterLabel: 'Study pool filter',
     poolTabsLabel: 'Study pool categories',
     selectedCount: '{count} selected',

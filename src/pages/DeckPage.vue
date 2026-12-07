@@ -30,7 +30,7 @@ import { storage } from '@/platform/storage';
 import { useToast } from '@/composables/useToast';
 
 type CardEditorTarget = { mode: 'create' | 'edit'; cardId?: string };
-type CardViewMode = 'list' | 'mindmap';
+type CardViewMode = 'list' | 'mindmap' | 'town';
 
 const CARD_VIEW_KEY = 'listdungeon.deckCardView';
 const DETAIL_WIDTH_KEY = 'listdungeon.deckDetailWidth';
@@ -55,7 +55,7 @@ const favorite = useFavoriteStore();
 const route = useRoute();
 const { toast, showToast } = useToast();
 const { t } = useI18n();
-const { labels } = useUiMode();
+const { labels, isAdventure } = useUiMode();
 
 const { decks, groups, deck, chapters, cards, error } = storeToRefs(deckStore);
 
@@ -64,11 +64,13 @@ const selectedCardId = ref('');
 const query = ref('');
 /** 右侧面板：卡组卡片列表 / 收藏 / 内置题库。 */
 const pane = ref<'deck' | 'favorites' | 'builtin'>('deck');
+const storedView = storage.get(CARD_VIEW_KEY);
 const viewMode = ref<CardViewMode>(
-  storage.get(CARD_VIEW_KEY) === 'mindmap' ||
-    storage.get(CARD_VIEW_KEY) === 'preview'
+  storedView === 'mindmap' || storedView === 'preview'
     ? 'mindmap'
-    : 'list',
+    : storedView === 'town' && isAdventure.value
+      ? 'town'
+      : 'list',
 );
 
 const editor = ref<CardEditorTarget | null>(null);
@@ -82,6 +84,19 @@ function setViewMode(value: CardViewMode): void {
   viewMode.value = value;
   storage.set(CARD_VIEW_KEY, value);
 }
+
+// 关掉冒险模式后城镇视图不存在，回到列表，避免停在看不见的视图里。
+watch(isAdventure, (value) => {
+  if (!value && viewMode.value === 'town') setViewMode('list');
+});
+
+// 没有卡组时城镇也没有内容，退回列表（列表会显示空状态）。
+watch(
+  () => decks.value.length,
+  (length) => {
+    if (length === 0 && viewMode.value === 'town') setViewMode('list');
+  },
+);
 
 // 详情默认收起，点卡片 / 新建 / 编辑时才展开。
 const detailOpen = ref(false);
@@ -217,7 +232,11 @@ const contextMenu = computed(() => {
   return { kind: current.kind, x: current.x, y: current.y };
 });
 
-async function selectDeck(deckId: string): Promise<void> {
+async function selectDeck(
+  deckId: string,
+  options: { keepView?: boolean } = {},
+): Promise<void> {
+  if (!options.keepView && viewMode.value === 'town') setViewMode('list');
   pane.value = 'deck';
   selectedDeckId.value = deckId;
   selectedCardId.value = '';
@@ -535,7 +554,7 @@ async function openFromQuery(): Promise<void> {
     ? requestedDeckId
     : (decks.value[0]?.deck.id ?? '');
   if (!targetDeckId) return;
-  await selectDeck(targetDeckId);
+  await selectDeck(targetDeckId, { keepView: !queryString('deckId') });
 
   const requestedCardId = queryString('cardId');
   if (!requestedCardId) return;
@@ -605,6 +624,7 @@ onUnmounted(() => {
           :chapter-jump="chapterJump"
           @update:view-mode="setViewMode"
           @select="selectCard"
+          @open-deck="selectDeck"
           @create="startCreateCard"
           @create-chapter="dialog = { kind: 'newChapter' }"
           @chapter-menu="openChapterMenu"

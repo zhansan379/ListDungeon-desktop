@@ -17,7 +17,6 @@ export interface UiText {
   questsNav: string;
   notesNav: string;
   decksNav: string;
-  townNav: string;
   reviewNav: string;
   growthNav: string;
   settingsNav: string;
@@ -117,7 +116,6 @@ const PLAIN_ZH: UiText = {
   questsNav: '任务',
   notesNav: '便签',
   decksNav: '卡组',
-  townNav: '地图',
   reviewNav: '复习',
   growthNav: '成长',
   settingsNav: '设置',
@@ -210,7 +208,6 @@ const PLAIN_EN: UiText = {
   questsNav: 'Tasks',
   notesNav: 'Notes',
   decksNav: 'Decks',
-  townNav: 'Map',
   reviewNav: 'Review',
   growthNav: 'Growth',
   settingsNav: 'Settings',
@@ -309,7 +306,6 @@ const ADVENTURE_ZH: UiText = {
   questsNav: '冒险任务',
   notesNav: '便签',
   decksNav: '卡组',
-  townNav: '城镇',
   reviewNav: '闪卡训练',
   growthNav: '成长',
   settingsNav: '设置',
@@ -401,7 +397,6 @@ const ADVENTURE_EN: UiText = {
   questsNav: 'Quests',
   notesNav: 'Notes',
   decksNav: 'Decks',
-  townNav: 'Town',
   reviewNav: 'Training',
   growthNav: 'Growth',
   settingsNav: 'Settings',

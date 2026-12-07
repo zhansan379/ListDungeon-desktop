@@ -4,6 +4,7 @@ import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import LdToast from '@/components/LdToast.vue';
 import DeckMindMap from '@/components/deck/DeckMindMap.vue';
+import TownView from '@/components/deck/TownView.vue';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
 import { useToast } from '@/composables/useToast';
@@ -22,7 +23,7 @@ import {
   splitAnswerLineText,
 } from '@/utils/flashcardMarkdown';
 
-type CardViewMode = 'list' | 'mindmap';
+type CardViewMode = 'list' | 'mindmap' | 'town';
 type PoolFilter = 'all' | 'in' | 'out';
 
 const props = defineProps<{
@@ -39,6 +40,7 @@ const emit = defineEmits<{
   'update:query': [value: string];
   'update:viewMode': [value: CardViewMode];
   select: [item: CardWithState];
+  openDeck: [deckId: string];
   create: [];
   createChapter: [];
   chapterMenu: [chapterId: string, event: MouseEvent];
@@ -46,7 +48,7 @@ const emit = defineEmits<{
 
 const deckStore = useDeckStore();
 const { t } = useI18n();
-const { labels } = useUiMode();
+const { labels, isAdventure } = useUiMode();
 
 const viewSegRef = ref<HTMLElement | null>(null);
 useSegmentedThumb(viewSegRef);
@@ -614,8 +616,11 @@ function isOverdue(item: CardWithState): boolean {
     <template v-if="deck">
       <div class="card-pane-head">
         <div class="card-pane-title">
-          <span class="deck-title">{{ deck.name }}</span>
+          <span class="deck-title">{{
+            viewMode === 'town' ? t('deck.study.townMode') : deck.name
+          }}</span>
           <span
+            v-if="viewMode !== 'town'"
             class="pool-quota"
             :title="
               t('deck.study.quotaTitle', {
@@ -634,7 +639,7 @@ function isOverdue(item: CardWithState): boolean {
             }}
           </span>
         </div>
-        <div class="card-pane-actions">
+        <div v-if="viewMode !== 'town'" class="card-pane-actions">
           <PixelButton
             size="sm"
             variant="ghost"
@@ -655,8 +660,8 @@ function isOverdue(item: CardWithState): boolean {
         </div>
       </div>
 
-      <div class="card-tools-row">
-        <div class="search-field">
+      <div class="card-tools-row" :class="{ 'is-town': viewMode === 'town' }">
+        <div v-if="viewMode !== 'town'" class="search-field">
           <PixelIcon
             class="search-field-icon"
             name="search"
@@ -714,8 +719,31 @@ function isOverdue(item: CardWithState): boolean {
               aria-hidden="true"
             />
           </button>
+          <button
+            v-if="isAdventure"
+            type="button"
+            class="segmented-item"
+            :class="{ 'is-active': viewMode === 'town' }"
+            :title="t('deck.study.townMode')"
+            :aria-label="t('deck.study.townMode')"
+            :aria-pressed="viewMode === 'town'"
+            @click="emit('update:viewMode', 'town')"
+          >
+            <PixelIcon
+              name="town"
+              :size="16"
+              :tone="viewMode === 'town' ? 'on-accent' : 'soft'"
+              aria-hidden="true"
+            />
+          </button>
         </div>
       </div>
+
+      <TownView
+        v-if="viewMode === 'town'"
+        class="town-pane"
+        @open="emit('openDeck', $event)"
+      />
 
       <div v-show="viewMode === 'list'" class="pool-toolbar">
         <div
@@ -1095,6 +1123,15 @@ function isOverdue(item: CardWithState): boolean {
   align-items: center;
   gap: 6px;
   padding: 4px var(--ld-space-14) 2px;
+}
+
+.card-tools-row.is-town {
+  justify-content: flex-end;
+}
+
+.town-pane {
+  margin: 0 var(--ld-space-8) var(--ld-space-8);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
 .view-seg {
