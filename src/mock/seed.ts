@@ -1440,6 +1440,107 @@ async function seedMockData(db: AppDatabase): Promise<void> {
       );
     }
 
+    // 额外技能系：让城镇有多个地块，才能生成街道 -------------------------
+    const extraDecks = [
+      {
+        id: 'mock-deck-java',
+        name: locale === 'en-US' ? 'Java collections' : 'Java 集合',
+        cards: 24,
+        interval: (index: number) => (index < 12 ? 45 : 4),
+      },
+      {
+        id: 'mock-deck-english',
+        name: locale === 'en-US' ? 'English writing' : '英语写作',
+        cards: 18,
+        interval: (index: number) => (index < 10 ? 21 : 2),
+      },
+      {
+        id: 'mock-deck-design',
+        name: locale === 'en-US' ? 'Design basics' : '设计基础',
+        cards: 12,
+        interval: () => 0,
+      },
+    ];
+
+    let extraCardSeq = 0;
+    for (let deckIndex = 0; deckIndex < extraDecks.length; deckIndex += 1) {
+      const spec = extraDecks[deckIndex];
+      if (!spec) continue;
+      const deckCreated = at(-20 + deckIndex * 3, 9, 0);
+      await tx.exec(
+        `INSERT INTO deck (
+           id, name, parent_id, group_id, builtin_id, builtin_version,
+           sort_order, created_at, updated_at, updated_by, deleted_at, rev
+         ) VALUES (?,?,NULL,NULL,NULL,0,?,?,?,?,NULL,1)`,
+        [
+          spec.id,
+          spec.name,
+          deckIndex + 1,
+          deckCreated.ms,
+          deckCreated.ms,
+          deviceId,
+        ],
+      );
+
+      for (let index = 0; index < spec.cards; index += 1) {
+        extraCardSeq += 1;
+        const cardId = `mock-card-x${String(extraCardSeq).padStart(3, '0')}`;
+        const cardCreated = at(-18 + deckIndex * 3, 10, index % 60);
+        await tx.exec(
+          `INSERT INTO card (
+             id, deck_id, chapter_id, front, back, source, sort_order,
+             created_at, updated_at, updated_by, deleted_at, rev
+           ) VALUES (?,?,NULL,?,?,'mock',?,?,?,?,NULL,1)`,
+          [
+            cardId,
+            spec.id,
+            `${spec.name} · ${index + 1}`,
+            locale === 'en-US' ? 'Answer' : '答案',
+            index,
+            cardCreated.ms,
+            cardCreated.ms,
+            deviceId,
+          ],
+        );
+
+        const interval = spec.interval(index);
+        if (interval <= 0) {
+          await tx.exec(
+            `INSERT INTO memory_state (
+               card_id, last_interval_days, due_at, schedule_id, last_rating,
+               review_count, stability, difficulty, retrievability, updated_at,
+               in_study_pool, first_reviewed_at, first_review_local_date,
+               fsrs_state, fsrs_lapses, fsrs_last_review
+             ) VALUES (?,0,NULL,NULL,NULL,0,NULL,NULL,NULL,?,1,NULL,NULL,0,0,NULL)`,
+            [cardId, cardCreated.ms],
+          );
+          continue;
+        }
+
+        const firstReview = at(-12 + (index % 5), 18, 0);
+        const due = at(interval, 10, 0);
+        await tx.exec(
+          `INSERT INTO memory_state (
+             card_id, last_interval_days, due_at, schedule_id, last_rating,
+             review_count, stability, difficulty, retrievability, updated_at,
+             in_study_pool, first_reviewed_at, first_review_local_date,
+             fsrs_state, fsrs_lapses, fsrs_last_review
+           ) VALUES (?,?,?,?, 'good', 3, ?, 5, 0.9, ?, 1, ?, ?, 2, 0, ?)`,
+          [
+            cardId,
+            interval,
+            due.ms,
+            `mock-schedule-${cardId}`,
+            interval,
+            firstReview.ms,
+            firstReview.ms,
+            firstReview.date,
+            firstReview.ms,
+          ],
+        );
+      }
+    }
+
     // 历史事件：让成长页有 30 天的热力图、趋势和连续天数 ----------------
     const REST_DAYS = new Set([-29, -27, -24, -21, -18, -14, -11, -8]);
     const TASK_XP_CYCLE = [20, 40, 10, 20, 20, 40];
