@@ -74,6 +74,10 @@ function prepareStatue(root: THREE.Group): THREE.Group {
       if (standard.metalness > 0.5) standard.metalness = 0;
       standard.roughness = Math.max(0.8, standard.roughness);
 
+      // 雕像不发光，明暗完全交给场景灯光。
+      standard.emissive.set(0x000000);
+      standard.emissiveIntensity = 0;
+
       // 个别模型把贴图烘在 emissiveTexture 里、底色是纯黑（奶蛙就是）。
       // 换回普通颜色贴图，否则白天底座全黑。
       if (!standard.map && standard.emissiveMap) {

@@ -31,9 +31,6 @@ const VIVID_TILE = new THREE.Color(0x9ed26f);
 
 const POLAR_ANGLE = THREE.MathUtils.degToRad(54.7356);
 
-/** 雕像夜里补光的暖色，和路灯的灯头一致。 */
-const STATUE_WARM = new THREE.Color(0xffc98a);
-
 export interface TownSceneOptions {
   canvas: HTMLCanvasElement;
   labelLayer: HTMLElement;
@@ -97,8 +94,6 @@ export class TownScene {
   private readonly glowingMaterials = new Set<THREE.MeshStandardMaterial>();
   private readonly windowTextures = new Map<string, THREE.Texture>();
   private readonly statues = new Map<string, THREE.Group>();
-  private readonly statueMaterials = new Set<THREE.MeshStandardMaterial>();
-  private statuePoolMaterial: THREE.MeshBasicMaterial | null = null;
 
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -215,15 +210,6 @@ export class TownScene {
       if (this.glowingMaterials.has(material)) continue;
       material.emissive.set(0xffffff);
       material.emissiveIntensity = night * 0.75;
-    }
-    // 雕像的补光跟着天色走：黄昏偏橙、深夜偏暖，白天完全交给阳光。
-    const statueGlow = new THREE.Color(state.sunColor).lerp(STATUE_WARM, night);
-    for (const material of this.statueMaterials) {
-      material.emissive.copy(statueGlow);
-      material.emissiveIntensity = night * 0.24;
-    }
-    if (this.statuePoolMaterial) {
-      this.statuePoolMaterial.opacity = night * 0.6;
     }
     if (this.lampGlassMaterial) {
       this.lampGlassMaterial.emissiveIntensity = night * 1.9;
@@ -1085,40 +1071,6 @@ export class TownScene {
       const figure = statue.children[0];
       if (figure) figure.position.y += 0.13;
 
-      // 夜里的地面光斑：和路灯同一种贴图，亮度随时间淡入。
-      if (!this.statuePoolMaterial) {
-        this.statuePoolMaterial = new THREE.MeshBasicMaterial({
-          map: this.makePoolTexture(),
-          transparent: true,
-          opacity: 0,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          toneMapped: false,
-        });
-      }
-      const glowGeometry = new THREE.PlaneGeometry(1.7, 1.7);
-      glowGeometry.rotateX(-Math.PI / 2);
-      const glow = new THREE.Mesh(glowGeometry, this.statuePoolMaterial);
-      glow.position.y = 0.006;
-      statue.add(glow);
-
-      statue.traverse((child) => {
-        const mesh = child as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        const materials = Array.isArray(mesh.material)
-          ? mesh.material
-          : [mesh.material];
-        for (const material of materials) {
-          const standard = material as THREE.MeshStandardMaterial;
-          // 平涂材质（底座、纯色角色）交给环境光，只给有贴图的雕像补一点自发光。
-          if (!standard?.isMeshStandardMaterial || !standard.map) continue;
-          standard.emissiveMap = standard.map;
-          standard.emissive.copy(STATUE_WARM);
-          standard.emissiveIntensity = this.nightFactor * 0.24;
-          this.statueMaterials.add(standard);
-        }
-      });
-
       root.add(statue);
       placed += 1;
     }
@@ -1562,9 +1514,7 @@ export class TownScene {
     this.windowTextures.clear();
     this.windowMaterials.clear();
     this.glowingMaterials.clear();
-    this.statueMaterials.clear();
     this.statues.clear();
-    this.statuePoolMaterial = null;
     this.labelRenderer?.domElement.remove();
 
     this.scene?.traverse((object) => {
