@@ -13,6 +13,7 @@ import review from './review';
 import settings from './settings';
 import shell from './shell';
 import skill from './skill';
+import town from './town';
 import widget from './widget';
 
 const enUS: Messages = {
@@ -22,6 +23,7 @@ const enUS: Messages = {
   focus,
   festivals,
   skill,
+  town,
   review,
   growth,
   mottos,

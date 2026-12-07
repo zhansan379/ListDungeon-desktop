@@ -55,6 +55,18 @@
   mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M8%202h2v1h-2zM8%203h2v1h-2zM4%204h2v1h-2zM8%204h2v1h-2zM4%205h2v1h-2zM8%205h2v1h-2zM0%206h2v1h-2zM4%206h2v1h-2zM8%206h2v1h-2zM0%207h2v1h-2zM4%207h2v1h-2zM8%207h2v1h-2zM0%208h2v1h-2zM4%208h2v1h-2zM8%208h2v1h-2z'%2F%3E%3C%2Fsvg%3E");
 }
 
+/* 帮助：问号。 */
+.pxi-help {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M4%201h4v1H4zM3%202h1v2H3zM8%202h1v2H8zM3%204h1v1H3zM7%204h1v1H7zM6%205h1v2H6zM6%209h1v1H6z'%2F%3E%3C%2Fsvg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M4%201h4v1H4zM3%202h1v2H3zM8%202h1v2H8zM3%204h1v1H3zM7%204h1v1H7zM6%205h1v2H6zM6%209h1v1H6z'%2F%3E%3C%2Fsvg%3E");
+}
+
+/* 城镇：三栋高低错落的楼。 */
+.pxi-town {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M0%204h5v1H0zM1%205h3v5H1zM4%202h5v1H4zM5%203h3v7H5zM8%205h4v1H8zM9%206h2v4H9z'%2F%3E%3C%2Fsvg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M0%204h5v1H0zM1%205h3v5H1zM4%202h5v1H4zM5%203h3v7H5zM8%205h4v1H8zM9%206h2v4H9z'%2F%3E%3C%2Fsvg%3E");
+}
+
 .pxi-settings {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M4%200h4v1h-4zM1%201h1v1h-1zM4%201h4v1h-4zM10%201h1v1h-1zM1%202h10v1h-10zM2%203h3v1h-3zM7%203h3v1h-3zM2%204h2v1h-2zM5%204h2v1h-2zM8%204h2v1h-2zM0%205h4v1h-4zM5%205h2v1h-2zM8%205h4v1h-4zM0%206h4v1h-4zM5%206h2v1h-2zM8%206h4v1h-4zM2%207h2v1h-2zM5%207h2v1h-2zM8%207h2v1h-2zM2%208h3v1h-3zM7%208h3v1h-3zM1%209h10v1h-10zM1%2010h1v1h-1zM4%2010h4v1h-4zM10%2010h1v1h-1zM4%2011h4v1h-4z'%2F%3E%3C%2Fsvg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M4%200h4v1h-4zM1%201h1v1h-1zM4%201h4v1h-4zM10%201h1v1h-1zM1%202h10v1h-10zM2%203h3v1h-3zM7%203h3v1h-3zM2%204h2v1h-2zM5%204h2v1h-2zM8%204h2v1h-2zM0%205h4v1h-4zM5%205h2v1h-2zM8%205h4v1h-4zM0%206h4v1h-4zM5%206h2v1h-2zM8%206h4v1h-4zM2%207h2v1h-2zM5%207h2v1h-2zM8%207h2v1h-2zM2%208h3v1h-3zM7%208h3v1h-3zM1%209h10v1h-10zM1%2010h1v1h-1zM4%2010h4v1h-4zM10%2010h1v1h-1zM4%2011h4v1h-4z'%2F%3E%3C%2Fsvg%3E");
