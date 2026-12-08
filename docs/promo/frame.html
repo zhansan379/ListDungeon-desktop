@@ -1,0 +1,935 @@
+﻿<!doctype html>
+<html lang="zh-CN" class="frame-paper">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, initial-scale=1" />
+    <title>ListDungeon · promo frame</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        margin: 0;
+        overflow: hidden;
+        background: #04060a;
+      }
+
+      body {
+        color: var(--frame-fg);
+        font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC',
+          system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+      }
+
+      #stage {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--stage-bg);
+      }
+
+      /* 画框配色：paper 米纸（默认）/ pine 深松绿 / ink 墨蓝 */
+      html.frame-pine {
+        --stage-bg: radial-gradient(
+          1100px 820px at 50% 30%,
+          #1b3524 0%,
+          #0c1a13 58%,
+          #04100a 100%
+        );
+        --frame-fg: #f3efe2;
+        --frame-dim: rgba(243, 239, 226, 0.46);
+        --frame-accent: #ffc24a;
+        --vignette: rgba(2, 10, 6, 0.66);
+        --screen-glow: rgba(0, 0, 0, 0.7);
+        --screen-border: rgba(255, 255, 255, 0.1);
+        --dot-glow: rgba(255, 194, 74, 0.7);
+        --title-shadow: 0 6px 30px rgba(0, 0, 0, 0.45);
+      }
+
+      html.frame-paper {
+        --stage-bg: radial-gradient(
+          1100px 820px at 50% 26%,
+          #fffaf0 0%,
+          #f6ecd8 58%,
+          #e9d9bd 100%
+        );
+        --frame-fg: #2a2318;
+        --frame-dim: rgba(42, 35, 24, 0.55);
+        --frame-accent: #9b6106;
+        --vignette: rgba(122, 98, 58, 0.2);
+        --screen-glow: rgba(88, 66, 32, 0.34);
+        --screen-border: rgba(96, 74, 40, 0.26);
+        --dot-glow: rgba(155, 97, 6, 0.32);
+        --title-shadow: none;
+      }
+
+      html.frame-ink {
+        --stage-bg: radial-gradient(
+          1100px 820px at 50% 30%,
+          #1b2537 0%,
+          #0b111a 58%,
+          #04060a 100%
+        );
+        --frame-fg: #f4ecdc;
+        --frame-dim: rgba(244, 236, 220, 0.46);
+        --frame-accent: #ffc24a;
+        --vignette: rgba(2, 4, 8, 0.62);
+        --screen-glow: rgba(0, 0, 0, 0.66);
+        --screen-border: rgba(255, 255, 255, 0.1);
+        --dot-glow: rgba(255, 194, 74, 0.7);
+        --title-shadow: 0 6px 30px rgba(0, 0, 0, 0.45);
+      }
+
+      /* 画框外的暗角，让中间的应用更像浮在桌面上 */
+      #stage::after {
+        position: absolute;
+        inset: 0;
+        z-index: 5;
+        pointer-events: none;
+        content: '';
+        background: radial-gradient(
+          880px 760px at 50% 38%,
+          transparent 52%,
+          var(--vignette) 100%
+        );
+      }
+
+      /* ---------- 标题 ---------- */
+
+      .head {
+        position: absolute;
+        top: 92px;
+        left: 64px;
+        right: 64px;
+        z-index: 4;
+      }
+
+      .kicker {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: 0.26em;
+        color: var(--frame-accent);
+        text-transform: uppercase;
+      }
+
+      .kicker .dot {
+        width: 12px;
+        height: 12px;
+        background: var(--frame-accent);
+        box-shadow: 0 0 18px var(--dot-glow);
+      }
+
+      .title {
+        margin: 24px 0 0;
+        font-size: 76px;
+        font-weight: 800;
+        line-height: 1.16;
+        letter-spacing: -0.01em;
+        text-shadow: var(--title-shadow);
+      }
+
+      .title em {
+        font-style: normal;
+        color: var(--frame-accent);
+      }
+
+      /* ---------- 应用画框 ---------- */
+
+      .screen {
+        position: absolute;
+        top: 372px;
+        left: 0;
+        z-index: 2;
+        width: 1080px;
+        height: 704px;
+        overflow: hidden;
+        background: #0c1119;
+        box-shadow:
+          0 2px 0 rgba(255, 255, 255, 0.5) inset,
+          0 28px 90px var(--screen-glow);
+        opacity: 0;
+        transition:
+          opacity 480ms ease,
+          box-shadow 480ms ease;
+      }
+
+      .screen.is-in {
+        opacity: 1;
+      }
+
+      .screen.is-card {
+        top: 360px;
+        left: 54px;
+        width: 972px;
+        height: 633px;
+        border: 2px solid var(--screen-border);
+        border-radius: 20px;
+      }
+
+      .screen.is-full {
+        border-top: 2px solid var(--screen-border);
+        border-bottom: 2px solid var(--screen-border);
+      }
+
+      iframe {
+        position: absolute;
+        top: 0;
+        left: 0;
+        display: block;
+        width: 1320px;
+        height: 860px;
+        border: 0;
+        transform-origin: 0 0;
+      }
+
+      .is-card iframe#app {
+        transform: scale(0.7364);
+      }
+
+      .is-full iframe#app {
+        transform: scale(0.8182);
+      }
+
+      #app {
+        transition: transform 1400ms cubic-bezier(0.22, 0.7, 0.2, 1);
+      }
+
+      #scrim {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        background: rgba(6, 9, 15, 0.52);
+        opacity: 0;
+        transition: opacity 320ms ease;
+      }
+
+      #overlay {
+        z-index: 3;
+        opacity: 0;
+        transition: opacity 240ms ease;
+      }
+
+      .is-card #overlay {
+        transform: scale(0.7364);
+      }
+
+      .is-full #overlay {
+        transform: scale(0.8182);
+      }
+
+      #widget {
+        top: auto;
+        right: 12px;
+        bottom: 250px;
+        left: auto;
+        z-index: 4;
+        width: 360px;
+        height: 560px;
+        border-radius: 12px;
+        opacity: 0;
+        transform: scale(0.7) translateY(22px);
+        transform-origin: 100% 100%;
+        transition:
+          opacity 280ms ease,
+          transform 420ms cubic-bezier(0.2, 0.9, 0.24, 1.2);
+      }
+
+      .is-full #widget {
+        right: 12px;
+        bottom: 250px;
+      }
+
+      #widget.is-in {
+        opacity: 1;
+        transform: scale(0.72) translateY(0);
+      }
+
+      /* 桌面组件演示用的另外两个小窗 */
+      #widget-focus,
+      #note-widget {
+        position: absolute;
+        z-index: 4;
+        border-radius: 12px;
+        opacity: 0;
+        transform: scale(0.8) translateY(22px);
+        transform-origin: 100% 100%;
+        transition:
+          opacity 300ms ease,
+          transform 420ms cubic-bezier(0.2, 0.9, 0.24, 1.2);
+      }
+
+      #widget-focus {
+        top: auto;
+        right: 12px;
+        bottom: 12px;
+        left: auto;
+        width: 360px;
+        height: 560px;
+      }
+
+      #note-widget {
+        top: 40px;
+        left: 24px;
+        width: 360px;
+        height: 360px;
+        transform-origin: 0 0;
+      }
+
+      #widget-focus.is-in,
+      #note-widget.is-in {
+        opacity: 1;
+        transform: scale(0.72) translateY(0);
+      }
+
+      #note-widget.is-in {
+        transform: scale(0.86) translateY(0);
+      }
+
+      /* ---------- 字幕与键帽 ---------- */
+
+      .foot {
+        position: absolute;
+        top: 1128px;
+        right: 64px;
+        left: 64px;
+        z-index: 4;
+      }
+
+      .keys {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        margin-bottom: 6px;
+        opacity: 0;
+        transform: translateY(16px);
+        transition:
+          opacity 300ms ease,
+          transform 300ms ease;
+      }
+
+      .keys.is-in {
+        opacity: 1;
+        transform: none;
+      }
+
+      .key {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 104px;
+        height: 100px;
+        padding: 0 30px;
+        font-size: 36px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        color: #e9e2d2;
+        background: linear-gradient(180deg, #333c4f 0%, #222a39 100%);
+        border: 2px solid rgba(255, 255, 255, 0.16);
+        border-radius: 18px;
+        box-shadow:
+          inset 0 2px 0 rgba(255, 255, 255, 0.14),
+          inset 0 -8px 0 rgba(0, 0, 0, 0.34),
+          0 14px 30px rgba(0, 0, 0, 0.45);
+        transition:
+          transform 110ms ease,
+          color 110ms ease,
+          border-color 110ms ease,
+          box-shadow 110ms ease,
+          background 110ms ease;
+      }
+
+      .key.is-down {
+        color: #1b1405;
+        background: linear-gradient(180deg, #ffd479 0%, #f0ab2c 100%);
+        border-color: rgba(255, 233, 180, 0.9);
+        box-shadow:
+          inset 0 2px 0 rgba(255, 255, 255, 0.5),
+          inset 0 -4px 0 rgba(120, 70, 0, 0.28),
+          0 0 44px rgba(255, 184, 48, 0.55);
+        transform: translateY(6px);
+      }
+
+      .key-plus {
+        font-size: 30px;
+        font-weight: 700;
+        color: rgba(244, 236, 220, 0.4);
+      }
+
+      .beat {
+        margin: 0;
+        font-size: 44px;
+        font-weight: 700;
+        line-height: 1.42;
+        letter-spacing: -0.005em;
+        color: var(--frame-fg);
+        opacity: 0;
+        transform: translateY(16px);
+        transition:
+          opacity 340ms ease,
+          transform 340ms ease;
+      }
+
+      .beat.is-in {
+        opacity: 1;
+        transform: none;
+      }
+
+      .beat b {
+        color: var(--frame-accent);
+        font-weight: 800;
+      }
+
+      .brand {
+        position: absolute;
+        bottom: 520px;
+        left: 64px;
+        z-index: 4;
+        display: flex;
+        gap: 20px;
+        align-items: baseline;
+        opacity: 0;
+        transition: opacity 600ms ease;
+      }
+
+      .brand.is-in {
+        opacity: 1;
+      }
+
+      .brand-name {
+        font-size: 27px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: var(--frame-accent);
+      }
+
+      .brand-sub {
+        font-size: 22px;
+        color: var(--frame-dim);
+      }
+
+      /* ---------- 假光标 ---------- */
+
+      #cursor {
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 9;
+        width: 26px;
+        height: 34px;
+        pointer-events: none;
+        opacity: 0;
+        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+        transition: opacity 160ms ease;
+        will-change: transform;
+      }
+
+      #cursor.is-on {
+        opacity: 1;
+      }
+
+      #cursor svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      #cursor .ring {
+        position: absolute;
+        top: 1px;
+        left: 1px;
+        width: 12px;
+        height: 12px;
+        border: 2px solid rgba(255, 255, 255, 0.9);
+        border-radius: 50%;
+        opacity: 0;
+      }
+
+      #cursor.is-click .ring {
+        animation: cursor-pulse 420ms ease-out;
+      }
+
+      @keyframes cursor-pulse {
+        from {
+          opacity: 0.9;
+          transform: scale(0.4);
+        }
+        to {
+          opacity: 0;
+          transform: scale(2.6);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <header class="head">
+        <div class="kicker">
+          <span class="dot"></span>
+          <span id="kicker">开源桌面应用</span>
+        </div>
+        <h1 class="title" id="title"></h1>
+      </header>
+
+      <div class="screen is-full" id="screen">
+        <iframe id="app" title="app"></iframe>
+        <div id="scrim"></div>
+        <iframe id="overlay" title="switcher"></iframe>
+        <iframe id="widget" title="widget"></iframe>
+        <iframe id="widget-focus" title="widget-focus"></iframe>
+        <iframe id="note-widget" title="note-widget"></iframe>
+      </div>
+
+      <div class="foot">
+        <div class="keys" id="keys"></div>
+        <p class="beat" id="beat"></p>
+      </div>
+
+      <div class="brand" id="brand">
+        <span class="brand-name">@ListDungeon</span>
+        <span class="brand-sub">GitHub · zhansan379/ListDungeon-desktop</span>
+      </div>
+
+      <div id="cursor" aria-hidden="true">
+        <svg viewBox="0 0 26 34" fill="none">
+          <path
+            d="M2 2 L2 26 L9 20 L13 30 L18 28 L14 18 L23 18 Z"
+            fill="#ffffff"
+            stroke="#1d1b16"
+            stroke-width="2"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span class="ring"></span>
+      </div>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const ORIGIN = location.origin;
+
+      // 画框配色：?frame=pine|paper|ink，默认深松绿
+      const FRAME_THEMES = ['pine', 'paper', 'ink'];
+      const wantedFrame = new URLSearchParams(location.search).get('frame');
+      document.documentElement.classList.add(
+        `frame-${FRAME_THEMES.includes(wantedFrame) ? wantedFrame : 'paper'}`,
+      );
+
+      /** 重新触发一次入场动画：先摘掉类，强制回流，再加回来。 */
+      function replay(el, cls = 'is-in') {
+        el.classList.remove(cls);
+        void el.offsetWidth;
+        el.classList.add(cls);
+      }
+
+      function text(el, value) {
+        if (el.textContent === value) return;
+        el.textContent = value;
+        replay(el, 'is-in');
+      }
+
+      function doc(el) {
+        try {
+          return el.contentDocument || el.contentWindow?.document || null;
+        } catch {
+          return null;
+        }
+      }
+
+      function waitForDocument(el, timeout = 20000) {
+        const started = Date.now();
+        return new Promise((resolve, reject) => {
+          const tick = () => {
+            const d = doc(el);
+            const href = (() => {
+              try {
+                return d?.location?.href ?? '';
+              } catch {
+                return '';
+              }
+            })();
+            // 刚设置 src 时 contentDocument 还是 about:blank，必须等真正的文档。
+            const real =
+              d &&
+              d.readyState === 'complete' &&
+              d.body &&
+              d.body.children.length > 0 &&
+              href &&
+              href !== 'about:blank';
+            if (real) return resolve(d);
+            if (Date.now() - started > timeout) {
+              reject(new Error('iframe document timeout'));
+              return;
+            }
+            setTimeout(tick, 80);
+          };
+          tick();
+        });
+      }
+
+      /** 轮询 iframe 内的元素 / 文案，用于等页面真正渲染出来再开录。 */
+      async function waitForText(win, needle, timeout = 20000) {
+        const started = Date.now();
+        while (Date.now() - started < timeout) {
+          try {
+            if (win.document.body.innerText.includes(needle)) return true;
+          } catch {
+            /* iframe 还在导航 */
+          }
+          await new Promise((r) => setTimeout(r, 120));
+        }
+        return false;
+      }
+
+      window.__promo = {
+        origin: ORIGIN,
+        ready: false,
+
+        /** 打开应用画框；localStorage 与 iframe 同源，先写偏好再给 src。 */
+        async boot({
+          locale = 'zh-CN',
+          theme = 'paper',
+          adventure = false,
+          notes = true,
+          quadrant = true,
+          widgetMode = 'tasks',
+          hash = '#/quests',
+        } = {}) {
+          localStorage.setItem('listdungeon.locale', locale);
+          localStorage.setItem('listdungeon.theme', theme);
+          localStorage.setItem(
+            'listdungeon.adventureMode',
+            adventure ? '1' : '0',
+          );
+          localStorage.setItem('listdungeon.notesEnabled', notes ? '1' : '0');
+          localStorage.setItem(
+            'listdungeon.quadrantEnabled',
+            quadrant ? '1' : '0',
+          );
+          localStorage.setItem('listdungeon.widgetMode', widgetMode);
+          localStorage.setItem('listdungeon.widgetOpacity', '100');
+          localStorage.setItem('listdungeon.widgetFocusAutoHide', '0');
+
+          const app = $('app');
+          app.src = `${ORIGIN}/${hash}`;
+          const d = await waitForDocument(app);
+          this.ready = true;
+          return d.body?.innerText?.slice(0, 80) ?? '';
+        },
+
+        appWin() {
+          return $('app').contentWindow;
+        },
+        appDoc() {
+          return doc($('app'));
+        },
+
+        /** 重载应用 iframe，让 Store 重新初始化并读到刚写入的数据。 */
+        reloadApp() {
+          const win = $('app').contentWindow;
+          win.setTimeout(() => win.location.reload(), 50);
+          return true;
+        },
+
+        /** 把 iframe 内某个元素的矩形换算到画框坐标系，供 CDP 真实鼠标事件使用。 */
+        appRect(selector) {
+          const d = doc($('app'));
+          const el = d?.querySelector(selector);
+          return el ? this.rectOf(el) : null;
+        },
+
+        /** 侧栏位置在应用启动后就不会变，先量一次存起来，跳转时直接用。 */
+        cacheNav() {
+          const d = doc($('app'));
+          const cache = {};
+          for (const node of d?.querySelectorAll('.nav-item') ?? []) {
+            const label = node.querySelector('.nav-label')?.textContent.trim();
+            const rect = node.getBoundingClientRect();
+            if (!label || rect.width === 0) continue;
+            cache[label] = this.rectOf(node);
+          }
+          this.navCache = cache;
+          return Object.keys(cache).length;
+        },
+
+        /** 侧栏导航项的矩形：优先用缓存的坐标。 */
+        navRect(label) {
+          if (this.navCache?.[label]) return this.navCache[label];
+          const d = doc($('app'));
+          const el = [...(d?.querySelectorAll('.nav-item') ?? [])].find(
+            (node) =>
+              node.querySelector('.nav-label')?.textContent.trim() === label &&
+              node.getBoundingClientRect().width > 0,
+          );
+          return el ? this.rectOf(el) : null;
+        },
+
+        rectOf(el) {
+          const r = el.getBoundingClientRect();
+          const screen = $('screen').getBoundingClientRect();
+          const matrix = new DOMMatrixReadOnly(
+            getComputedStyle($('app')).transform,
+          );
+          const s = matrix.a || 1;
+          return {
+            x: screen.left + matrix.e + r.left * s,
+            y: screen.top + matrix.f + r.top * s,
+            width: r.width * s,
+            height: r.height * s,
+          };
+        },
+
+        /** 假光标：先淡入，再缓动移到目标点。 */
+        cursorTo(x, y, ms = 600) {
+          const el = $('cursor');
+          if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            el.classList.remove('is-on');
+            return false;
+          }
+          if (this.cursorPos === undefined) this.cursorPos = { x: 720, y: 700 };
+          const from = { ...this.cursorPos };
+          el.style.transform = `translate(${from.x}px, ${from.y}px)`;
+          el.classList.add('is-on');
+          const started = performance.now();
+          return new Promise((resolve) => {
+            const tick = () => {
+              const t = Math.min(1, (performance.now() - started) / ms);
+              const e = 1 - Math.pow(1 - t, 3);
+              const cx = from.x + (x - from.x) * e;
+              const cy = from.y + (y - from.y) * e;
+              el.style.transform = `translate(${cx}px, ${cy}px)`;
+              if (t < 1) requestAnimationFrame(tick);
+              else {
+                this.cursorPos = { x, y };
+                resolve(true);
+              }
+            };
+            tick();
+          });
+        },
+
+        /** 光标移到侧栏某项上（坐标在内部算，省得中间层弄丢）。 */
+        async cursorToNav(label, moveMs = 620) {
+          const rect = this.navRect(label);
+          if (!rect) return false;
+          return this.cursorTo(
+            rect.x + rect.width / 2,
+            rect.y + rect.height / 2,
+            moveMs,
+          );
+        },
+
+        /** 光标移到文字匹配的按钮上；mode='aria' 时按 aria-label 模糊匹配。 */
+        async cursorToText(text, selector = 'button', moveMs = 520, mode = 'text') {
+          const d = doc($('app'));
+          const list = [...(d?.querySelectorAll(selector) ?? [])];
+          const el =
+            mode === 'aria'
+              ? list.find((node) => (node.getAttribute('aria-label') ?? '').includes(text))
+              : list.find(
+                  (node) => node.textContent.replace(/\s+/g, '') === text,
+                );
+          if (!el) return false;
+          const rect = this.rectOf(el);
+          if (rect.width === 0) return false;
+          return this.cursorTo(
+            rect.x + rect.width / 2,
+            rect.y + rect.height / 2,
+            moveMs,
+          );
+        },
+
+        cursorClick() {
+          const el = $('cursor');
+          el.classList.remove('is-click');
+          void el.offsetWidth;
+          el.classList.add('is-click');
+          return true;
+        },
+        overlayDoc() {
+          return doc($('overlay'));
+        },
+
+        async openOverlay(hash = '', show = true) {
+          const el = $('overlay');
+          if (!el.src) {
+            el.src = `${ORIGIN}/switcher.html${hash}`;
+            await waitForDocument(el);
+          }
+          if (!show) return doc(el);
+          $('scrim').style.opacity = '1';
+          el.style.opacity = '1';
+          return doc(el);
+        },
+
+        closeOverlay() {
+          $('scrim').style.opacity = '0';
+          $('overlay').style.opacity = '0';
+        },
+
+        async openWidget() {
+          const el = $('widget');
+          if (!el.src) {
+            el.src = `${ORIGIN}/widget.html`;
+            await waitForDocument(el);
+          }
+          return doc(el);
+        },
+
+        /** 专注模式的悬浮窗在真机上会按内容收缩窗口，这里量一次内容高度。 */
+        syncWidgetHeight(id = 'widget') {
+          const el = $(id);
+          const d = doc(el);
+          if (!d) return 0;
+          const frame = d.querySelector('.widget-frame');
+          const measured = Math.round(
+            frame?.getBoundingClientRect().height ??
+              d.body?.scrollHeight ??
+              560,
+          );
+          const height = Math.max(220, Math.min(560, measured));
+          el.style.height = `${height}px`;
+          return height;
+        },
+
+        async openWidgets() {
+          // 三个小窗各自读启动时的 widgetMode，所以按顺序改偏好再挂载
+          localStorage.setItem('listdungeon.widgetMode', 'tasks');
+          const tasks = $('widget');
+          if (!tasks.src) {
+            tasks.src = `${ORIGIN}/widget.html`;
+            await waitForDocument(tasks);
+          }
+          localStorage.setItem('listdungeon.widgetMode', 'focus');
+          const focus = $('widget-focus');
+          if (!focus.src) {
+            focus.src = `${ORIGIN}/widget.html`;
+            await waitForDocument(focus);
+          }
+          const note = $('note-widget');
+          if (!note.src) {
+            note.src = `${ORIGIN}/note.html`;
+            await waitForDocument(note);
+          }
+          return true;
+        },
+
+        showWidget(on) {
+          if (on) this.syncWidgetHeight('widget');
+          $('widget').classList.toggle('is-in', on);
+        },
+
+        showWidgets(on) {
+          for (const id of ['widget', 'widget-focus', 'note-widget']) {
+            const el = $(id);
+            if (on && id !== 'note-widget') this.syncWidgetHeight(id);
+            el.classList.toggle('is-in', on);
+          }
+        },
+
+        setScreen(mode) {
+          $('screen').className = `screen is-${mode}`;
+          // 顺手把侧栏坐标量下来，后面跳转用
+          try {
+            this.cacheNav();
+          } catch {
+            /* 应用还没挂好就下次再说 */
+          }
+        },
+
+        setFrame(theme) {
+          const name = FRAME_THEMES.includes(theme) ? theme : 'paper';
+          document.documentElement.className = `frame-${name}`;
+        },
+
+        /** 开拍提示：画框淡入，之前的准备阶段都不可见。 */
+        play() {
+          $('screen').classList.add('is-in');
+          return true;
+        },
+
+        /** 标题 / 键帽 / 字幕，一次调用改一组，按需保留未传字段。 */
+        set({ kicker, title, keys, beat } = {}) {
+          if (kicker !== undefined) text($('kicker'), kicker);
+          if (title !== undefined) {
+            $('title').innerHTML = title;
+            replay($('title'), 'is-in');
+          }
+          if (keys !== undefined) {
+            const box = $('keys');
+            box.innerHTML = '';
+            const caps = Array.isArray(keys) ? keys : [];
+            caps.forEach((label, index) => {
+              if (index > 0) {
+                const plus = document.createElement('span');
+                plus.className = 'key-plus';
+                plus.textContent = '+';
+                box.append(plus);
+              }
+              const cap = document.createElement('span');
+              cap.className = 'key';
+              cap.dataset.key = label;
+              cap.textContent = label;
+              box.append(cap);
+            });
+            box.classList.toggle('is-in', caps.length > 0);
+          }
+          if (beat !== undefined) text($('beat'), beat);
+        },
+
+        /** 键帽按下 / 抬起，按 Ctrl → Alt → T 的顺序打节奏。 */
+        keycap(label, down) {
+          const cap = [...document.querySelectorAll('.key')].find(
+            (node) => node.dataset.key === label,
+          );
+          cap?.classList.toggle('is-down', down);
+        },
+
+        showBrand(on = true) {
+          $('brand').classList.toggle('is-in', on);
+        },
+
+        /** 片尾卡：收起应用画框，把标题居中放大。 */
+        endCard() {
+          $('screen').style.opacity = '0';
+          const head = document.querySelector('.head');
+          head.style.top = '620px';
+          head.style.left = '72px';
+          head.style.right = '72px';
+          head.style.textAlign = 'center';
+          $('kicker').style.justifyContent = 'center';
+          $('title').style.fontSize = '88px';
+          $('brand').style.bottom = 'auto';
+          $('brand').style.top = '1320px';
+          $('brand').style.left = '0';
+          $('brand').style.right = '0';
+          $('brand').style.justifyContent = 'center';
+          $('title').style.transition = 'opacity 260ms ease';
+          return true;
+        },
+
+        zoom(factor = 1.12) {
+          const base = $('screen').classList.contains('is-card')
+            ? 0.7364
+            : 0.8182;
+          $('app').style.transformOrigin = '50% 50%';
+          $('app').style.transform = `scale(${base * factor})`;
+        },
+
+        waitForText,
+      };
+
+      // 供录制脚本直接调用
+      window.__promo.$ = $;
+      window.__promo.doc = doc;
+    </script>
+  </body>
+</html>
