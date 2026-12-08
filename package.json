@@ -1,6 +1,6 @@
 {
   "name": "listdungeon-desktop",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "ListDungeon · 待办即冒险任务，闪卡即技能树（Windows 桌面版）",
   "type": "module",
@@ -25,7 +25,16 @@
     "check:spacing": "node scripts/check-spacing.mjs",
     "check": "npm run check:core && npm run check:fonts && npm run check:spacing && npm run format:check && npm run typecheck && npm run lint && npm run test",
     "docs:shots": "node scripts/capture-docs.mjs",
-    "docs:gifs": "node scripts/capture-gifs.mjs all zh && node scripts/capture-gifs.mjs all en"
+    "docs:gifs": "node scripts/capture-gifs.mjs all zh && node scripts/capture-gifs.mjs all en",
+    "promo": "node scripts/capture-promo.mjs all",
+    "promo:town": "node scripts/capture-promo.mjs town",
+    "promo:switcher": "node scripts/capture-promo.mjs switcher",
+    "promo:quest": "node scripts/capture-promo.mjs quest",
+    "promo:review": "node scripts/capture-promo.mjs review",
+    "promo:focus": "node scripts/capture-promo.mjs focus",
+    "promo:notes": "node scripts/capture-promo.mjs notes",
+    "promo:growth": "node scripts/capture-promo.mjs growth",
+    "promo:merge": "node scripts/promo-merge.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

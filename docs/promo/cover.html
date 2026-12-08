@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, initial-scale=1" />
+    <title>ListDungeon · 封面</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        margin: 0;
+        overflow: hidden;
+        background: #0b1712;
+        font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC',
+          system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      #cover {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background:
+          radial-gradient(900px 700px at 50% 78%, #1d3a27 0%, #0e1d16 55%, #060f0b 100%);
+      }
+
+      /* 上方：夜里的城镇，向背景自然过渡 */
+      .art {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1080px;
+        height: 1025px;
+        overflow: hidden;
+        -webkit-mask-image: linear-gradient(
+          to bottom,
+          #000 0%,
+          #000 76%,
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          to bottom,
+          #000 0%,
+          #000 76%,
+          transparent 100%
+        );
+      }
+
+      .art img {
+        display: block;
+        width: 1080px;
+        height: 1025px;
+        object-fit: cover;
+        filter: saturate(1.05) brightness(1.02);
+      }
+
+      .head {
+        position: absolute;
+        top: 980px;
+        left: 72px;
+        right: 72px;
+      }
+
+      .kicker {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0.26em;
+        color: #ffc24a;
+      }
+
+      .kicker .dot {
+        width: 12px;
+        height: 12px;
+        background: #ffc24a;
+        box-shadow: 0 0 18px rgba(255, 194, 74, 0.7);
+      }
+
+      h1 {
+        margin: 30px 0 0;
+        font-size: 104px;
+        font-weight: 800;
+        line-height: 1.14;
+        letter-spacing: -0.01em;
+        color: #f6f1e4;
+      }
+
+      h1 em {
+        font-style: normal;
+        color: #ffc24a;
+      }
+
+      .sub {
+        margin: 40px 0 0;
+        font-size: 34px;
+        line-height: 1.6;
+        color: rgba(246, 241, 228, 0.62);
+      }
+
+      .rule {
+        width: 96px;
+        height: 4px;
+        margin: 52px 0 0;
+        background: rgba(255, 194, 74, 0.5);
+      }
+
+      .foot {
+        position: absolute;
+        bottom: 150px;
+        left: 72px;
+        right: 72px;
+        display: flex;
+        gap: 22px;
+        align-items: baseline;
+      }
+
+      .brand {
+        font-size: 34px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        color: #ffc24a;
+      }
+
+      .repo {
+        font-size: 28px;
+        color: rgba(246, 241, 228, 0.5);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="cover">
+      <div class="art"><img src="/shots/promo/cover-town.jpg" alt="" /></div>
+
+      <div class="head">
+        <div class="kicker"><span class="dot"></span>待办即冒险 · 闪卡即技能</div>
+        <h1>我把背过的书<br />建成了<em>一座城</em></h1>
+        <p class="sub">待办 · 闪卡 · 专注，本地优先的桌面软件</p>
+        <div class="rule"></div>
+      </div>
+
+      <div class="foot">
+        <span class="brand">@ListDungeon</span>
+        <span class="repo">GitHub 搜 ListDungeon</span>
+      </div>
+    </div>
+  </body>
+</html>
