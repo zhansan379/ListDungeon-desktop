@@ -6,6 +6,8 @@ export interface NoteCanvasStack {
   noteIds: string[];
   x: number;
   y: number;
+  /** 自定义名称；留空时用首条便签的摘要。 */
+  name?: string;
 }
 
 const STACK_KEY = 'listdungeon.noteCanvasStacks';
@@ -36,11 +38,14 @@ export function readNoteCanvasStacks(): Record<string, NoteCanvasStack[]> {
           (id): id is string => typeof id === 'string',
         );
         if (noteIds.length < 2) continue;
+        const name =
+          typeof row.name === 'string' ? row.name.trim().slice(0, 60) : '';
         stacks.push({
           id: row.id,
           noteIds,
           x: Number(row.x) || 0,
           y: Number(row.y) || 0,
+          ...(name ? { name } : {}),
         });
       }
       if (stacks.length > 0) result[lane] = stacks;
