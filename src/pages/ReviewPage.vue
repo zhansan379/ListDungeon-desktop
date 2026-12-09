@@ -9,10 +9,12 @@ import LdToast from '@/components/LdToast.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import SelectMenu from '@/components/SelectMenu.vue';
+import CardEditorPanel from '@/components/deck/CardEditorPanel.vue';
 import { useReviewStore } from '@/stores/review';
 import { useDeckStore } from '@/stores/deck';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
+import { useDialogFocus } from '@/composables/useDialogFocus';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
 import { confirmModal } from '@/platform/confirm';
 import type { Rating } from '@/domain/types';
@@ -51,8 +53,25 @@ const nameQuery = typeof route.query.name === 'string' ? route.query.name : '';
 
 const showCandidates = ref(false);
 const showHelp = ref(false);
+const editorOpen = ref(false);
+const editorEl = ref<HTMLElement | null>(null);
 const selectedDeck = ref(deckQuery);
 const cardEl = ref<HTMLElement | null>(null);
+
+useDialogFocus(editorOpen, editorEl, () => {
+  editorOpen.value = false;
+});
+
+/** 复习中双击卡片：在弹层里改内容，保存后只替换当前队列里的这张卡。 */
+function openReviewEditor(): void {
+  if (!current.value || busy.value) return;
+  editorOpen.value = true;
+}
+
+function onReviewCardSaved(payload: { front: string; back: string }): void {
+  review.updateCurrentCard(payload.front, payload.back);
+  editorOpen.value = false;
+}
 
 // 换卡时回到顶部，避免沿用上一张卡长答案的滚动位置。
 watch(
@@ -138,6 +157,10 @@ function goDecks(): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (editorOpen.value) {
+    // 编辑弹层自己用 useDialogFocus 管理 Esc 和 Tab。
+    return;
+  }
   if (showCandidates.value || showHelp.value) {
     if (event.key === 'Escape') {
       showCandidates.value = false;
@@ -354,7 +377,9 @@ onUnmounted(() => {
         ref="cardEl"
         class="review-card"
         :class="{ 'is-revealed': revealed }"
+        :title="t('deck.card.dblclickEdit')"
         @click="review.toggleReveal()"
+        @dblclick.stop="openReviewEditor"
       >
         <Transition name="review-swap" mode="out-in">
           <div :key="current.card.id" class="card-body">
@@ -473,6 +498,31 @@ onUnmounted(() => {
         <div><kbd>Esc</kbd> {{ t('review.helpEsc') }}</div>
       </div>
     </PixelModal>
+
+    <div
+      v-if="editorOpen && current"
+      ref="editorEl"
+      class="review-editor-layer"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('deck.preview.editCard')"
+      @click.self="editorOpen = false"
+    >
+      <div class="review-editor-dialog">
+        <CardEditorPanel
+          mode="edit"
+          :card="current"
+          :chapters="[]"
+          :default-chapter-id="current.card.chapter_id ?? ''"
+          :order="review.index + 1"
+          :total="review.queue.length"
+          :expandable="false"
+          :autofocus="true"
+          @close="editorOpen = false"
+          @saved="onReviewCardSaved"
+        />
+      </div>
+    </div>
 
     <LdToast v-if="toast" :text="toast.text" />
   </div>
@@ -968,5 +1018,27 @@ onUnmounted(() => {
   border-radius: 3px;
   font-family: inherit;
   font-size: var(--ld-fs-micro);
+}
+
+/* 复习中双击打开的卡片编辑器：盖住整页，保存后回到当前这张卡。 */
+.review-editor-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ld-space-24);
+  background-color: var(--ld-mask);
+}
+
+.review-editor-dialog {
+  width: min(980px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  background-color: var(--ld-bg);
+  border: var(--ld-stroke-w) solid var(--ld-line);
+  border-radius: var(--ld-radius);
+  box-shadow: 0 18px 40px var(--ld-shadow);
 }
 </style>

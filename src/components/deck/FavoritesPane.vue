@@ -18,6 +18,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [item: FavoriteCard];
+  edit: [item: FavoriteCard];
   browse: [];
 }>();
 
@@ -41,6 +42,11 @@ const { draggingId, rowStyle, suppressClick, onPointerDown } = useDragReorder({
 function openCard(item: FavoriteCard): void {
   if (suppressClick()) return;
   emit('select', item);
+}
+
+function editCard(item: FavoriteCard): void {
+  if (suppressClick()) return;
+  emit('edit', item);
 }
 
 function removeCard(cardId: string): void {
@@ -91,6 +97,7 @@ onMounted(() => {
           "
           :aria-current="item.card.id === props.selectedId ? 'true' : undefined"
           @click="openCard(item)"
+          @dblclick.stop="editCard(item)"
         >
           <span class="favorite-deck">
             {{ item.deckName

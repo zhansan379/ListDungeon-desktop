@@ -4,6 +4,7 @@ import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
+import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue';
 import { useI18n } from '@/i18n';
 import type { CardWithState } from '@/data/services/deckService';
 import type { DeckRow } from '@/data/rows';
@@ -24,9 +25,16 @@ const props = defineProps<{
   defaultChapterId: string;
   order: number;
   total: number;
+  /** 复习页等弹层里不提供全屏展开 */
+  expandable?: boolean;
+  /** 打开后把焦点放进编辑器 */
+  autofocus?: boolean;
 }>();
 
-const emit = defineEmits<{ close: []; saved: [] }>();
+const emit = defineEmits<{
+  close: [];
+  saved: [payload: { front: string; back: string }];
+}>();
 
 const BODY_MAX = 200000;
 
@@ -52,9 +60,12 @@ const body = ref(
 const chapterId = ref(props.card?.card.chapter_id ?? props.defaultChapterId);
 const originalChapterId = ref(chapterId.value);
 const busy = ref(false);
-const viewMode = ref<'edit' | 'preview'>('edit');
-const previewRevealed = ref(false);
-const bodyRef = ref<HTMLTextAreaElement | null>(null);
+type EditorViewMode = 'live' | 'split' | 'source';
+const viewMode = ref<EditorViewMode>('live');
+const editorRef = ref<{
+  insert: (text: string) => void;
+  focus: () => void;
+} | null>(null);
 const imageInputRef = ref<HTMLInputElement | null>(null);
 const imageOpen = ref(false);
 const imageUrl = ref('');
@@ -72,11 +83,9 @@ const charCount = computed(() => body.value.length);
 const preview = computed(() =>
   parseFlashcard(questionText.value, answerText.value),
 );
-const canReveal = computed(() => hasAnswer.value || preview.value.isChoice);
 
-function setViewMode(next: 'edit' | 'preview'): void {
+function setViewMode(next: EditorViewMode): void {
   viewMode.value = next;
-  previewRevealed.value = false;
 }
 
 function insert(text: string): void {
@@ -84,15 +93,7 @@ function insert(text: string): void {
     showToast(t('deck.cardEdit.contentTooLong'));
     return;
   }
-  const element = bodyRef.value;
-  const start = element?.selectionStart ?? body.value.length;
-  const end = element?.selectionEnd ?? body.value.length;
-  body.value = body.value.slice(0, start) + text + body.value.slice(end);
-  const caret = start + text.length;
-  void nextTick(() => {
-    element?.focus();
-    element?.setSelectionRange(caret, caret);
-  });
+  editorRef.value?.insert(text);
 }
 
 function insertAnswerLine(): void {
@@ -195,7 +196,7 @@ async function save(): Promise<void> {
       }
       showToast(t('deck.cardEdit.added'));
     }
-    emit('saved');
+    emit('saved', { front: nextFront, back: nextBack });
   } catch (errorValue) {
     showToast(messageOf(errorValue));
   } finally {
@@ -226,25 +227,35 @@ async function save(): Promise<void> {
               <button
                 type="button"
                 class="editor-mode-btn"
-                :class="{ 'is-active': viewMode === 'edit' }"
-                :aria-pressed="viewMode === 'edit'"
-                @click="setViewMode('edit')"
+                :class="{ 'is-active': viewMode === 'live' }"
+                :aria-pressed="viewMode === 'live'"
+                @click="setViewMode('live')"
               >
-                {{ t('common.edit') }}
+                {{ t('deck.cardEdit.modeLive') }}
               </button>
               <button
                 type="button"
                 class="editor-mode-btn"
-                :class="{ 'is-active': viewMode === 'preview' }"
-                :aria-pressed="viewMode === 'preview'"
-                @click="setViewMode('preview')"
+                :class="{ 'is-active': viewMode === 'split' }"
+                :aria-pressed="viewMode === 'split'"
+                @click="setViewMode('split')"
               >
-                {{ t('common.preview') }}
+                {{ t('deck.cardEdit.modeSplit') }}
+              </button>
+              <button
+                type="button"
+                class="editor-mode-btn"
+                :class="{ 'is-active': viewMode === 'source' }"
+                :aria-pressed="viewMode === 'source'"
+                @click="setViewMode('source')"
+              >
+                {{ t('deck.cardEdit.modeSource') }}
               </button>
             </div>
           </div>
           <div class="editor-actions">
             <button
+              v-if="expandable !== false"
               type="button"
               class="editor-expand"
               :class="{ 'is-active': expanded }"
@@ -272,102 +283,92 @@ async function save(): Promise<void> {
           </div>
         </div>
 
-        <div v-if="viewMode === 'preview'" class="editor-preview">
-          <div class="preview-card">
-            <div class="card-block is-question">
-              <div class="card-label">{{ t('deck.preview.front') }}</div>
-              <MarkdownBody :html="preview.questionHtml" />
+        <div class="editor-edit-body">
+          <div
+            class="editor-columns"
+            :class="{ 'is-split': viewMode === 'split' }"
+          >
+            <div class="field editor-field">
+              <div class="editor-field-head">
+                <span class="field-label">{{
+                  t('deck.cardEdit.fieldLabel')
+                }}</span>
+                <span class="editor-foot-hint">{{
+                  t('deck.cardEdit.hint')
+                }}</span>
+              </div>
+              <div class="editor-sheet">
+                <MarkdownEditor
+                  ref="editorRef"
+                  :model-value="body"
+                  :mode="viewMode === 'live' ? 'live' : 'source'"
+                  :placeholder="t('deck.cardEdit.bodyPlaceholder')"
+                  :aria-label="t('deck.cardEdit.fieldLabel')"
+                  :autofocus="autofocus === true"
+                  @update:model-value="body = $event"
+                />
+              </div>
+              <div class="editor-foot">
+                <span class="editor-count">{{
+                  t('deck.cardEdit.charCount', { count: charCount })
+                }}</span>
+                <div class="editor-tools">
+                  <button
+                    type="button"
+                    class="editor-tool"
+                    @click="insertHighlight"
+                  >
+                    {{ t('deck.cardEdit.toolHighlight') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="editor-tool"
+                    @click="insertAnswerLine"
+                  >
+                    {{ t('deck.cardEdit.toolAnswerLine') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="editor-tool"
+                    :class="{ 'is-active': imageOpen }"
+                    @click="toggleImage"
+                  >
+                    {{ t('deck.cardEdit.toolImage') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="editor-tool"
+                    @click="insertCloze"
+                  >
+                    {{ t('deck.cardEdit.toolCloze') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="editor-tool"
+                    :class="{ 'is-active': choiceOpen }"
+                    @click="toggleChoice"
+                  >
+                    {{ t('deck.cardEdit.toolChoice') }}
+                  </button>
+                </div>
+              </div>
             </div>
-            <FlashcardChoiceList
-              v-if="preview.isChoice"
-              :choices="preview.choices"
-              :revealed="previewRevealed"
-            />
-            <div
-              v-if="previewRevealed && hasAnswer"
-              class="card-block is-answer"
-            >
-              <div class="card-label">{{ t('deck.card.answer') }}</div>
-              <MarkdownBody :html="preview.answerHtml" />
-            </div>
-          </div>
 
-          <div class="preview-actions">
-            <PixelButton
-              v-if="canReveal"
-              size="sm"
-              variant="ghost"
-              @click="previewRevealed = !previewRevealed"
-            >
-              {{
-                previewRevealed
-                  ? t('deck.preview.collapseAnswer')
-                  : t('deck.preview.viewAnswer')
-              }}
-            </PixelButton>
-            <span v-else class="preview-empty">{{
-              t('deck.card.noAnswer')
-            }}</span>
-          </div>
-        </div>
-
-        <div v-else class="editor-edit-body">
-          <div class="field editor-field">
-            <div class="editor-field-head">
-              <span class="field-label">{{
-                t('deck.cardEdit.fieldLabel')
-              }}</span>
-              <span class="editor-foot-hint">{{
-                t('deck.cardEdit.hint')
-              }}</span>
-            </div>
-            <div class="editor-sheet">
-              <textarea
-                ref="bodyRef"
-                v-model="body"
-                class="text-area body-area"
-                :maxlength="BODY_MAX"
-                :placeholder="t('deck.cardEdit.bodyPlaceholder')"
-              />
-            </div>
-            <div class="editor-foot">
-              <span class="editor-count">{{
-                t('deck.cardEdit.charCount', { count: charCount })
-              }}</span>
-              <div class="editor-tools">
-                <button
-                  type="button"
-                  class="editor-tool"
-                  @click="insertHighlight"
-                >
-                  {{ t('deck.cardEdit.toolHighlight') }}
-                </button>
-                <button
-                  type="button"
-                  class="editor-tool"
-                  @click="insertAnswerLine"
-                >
-                  {{ t('deck.cardEdit.toolAnswerLine') }}
-                </button>
-                <button
-                  type="button"
-                  class="editor-tool"
-                  :class="{ 'is-active': imageOpen }"
-                  @click="toggleImage"
-                >
-                  {{ t('deck.cardEdit.toolImage') }}
-                </button>
-                <button type="button" class="editor-tool" @click="insertCloze">
-                  {{ t('deck.cardEdit.toolCloze') }}
-                </button>
-                <button
-                  type="button"
-                  class="editor-tool"
-                  :class="{ 'is-active': choiceOpen }"
-                  @click="toggleChoice"
-                >
-                  {{ t('deck.cardEdit.toolChoice') }}
-                </button>
+            <div v-if="viewMode === 'split'" class="editor-preview-pane">
+              <div class="preview-card">
+                <div class="card-block is-question">
+                  <div class="card-label">{{ t('deck.preview.front') }}</div>
+                  <MarkdownBody :html="preview.questionHtml" />
+                </div>
+                <FlashcardChoiceList
+                  v-if="preview.isChoice"
+                  :choices="preview.choices"
+                  revealed
+                />
+                <div v-if="hasAnswer" class="card-block is-answer">
+                  <div class="card-label">{{ t('deck.card.answer') }}</div>
+                  <MarkdownBody :html="preview.answerHtml" />
+                </div>
               </div>
             </div>
           </div>
@@ -513,16 +514,28 @@ async function save(): Promise<void> {
   min-height: 0;
 }
 
-.card-editor.is-expanded .body-area {
-  flex: 1;
+.editor-columns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ld-space-14);
   min-height: 0;
-  resize: none;
 }
 
-.card-editor.is-expanded .editor-preview {
+.editor-columns.is-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.card-editor.is-expanded .editor-columns {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+}
+
+.editor-field {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .card-detail-title {
@@ -653,25 +666,22 @@ async function save(): Promise<void> {
   flex: 1;
 }
 
-.body-area {
-  flex: 1;
-  width: 100%;
+/* 非全屏时给编辑器一个稳定的写作高度；全屏时跟随剩余空间。 */
+.editor-sheet :deep(.markdown-editor) {
   min-height: 280px;
-  padding: 0;
-  background-color: transparent;
-  border: 0;
-  border-radius: 0;
-  font-size: var(--ld-fs-body);
-  line-height: 1.75;
-  resize: none;
 }
 
-.body-area:hover,
-.body-area:focus,
-.body-area:focus-visible {
-  border-color: transparent;
-  box-shadow: none;
-  outline: none;
+.card-editor.is-expanded .editor-sheet :deep(.markdown-editor) {
+  min-height: 0;
+}
+
+.editor-preview-pane {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.card-editor.is-expanded .editor-preview-pane {
+  max-height: none;
 }
 
 .editor-foot {
@@ -786,23 +796,15 @@ async function save(): Promise<void> {
   border-color: var(--ld-accent);
 }
 
-.editor-preview {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.editor-preview .preview-card {
+.editor-preview-pane .preview-card {
   width: 100%;
-  max-width: 820px;
-  margin: 0 auto;
-  padding: var(--ld-space-24) var(--ld-space-28);
+  padding: var(--ld-space-20);
   background-color: var(--ld-surface);
   border: var(--ld-stroke-w) solid var(--ld-line);
   border-radius: var(--ld-radius);
 }
 
-.editor-preview .preview-card :deep(.markdown-body) {
+.editor-preview-pane .preview-card :deep(.markdown-body) {
   font-size: var(--ld-fs-reading);
   line-height: 1.7;
 }
@@ -827,22 +829,13 @@ async function save(): Promise<void> {
   color: var(--ld-muted);
 }
 
-.preview-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ld-space-10);
-  margin-top: var(--ld-space-14);
-}
-
-.preview-empty {
-  font-size: var(--ld-fs-micro);
-  color: var(--ld-faint);
-}
-
 @media (max-width: 1180px) {
   .card-editor {
     padding: var(--ld-space-18) var(--ld-space-18) var(--ld-space-40);
+  }
+
+  .editor-columns.is-split {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

@@ -321,6 +321,12 @@ async function editFavoriteCard(): Promise<void> {
   startEditCard();
 }
 
+/** 收藏列表双击：先定位这张卡，再复用详情里的编辑流程。 */
+async function editFavoriteFromList(item: FavoriteCard): Promise<void> {
+  favoriteCardId.value = item.card.id;
+  await editFavoriteCard();
+}
+
 async function removeFavoriteCard(): Promise<void> {
   const item = favoriteCard.value;
   if (!item) return;
@@ -363,6 +369,12 @@ function startEditCard(): void {
   if (!item) return;
   detailOpen.value = true;
   editor.value = { mode: 'edit', cardId: item.card.id };
+}
+
+/** 卡组列表双击：先选中再直接进入编辑。 */
+function editListCard(item: CardWithState): void {
+  selectCard(item);
+  startEditCard();
 }
 
 async function onCardSaved(): Promise<void> {
@@ -624,6 +636,7 @@ onUnmounted(() => {
           :chapter-jump="chapterJump"
           @update:view-mode="setViewMode"
           @select="selectCard"
+          @edit="editListCard"
           @open-deck="selectDeck"
           @create="startCreateCard"
           @create-chapter="dialog = { kind: 'newChapter' }"
@@ -731,6 +744,7 @@ onUnmounted(() => {
         <FavoritesPane
           :selected-id="favoriteCardId"
           @select="selectFavoriteCard"
+          @edit="editFavoriteFromList"
           @browse="setPane('deck')"
         />
 

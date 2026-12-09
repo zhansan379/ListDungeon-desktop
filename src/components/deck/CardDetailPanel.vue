@@ -43,6 +43,19 @@ watch(
     revealed.value = false;
   },
 );
+
+/** 双击卡片正文进入编辑；按钮、链接等交互元素上的双击不触发。 */
+function onDoubleClick(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null;
+  if (
+    target?.closest(
+      'button, a, input, textarea, select, [contenteditable="true"]',
+    )
+  ) {
+    return;
+  }
+  emit('edit');
+}
 </script>
 
 <template>
@@ -81,9 +94,6 @@ watch(
               : t('deck.preview.addToStudy')
           }}
         </PixelButton>
-        <PixelButton size="sm" @click="emit('edit')">{{
-          t('common.edit')
-        }}</PixelButton>
         <PixelButton
           size="sm"
           variant="ghost"
@@ -104,7 +114,11 @@ watch(
       </div>
     </header>
 
-    <article class="card-sheet">
+    <article
+      class="card-sheet"
+      :title="t('deck.card.dblclickEdit')"
+      @dblclick="onDoubleClick"
+    >
       <div class="card-block is-question">
         <div class="card-label">{{ t('deck.card.front') }}</div>
         <MarkdownBody :html="preview.questionHtml" />

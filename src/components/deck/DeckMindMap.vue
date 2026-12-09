@@ -20,6 +20,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [item: CardWithState];
+  edit: [item: CardWithState];
 }>();
 
 const { t } = useI18n();
@@ -542,6 +543,12 @@ function onNodeClick(node: MindmapNode): void {
   }
 }
 
+function onNodeDoubleClick(node: MindmapNode): void {
+  if (node.kind !== 'card' || !node.cardId) return;
+  const item = props.items.find((entry) => entry.card.id === node.cardId);
+  if (item) emit('edit', item);
+}
+
 let resizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
@@ -658,6 +665,7 @@ onUnmounted(() => {
           :style="nodeStyle(node)"
           :title="node.name"
           @click="onNodeClick(node)"
+          @dblclick.stop="onNodeDoubleClick(node)"
         >
           <span class="mindmap-dot" aria-hidden="true" />
           <span class="mindmap-label">{{ node.name }}</span>
