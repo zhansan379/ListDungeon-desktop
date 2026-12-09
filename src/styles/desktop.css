@@ -110,6 +110,8 @@ body.is-resizing-pane * {
   background-color: var(--ld-panel);
   border-right: var(--ld-stroke-w) solid var(--ld-stroke);
   overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
   transition:
     width var(--ld-dur-move) var(--ld-ease-travel),
     flex-basis var(--ld-dur-move) var(--ld-ease-travel),
