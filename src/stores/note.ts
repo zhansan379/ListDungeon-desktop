@@ -277,6 +277,24 @@ export const useNoteStore = defineStore('note', () => {
     }
   }
 
+  /** 框选后统一改色：内存一次改完，只通知一次外部窗口。 */
+  async function setColors(ids: string[], color: NoteColor): Promise<void> {
+    const targets = notes.value.filter(
+      (note) => ids.includes(note.id) && note.color !== color,
+    );
+    if (targets.length === 0) return;
+    for (const note of targets) note.color = color;
+    try {
+      const database = await ensureDb();
+      for (const note of targets) {
+        await updateNote(database, note.id, { color });
+      }
+      await notifyNotesChanged();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
   async function moveNoteGroup(
     id: string,
     groupId: string | null,
@@ -294,6 +312,35 @@ export const useNoteStore = defineStore('note', () => {
     }
     try {
       await updateNote(await ensureDb(), id, { group_id: groupId });
+      await notifyNotesChanged();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
+  /** 框选后批量移入分组/移出分组，同样只通知一次。 */
+  async function moveNotesGroup(
+    ids: string[],
+    groupId: string | null,
+  ): Promise<void> {
+    const targets = notes.value.filter(
+      (note) => ids.includes(note.id) && note.group_id !== groupId,
+    );
+    if (targets.length === 0) return;
+    for (const note of targets) note.group_id = groupId;
+    if (
+      groupFilter.value !== 'all' &&
+      activeNoteId.value &&
+      ids.includes(activeNoteId.value) &&
+      groupFilter.value !== groupId
+    ) {
+      setGroupFilter(groupId);
+    }
+    try {
+      const database = await ensureDb();
+      for (const note of targets) {
+        await updateNote(database, note.id, { group_id: groupId });
+      }
       await notifyNotesChanged();
     } catch (errorValue) {
       error.value = messageOf(errorValue);
@@ -430,6 +477,32 @@ export const useNoteStore = defineStore('note', () => {
     }
   }
 
+  /** 框选后批量删除：先清掉各自的待写正文，再统一软删除。 */
+  async function removeNotes(ids: string[]): Promise<void> {
+    const targetSet = new Set(ids);
+    const targets = notes.value.filter((note) => targetSet.has(note.id));
+    if (targets.length === 0) return;
+    try {
+      const database = await ensureDb();
+      for (const note of targets) {
+        const timer = timers.get(note.id);
+        if (timer) {
+          clearTimeout(timer);
+          timers.delete(note.id);
+        }
+        pending.delete(note.id);
+        await deleteNoteRow(database, note.id);
+      }
+      notes.value = notes.value.filter((note) => !targetSet.has(note.id));
+      if (activeNoteId.value && targetSet.has(activeNoteId.value)) {
+        activeNoteId.value = filteredNotes.value[0]?.id ?? null;
+      }
+      await notifyNotesChanged();
+    } catch (errorValue) {
+      error.value = messageOf(errorValue);
+    }
+  }
+
   async function createGroup(name: string): Promise<NoteGroupRow | null> {
     try {
       const row = await createNoteGroupRow(await ensureDb(), name);
@@ -492,7 +565,9 @@ export const useNoteStore = defineStore('note', () => {
     setGroupFilter,
     createNote,
     setColor,
+    setColors,
     moveNoteGroup,
+    moveNotesGroup,
     reorderNotes,
     setNotePlacement,
     placeNotes,
@@ -500,6 +575,7 @@ export const useNoteStore = defineStore('note', () => {
     bringNoteToFront,
     sendNoteToBack,
     removeNote,
+    removeNotes,
     createGroup,
     renameGroup,
     removeGroup,
