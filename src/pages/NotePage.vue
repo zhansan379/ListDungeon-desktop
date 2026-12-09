@@ -91,6 +91,9 @@ const selectionMenu = ref<{
   x: number;
   y: number;
 } | null>(null);
+const stackMenu = ref<{ id: string; x: number; y: number } | null>(null);
+const stackRenameId = ref<string | null>(null);
+const stackRenameDraft = ref('');
 const selectedIds = ref<string[]>([]);
 const stacksByLane = ref<Record<string, NoteCanvasStack[]>>(
   readNoteCanvasStacks(),
@@ -220,6 +223,7 @@ const boardLanes = computed(() =>
 
 function toggleLaneFocus(key: string): void {
   selectionMenu.value = null;
+  stackMenu.value = null;
   selectedIds.value = [];
   if (focusedLaneKey.value === key) {
     focusedLaneKey.value = null;
@@ -232,6 +236,7 @@ function toggleLaneFocus(key: string): void {
 
 function toggleViewMode(): void {
   selectionMenu.value = null;
+  stackMenu.value = null;
   selectedIds.value = [];
   viewMode.value = viewMode.value === 'canvas' ? 'board' : 'canvas';
 }
@@ -360,7 +365,10 @@ function onCanvasMenu(note: NoteRow, event: MouseEvent): void {
 
 function onCanvasSelection(ids: string[]): void {
   selectedIds.value = ids;
-  if (ids.length === 0) selectionMenu.value = null;
+  if (ids.length === 0) {
+    selectionMenu.value = null;
+    stackMenu.value = null;
+  }
 }
 
 function selectionColor(ids: string[]): string | null {
@@ -374,6 +382,7 @@ function selectionColor(ids: string[]): string | null {
 
 function onCanvasSelectionMenu(ids: string[], event: MouseEvent): void {
   if (ids.length === 0) return;
+  stackMenu.value = null;
   selectedIds.value = ids;
   selectionMenu.value = {
     ids: ids.slice(),
@@ -425,6 +434,7 @@ function foldCanvasSelection(): void {
 }
 
 function expandCanvasStack(id: string): void {
+  stackMenu.value = null;
   const key = focusedLaneKey.value;
   if (!key) return;
   const stacks = stacksByLane.value[key] ?? [];
@@ -432,6 +442,49 @@ function expandCanvasStack(id: string): void {
   stacksByLane.value = {
     ...stacksByLane.value,
     [key]: stacks.filter((stack) => stack.id !== id),
+  };
+  persistStacks();
+}
+
+function onCanvasStackMenu(stack: NoteCanvasStack, event: MouseEvent): void {
+  selectionMenu.value = null;
+  stackMenu.value = {
+    id: stack.id,
+    x: Math.min(event.clientX, Math.max(8, window.innerWidth - 190)),
+    y: Math.min(event.clientY, Math.max(8, window.innerHeight - 130)),
+  };
+}
+
+function openStackRename(id: string): void {
+  const key = focusedLaneKey.value;
+  const stack = key
+    ? (stacksByLane.value[key] ?? []).find((item) => item.id === id)
+    : null;
+  stackMenu.value = null;
+  if (!stack) return;
+  stackRenameId.value = id;
+  stackRenameDraft.value = stack.name ?? '';
+}
+
+function closeStackRename(): void {
+  stackRenameId.value = null;
+  stackRenameDraft.value = '';
+}
+
+function confirmStackRename(value: string): void {
+  const id = stackRenameId.value;
+  const key = focusedLaneKey.value;
+  stackRenameId.value = null;
+  stackRenameDraft.value = '';
+  if (!id || !key) return;
+  const stacks = stacksByLane.value[key] ?? [];
+  if (!stacks.some((stack) => stack.id === id)) return;
+  const name = value.trim().slice(0, 60);
+  stacksByLane.value = {
+    ...stacksByLane.value,
+    [key]: stacks.map((stack) =>
+      stack.id === id ? { ...stack, name: name || undefined } : stack,
+    ),
   };
   persistStacks();
 }
@@ -954,6 +1007,8 @@ watch(lanes, (list) => {
 // 换分组/切视图后画布会重建，清掉旧的框选和菜单。
 watch(focusedLaneKey, () => {
   selectionMenu.value = null;
+  stackMenu.value = null;
+  stackRenameId.value = null;
   selectedIds.value = [];
 });
 
@@ -1084,6 +1139,7 @@ onUnmounted(() => {
             @selection="onCanvasSelection"
             @selection-menu="onCanvasSelectionMenu"
             @expand-stack="expandCanvasStack"
+            @stack-menu="onCanvasStackMenu"
             @move-stack="onCanvasStackMove"
           />
 
@@ -1225,6 +1281,39 @@ onUnmounted(() => {
       </div>
     </Teleport>
 
+    <Teleport to="body">
+      <div
+        v-if="stackMenu"
+        class="ctx-menu note-stack-menu"
+        :style="{ left: `${stackMenu.x}px`, top: `${stackMenu.y}px` }"
+        @mouseleave="stackMenu = null"
+        @contextmenu.prevent
+      >
+        <button
+          type="button"
+          class="ctx-item"
+          @click="expandCanvasStack(stackMenu.id)"
+        >
+          {{ t('note.stackExpand') }}
+        </button>
+        <button
+          type="button"
+          class="ctx-item"
+          @click="openStackRename(stackMenu.id)"
+        >
+          {{ t('note.stackRename') }}
+        </button>
+        <div class="ctx-divider" />
+        <button
+          type="button"
+          class="ctx-item"
+          @click="expandCanvasStack(stackMenu.id)"
+        >
+          {{ t('note.stackDelete') }}
+        </button>
+      </div>
+    </Teleport>
+
     <PromptDialog
       :visible="groupDialog !== null"
       :title="
@@ -1235,6 +1324,17 @@ onUnmounted(() => {
       :confirm-text="t('common.save')"
       @close="closeGroupDialog"
       @confirm-text="confirmGroup"
+    />
+
+    <PromptDialog
+      :visible="stackRenameId !== null"
+      :title="t('note.stackRename')"
+      :text-value="stackRenameDraft"
+      :placeholder="t('note.stackNamePlaceholder')"
+      allow-empty
+      :confirm-text="t('common.save')"
+      @close="closeStackRename"
+      @confirm-text="confirmStackRename"
     />
   </div>
 </template>

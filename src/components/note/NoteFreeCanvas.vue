@@ -39,6 +39,7 @@ const emit = defineEmits<{
   selection: [noteIds: string[]];
   selectionMenu: [noteIds: string[], event: MouseEvent];
   expandStack: [stackId: string];
+  stackMenu: [stack: NoteCanvasStack, event: MouseEvent];
   moveStack: [
     payload: {
       id: string;
@@ -635,6 +636,17 @@ function stackStyle(stack: NoteCanvasStack): Record<string, string | number> {
   };
 }
 
+/** 堆的标题：自定义名称优先，否则用第一条成员便签的摘要。 */
+function stackLabel(stack: NoteCanvasStack): string {
+  const custom = stack.name?.trim();
+  if (custom) return custom;
+  const firstId = stack.noteIds[0];
+  const card = firstId
+    ? props.cards.find((item) => item.note.id === firstId)
+    : null;
+  return card?.label || t('note.stackCount', { count: stack.noteIds.length });
+}
+
 function onStackPointerDown(stack: NoteCanvasStack, event: PointerEvent): void {
   if (event.button === 1 || (event.button === 0 && spaceHeld.value)) {
     startPan(event);
@@ -671,6 +683,12 @@ function onStackPointerDown(stack: NoteCanvasStack, event: PointerEvent): void {
 function onStackClick(stack: NoteCanvasStack): void {
   if (Date.now() - lastStackDragEnd < CLICK_GUARD) return;
   emit('expandStack', stack.id);
+}
+
+function onStackMenu(stack: NoteCanvasStack, event: MouseEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
+  emit('stackMenu', stack, event);
 }
 
 function onCardPointerDown(
@@ -1106,16 +1124,23 @@ onBeforeUnmount(() => {
             type="button"
             class="note-free-stack"
             :style="stackStyle(stack)"
-            :title="t('note.stackHint', { count: stack.noteIds.length })"
-            :aria-label="t('note.stackHint', { count: stack.noteIds.length })"
+            :title="`${stackLabel(stack)} · ${t('note.stackHint', {
+              count: stack.noteIds.length,
+            })}`"
+            :aria-label="`${stackLabel(stack)} · ${t('note.stackHint', {
+              count: stack.noteIds.length,
+            })}`"
             @pointerdown="onStackPointerDown(stack, $event)"
             @click="onStackClick(stack)"
             @dblclick.stop.prevent
-            @contextmenu.stop.prevent
+            @contextmenu="onStackMenu(stack, $event)"
           >
             <PixelIcon name="note" :size="16" aria-hidden="true" />
-            <span class="note-free-stack-count">
-              {{ t('note.stackCount', { count: stack.noteIds.length }) }}
+            <span class="note-free-stack-text">
+              <span class="note-free-stack-name">{{ stackLabel(stack) }}</span>
+              <span class="note-free-stack-count">
+                {{ t('note.stackCount', { count: stack.noteIds.length }) }}
+              </span>
             </span>
           </button>
         </div>
@@ -1281,6 +1306,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: var(--ld-space-8);
   min-height: 44px;
+  max-width: 220px;
   padding: var(--ld-space-10) var(--ld-space-14);
   font: inherit;
   font-size: var(--ld-fs-body-sm);
@@ -1306,7 +1332,24 @@ onBeforeUnmount(() => {
   cursor: grabbing;
 }
 
+.note-free-stack-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+
+.note-free-stack-name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .note-free-stack-count {
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
