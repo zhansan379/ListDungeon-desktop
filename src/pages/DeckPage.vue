@@ -358,8 +358,15 @@ function closeDetail(): void {
   detailOpen.value = false;
 }
 
+/** 双击进入编辑前可能已经产生原生文本选择，清掉它避免整页发蓝。 */
+function clearTextSelection(): void {
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed) selection.removeAllRanges();
+}
+
 function startCreateCard(): void {
   if (!deck.value) return;
+  clearTextSelection();
   detailOpen.value = true;
   editor.value = { mode: 'create' };
 }
@@ -367,6 +374,7 @@ function startCreateCard(): void {
 function startEditCard(): void {
   const item = selectedCard.value;
   if (!item) return;
+  clearTextSelection();
   detailOpen.value = true;
   editor.value = { mode: 'edit', cardId: item.card.id };
 }
@@ -820,6 +828,19 @@ onUnmounted(() => {
   --ld-fs-body-sm: 14px;
   --ld-fs-body: 15px;
   --ld-fs-section: 16px;
+  /* 双击卡片是为了进入编辑，不要顺手选中侧栏/列表/工具栏文字。 */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 卡片正文、编辑器与输入框仍然可以正常选中复制。 */
+.deck-page :deep(.markdown-body),
+.deck-page :deep(.cm-content),
+.deck-page :deep(input),
+.deck-page :deep(textarea),
+.deck-page :deep([contenteditable='true']) {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 :global(body.is-reordering) {
