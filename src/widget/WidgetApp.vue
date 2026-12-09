@@ -267,6 +267,27 @@ function closeSettings(): void {
   settingsOpen.value = false;
 }
 
+/**
+ * 拖拽区域会 preventDefault 掉 mousedown，浏览器默认的「点别处取消选区」失效。
+ * 这里在捕获阶段（早于 Tauri 注册在 document 上的拖拽监听）统一清掉残留选区，
+ * 输入框和可编辑区域除外。
+ */
+function clearTextSelection(): void {
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed) selection.removeAllRanges();
+}
+
+function onPointerDownCapture(event: PointerEvent): void {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('input, textarea, [contenteditable="true"]')) return;
+  clearTextSelection();
+}
+
+function onFrameLeave(): void {
+  hovering.value = false;
+  clearTextSelection();
+}
+
 function onFrameFocusIn(): void {
   focusInside.value = true;
 }
@@ -375,6 +396,8 @@ let frameObserver: ResizeObserver | null = null;
 onMounted(async () => {
   window.addEventListener('storage', onStorage);
   window.addEventListener('keydown', onKeydown);
+  window.addEventListener('pointerdown', onPointerDownCapture, true);
+  window.addEventListener('blur', clearTextSelection);
 
   if (typeof ResizeObserver !== 'undefined' && frameRef.value) {
     frameObserver = new ResizeObserver(() => scheduleWidgetResize());
@@ -399,6 +422,8 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('storage', onStorage);
   window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('pointerdown', onPointerDownCapture, true);
+  window.removeEventListener('blur', clearTextSelection);
   if (resizeFrame) cancelAnimationFrame(resizeFrame);
   frameObserver?.disconnect();
   frameObserver = null;
@@ -418,7 +443,7 @@ onUnmounted(() => {
       :class="{ 'is-focus-minimal': focusControlsHidden }"
       :style="{ '--wg-alpha': opacity / 100 }"
       @mouseenter="hovering = true"
-      @mouseleave="hovering = false"
+      @mouseleave="onFrameLeave"
       @focusin="onFrameFocusIn"
       @focusout="onFrameFocusOut"
     >
