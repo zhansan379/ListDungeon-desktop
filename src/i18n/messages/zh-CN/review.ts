@@ -4,6 +4,7 @@ const review = {
   manualRating: '手动评分',
   viewAnswer: '查看答案',
   editCard: '编辑卡片',
+  contextMenuHint: '右键更多操作',
   markKnown: '标记熟识',
   removeStudy: '移出学习',
   mark: '标记',

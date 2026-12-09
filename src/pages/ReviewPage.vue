@@ -55,6 +55,7 @@ const showCandidates = ref(false);
 const showHelp = ref(false);
 const editorOpen = ref(false);
 const editorEl = ref<HTMLElement | null>(null);
+const contextMenu = ref<{ x: number; y: number } | null>(null);
 const selectedDeck = ref(deckQuery);
 const cardEl = ref<HTMLElement | null>(null);
 
@@ -62,7 +63,7 @@ useDialogFocus(editorOpen, editorEl, () => {
   editorOpen.value = false;
 });
 
-/** 复习中双击卡片：在弹层里改内容，保存后只替换当前队列里的这张卡。 */
+/** 右键菜单「编辑卡片」：在弹层里改内容，保存后只替换当前队列里的这张卡。 */
 function openReviewEditor(): void {
   if (!current.value || busy.value) return;
   editorOpen.value = true;
@@ -73,10 +74,47 @@ function onReviewCardSaved(payload: { front: string; back: string }): void {
   editorOpen.value = false;
 }
 
+/** 复习卡右键菜单：编辑、揭晓/收起答案、跳过、标记熟识、移出学习。 */
+function openContextMenu(event: MouseEvent): void {
+  if (!current.value) return;
+  const width = 190;
+  const height = 230;
+  contextMenu.value = {
+    x: Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8)),
+    y: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8)),
+  };
+}
+
+function menuEdit(): void {
+  contextMenu.value = null;
+  openReviewEditor();
+}
+
+function menuReveal(): void {
+  contextMenu.value = null;
+  review.toggleReveal();
+}
+
+function menuSkip(): void {
+  contextMenu.value = null;
+  review.skip();
+}
+
+function menuMarkKnown(): void {
+  contextMenu.value = null;
+  void markKnown();
+}
+
+function menuRemove(): void {
+  contextMenu.value = null;
+  void removeCard();
+}
+
 // 换卡时回到顶部，避免沿用上一张卡长答案的滚动位置。
 watch(
   () => current.value?.card.id,
   () => {
+    contextMenu.value = null;
     void nextTick(() => {
       if (cardEl.value) cardEl.value.scrollTop = 0;
     });
@@ -377,9 +415,9 @@ onUnmounted(() => {
         ref="cardEl"
         class="review-card"
         :class="{ 'is-revealed': revealed }"
-        :title="t('deck.card.dblclickEdit')"
+        :title="t('review.contextMenuHint')"
         @click="review.toggleReveal()"
-        @dblclick.stop="openReviewEditor"
+        @contextmenu.prevent="openContextMenu"
       >
         <Transition name="review-swap" mode="out-in">
           <div :key="current.card.id" class="card-body">
@@ -523,6 +561,35 @@ onUnmounted(() => {
         />
       </div>
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="contextMenu"
+        class="ctx-menu review-context-menu"
+        :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }"
+        @mouseleave="contextMenu = null"
+        @contextmenu.prevent
+      >
+        <button type="button" class="ctx-item" @click="menuEdit">
+          {{ t('review.editCard') }}
+        </button>
+        <button type="button" class="ctx-item" @click="menuReveal">
+          {{
+            revealed ? t('deck.preview.collapseAnswer') : t('review.viewAnswer')
+          }}
+        </button>
+        <div class="ctx-divider" />
+        <button type="button" class="ctx-item" @click="menuSkip">
+          {{ t('review.skip') }}
+        </button>
+        <button type="button" class="ctx-item" @click="menuMarkKnown">
+          {{ t('review.markKnown') }}
+        </button>
+        <button type="button" class="ctx-item is-danger" @click="menuRemove">
+          {{ t('review.removeStudy') }}
+        </button>
+      </div>
+    </Teleport>
 
     <LdToast v-if="toast" :text="toast.text" />
   </div>
@@ -1020,7 +1087,7 @@ onUnmounted(() => {
   font-size: var(--ld-fs-micro);
 }
 
-/* 复习中双击打开的卡片编辑器：盖住整页，保存后回到当前这张卡。 */
+/* 右键菜单里的「编辑卡片」打开的编辑器：盖住整页，保存后回到当前这张卡。 */
 .review-editor-layer {
   position: fixed;
   inset: 0;
@@ -1030,6 +1097,10 @@ onUnmounted(() => {
   justify-content: center;
   padding: var(--ld-space-24);
   background-color: var(--ld-mask);
+}
+
+.review-context-menu {
+  min-width: 170px;
 }
 
 .review-editor-dialog {
