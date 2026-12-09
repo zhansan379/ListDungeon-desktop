@@ -12,6 +12,7 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import type { NoteRow } from '@/data/rows';
 import { noteColorSpec } from '@/domain/note';
 import { useI18n } from '@/i18n';
+import type { NoteCanvasStack } from '@/platform/noteStacks';
 
 interface FreeCanvasCard {
   note: NoteRow;
@@ -24,6 +25,8 @@ interface FreeCanvasCard {
 const props = defineProps<{
   cards: FreeCanvasCard[];
   activeNoteId: string | null;
+  /** 当前分组里已折叠的便签堆 */
+  stacks: NoteCanvasStack[];
 }>();
 
 const emit = defineEmits<{
@@ -33,6 +36,17 @@ const emit = defineEmits<{
   place: [items: Array<{ id: string; x: number; y: number }>];
   resize: [items: Array<{ id: string; x: number; y: number; width: number }>];
   create: [];
+  selection: [noteIds: string[]];
+  selectionMenu: [noteIds: string[], event: MouseEvent];
+  expandStack: [stackId: string];
+  moveStack: [
+    payload: {
+      id: string;
+      x: number;
+      y: number;
+      placements: Array<{ id: string; x: number; y: number }>;
+    },
+  ];
 }>();
 
 const { t } = useI18n();
@@ -54,16 +68,34 @@ const CLICK_GUARD = 280;
 
 const viewportEl = ref<HTMLElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
+const rootEl = ref<HTMLElement | null>(null);
 const zoom = ref(1);
 const panning = ref(false);
 const draggingId = ref<string | null>(null);
 const resizingId = ref<string | null>(null);
+const spaceHeld = ref(false);
+const hovering = ref(false);
+const selectedIds = ref<string[]>([]);
+const marquee = ref<{
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} | null>(null);
 const viewportSize = reactive({ w: 0, h: 0 });
 const cardSizes = reactive<Record<string, { w: number; h: number }>>({});
 const dragPositions = reactive<Record<string, { x: number; y: number }>>({});
+const stackPositions = reactive<Record<string, { x: number; y: number }>>({});
 const resizePreviews = reactive<
   Record<string, { x: number; y: number; width: number }>
 >({});
+
+const selectedSet = computed(() => new Set(selectedIds.value));
+
+/** 被折叠起来的便签仍然留在 DOM 里量尺寸，但不参与框选和渲染。 */
+const stackedIds = computed(
+  () => new Set(props.stacks.flatMap((stack) => stack.noteIds)),
+);
 
 interface CardDrag {
   id: string;
@@ -94,9 +126,34 @@ interface CardResize {
   moved: boolean;
 }
 
+/** 空白处左键拉出的框选；baseIds 是按住 Shift 时保留的旧选区。 */
+interface MarqueeState {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  rootRect: DOMRect;
+  baseIds: string[];
+  moved: boolean;
+}
+
+interface StackDrag {
+  id: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originX: number;
+  originY: number;
+  members: Array<{ id: string; x: number; y: number }>;
+  element: HTMLElement | null;
+  moved: boolean;
+}
+
 let drag: CardDrag | null = null;
 let resizing: CardResize | null = null;
 let pan: PanState | null = null;
+let marqueeState: MarqueeState | null = null;
+let stackDrag: StackDrag | null = null;
+let lastStackDragEnd = 0;
 let resizeObserver: ResizeObserver | null = null;
 let viewportObserver: ResizeObserver | null = null;
 let autoPlaceFrame = 0;
@@ -324,6 +381,35 @@ watch(
   },
 );
 
+// 折叠堆拖动落库后清掉预览，避免和真实坐标闪一帧。
+watch(
+  () =>
+    props.stacks.map((stack) => `${stack.id}:${stack.x}:${stack.y}`).join('|'),
+  () => {
+    for (const [id, position] of Object.entries(stackPositions)) {
+      const stack = props.stacks.find((item) => item.id === id);
+      if (
+        !stack ||
+        (stack.x === Math.round(position.x) &&
+          stack.y === Math.round(position.y))
+      ) {
+        delete stackPositions[id];
+      }
+    }
+  },
+);
+
+// 便签被删掉或移出分组后，框选里不能留下已不存在的 id。
+watch(
+  () => props.cards.map((card) => card.note.id).join('|'),
+  () => {
+    if (selectedIds.value.length === 0) return;
+    const alive = new Set(props.cards.map((card) => card.note.id));
+    const next = selectedIds.value.filter((id) => alive.has(id));
+    if (next.length !== selectedIds.value.length) setSelected(next);
+  },
+);
+
 function zoomAt(clientX: number, clientY: number, target: number): void {
   const viewport = viewportEl.value;
   if (!viewport) return;
@@ -361,18 +447,29 @@ function onWheel(event: WheelEvent): void {
   zoomAt(event.clientX, event.clientY, zoom.value * factor);
 }
 
-function onBackgroundPointerDown(event: PointerEvent): void {
-  if (event.button !== 0 && event.button !== 1) return;
-  const target = event.target;
+function setSelected(ids: string[]): void {
+  const unique = Array.from(new Set(ids));
+  const current = selectedIds.value;
   if (
-    target instanceof Element &&
-    target.closest('[data-free-note-id], .note-free-zoom, .note-free-empty')
+    unique.length === current.length &&
+    unique.every((id, index) => id === current[index])
   ) {
     return;
   }
+  selectedIds.value = unique;
+  emit('selection', unique);
+}
+
+function clearSelection(): void {
+  setSelected([]);
+}
+
+/** 空格/中键拖拽平移；框选改成左键后平移不再抢左键。 */
+function startPan(event: PointerEvent): void {
   const viewport = viewportEl.value;
   if (!viewport) return;
   event.preventDefault();
+  event.stopPropagation();
   pan = {
     pointerId: event.pointerId,
     startX: event.clientX,
@@ -388,13 +485,206 @@ function onBackgroundPointerDown(event: PointerEvent): void {
   }
 }
 
+function onBackgroundPointerDown(event: PointerEvent): void {
+  if (event.button === 1 || (event.button === 0 && spaceHeld.value)) {
+    startPan(event);
+    return;
+  }
+  if (event.button !== 0) return;
+  const target = event.target;
+  if (
+    target instanceof Element &&
+    target.closest(
+      '[data-free-note-id], .note-free-stack, .note-free-zoom, .note-free-empty',
+    )
+  ) {
+    return;
+  }
+  const root = rootEl.value;
+  const viewport = viewportEl.value;
+  if (!root || !viewport) return;
+  event.preventDefault();
+  const baseIds = event.shiftKey ? selectedIds.value.slice() : [];
+  if (!event.shiftKey) clearSelection();
+  marqueeState = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    rootRect: root.getBoundingClientRect(),
+    baseIds,
+    moved: false,
+  };
+  try {
+    viewport.setPointerCapture(event.pointerId);
+  } catch {
+    // 指针捕获失败时仍靠 window 监听。
+  }
+}
+
+function cardsInMarquee(box: {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}): string[] {
+  const stage = stageEl.value;
+  if (!stage) return [];
+  const left = box.left;
+  const top = box.top;
+  const right = box.left + box.width;
+  const bottom = box.top + box.height;
+  const hits: string[] = [];
+  stage
+    .querySelectorAll<HTMLElement>('[data-free-note-id]')
+    .forEach((element) => {
+      const id = element.dataset.freeNoteId;
+      if (!id || stackedIds.value.has(id)) return;
+      const rect = element.getBoundingClientRect();
+      if (
+        rect.right >= left &&
+        rect.left <= right &&
+        rect.bottom >= top &&
+        rect.top <= bottom
+      ) {
+        hits.push(id);
+      }
+    });
+  return hits;
+}
+
+function updateMarquee(state: MarqueeState, event: PointerEvent): void {
+  const dx = event.clientX - state.startX;
+  const dy = event.clientY - state.startY;
+  if (!state.moved && Math.hypot(dx, dy) < DRAG_SLOP) return;
+  state.moved = true;
+  const startX = state.startX - state.rootRect.left;
+  const startY = state.startY - state.rootRect.top;
+  const x = event.clientX - state.rootRect.left;
+  const y = event.clientY - state.rootRect.top;
+  const box = {
+    left: Math.min(startX, x),
+    top: Math.min(startY, y),
+    width: Math.abs(x - startX),
+    height: Math.abs(y - startY),
+  };
+  marquee.value = box;
+  const hits = cardsInMarquee({
+    left: state.rootRect.left + box.left,
+    top: state.rootRect.top + box.top,
+    width: box.width,
+    height: box.height,
+  });
+  setSelected([...state.baseIds, ...hits]);
+  event.preventDefault();
+}
+
+function finishMarquee(state: MarqueeState): void {
+  marqueeState = null;
+  marquee.value = null;
+  try {
+    viewportEl.value?.releasePointerCapture(state.pointerId);
+  } catch {
+    // 指针已被浏览器释放时忽略。
+  }
+  // 空白处点一下（没有拉框）就取消选中；Shift 点空白保留原选区。
+  if (!state.moved && state.baseIds.length === 0) {
+    clearSelection();
+    emit('select', null);
+  }
+}
+
+function onBackgroundContextMenu(event: MouseEvent): void {
+  const target = event.target;
+  if (
+    target instanceof Element &&
+    target.closest(
+      '[data-free-note-id], .note-free-stack, .note-free-zoom, .note-free-empty',
+    )
+  ) {
+    event.preventDefault();
+    return;
+  }
+  event.preventDefault();
+  if (selectedIds.value.length === 0) return;
+  emit('selectionMenu', selectedIds.value.slice(), event);
+}
+
+/** 把当前框选收成一叠：落点取选中便签的最左上角。 */
+function foldSelection(): { noteIds: string[]; x: number; y: number } | null {
+  const ids = selectedIds.value.slice();
+  if (ids.length < 2) return null;
+  let left = Number.POSITIVE_INFINITY;
+  let top = Number.POSITIVE_INFINITY;
+  props.cards.forEach((card, index) => {
+    if (!ids.includes(card.note.id)) return;
+    const position = positionOf(card, index);
+    left = Math.min(left, position.x);
+    top = Math.min(top, position.y);
+  });
+  if (!Number.isFinite(left) || !Number.isFinite(top)) return null;
+  clearSelection();
+  return { noteIds: ids, x: Math.round(left), y: Math.round(top) };
+}
+
+function stackStyle(stack: NoteCanvasStack): Record<string, string | number> {
+  const position = stackPositions[stack.id] ?? { x: stack.x, y: stack.y };
+  return {
+    left: `${Math.round(position.x)}px`,
+    top: `${Math.round(position.y)}px`,
+    zIndex: 100000,
+  };
+}
+
+function onStackPointerDown(stack: NoteCanvasStack, event: PointerEvent): void {
+  if (event.button === 1 || (event.button === 0 && spaceHeld.value)) {
+    startPan(event);
+    return;
+  }
+  if (event.button !== 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const members: Array<{ id: string; x: number; y: number }> = [];
+  props.cards.forEach((card, index) => {
+    if (!stack.noteIds.includes(card.note.id)) return;
+    const position = positionOf(card, index);
+    members.push({ id: card.note.id, x: position.x, y: position.y });
+  });
+  const origin = stackPositions[stack.id] ?? { x: stack.x, y: stack.y };
+  stackDrag = {
+    id: stack.id,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    originX: origin.x,
+    originY: origin.y,
+    members,
+    element: event.currentTarget as HTMLElement,
+    moved: false,
+  };
+  try {
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  } catch {
+    // 忽略不支持指针捕获的环境。
+  }
+}
+
+function onStackClick(stack: NoteCanvasStack): void {
+  if (Date.now() - lastStackDragEnd < CLICK_GUARD) return;
+  emit('expandStack', stack.id);
+}
+
 function onCardPointerDown(
   card: FreeCanvasCard,
   index: number,
   event: PointerEvent,
 ): void {
+  if (event.button === 1 || (event.button === 0 && spaceHeld.value)) {
+    startPan(event);
+    return;
+  }
   if (event.button !== 0) return;
   event.stopPropagation();
+  if (selectedIds.value.length > 0) clearSelection();
   emit('select', card.note.id);
   const position = positionOf(card, index);
   draggingId.value = card.note.id;
@@ -494,6 +784,22 @@ function onWindowPointerMove(event: PointerEvent): void {
     viewport.scrollTop = pan.scrollTop - (event.clientY - pan.startY);
     return;
   }
+  if (marqueeState && event.pointerId === marqueeState.pointerId) {
+    updateMarquee(marqueeState, event);
+    return;
+  }
+  if (stackDrag && event.pointerId === stackDrag.pointerId) {
+    const dx = (event.clientX - stackDrag.startX) / zoom.value;
+    const dy = (event.clientY - stackDrag.startY) / zoom.value;
+    if (!stackDrag.moved && Math.hypot(dx, dy) < DRAG_SLOP) return;
+    stackDrag.moved = true;
+    stackPositions[stackDrag.id] = {
+      x: Math.max(8, stackDrag.originX + dx),
+      y: Math.max(8, stackDrag.originY + dy),
+    };
+    event.preventDefault();
+    return;
+  }
   if (resizing && event.pointerId === resizing.pointerId) {
     updateResize(resizing, event);
     return;
@@ -537,6 +843,38 @@ function onWindowPointerUp(event: PointerEvent): void {
     }
     return;
   }
+  if (marqueeState && event.pointerId === marqueeState.pointerId) {
+    finishMarquee(marqueeState);
+    return;
+  }
+  if (stackDrag && event.pointerId === stackDrag.pointerId) {
+    const state = stackDrag;
+    stackDrag = null;
+    const position = stackPositions[state.id];
+    if (state.moved && position) {
+      lastStackDragEnd = Date.now();
+      const dx = Math.round(position.x - state.originX);
+      const dy = Math.round(position.y - state.originY);
+      emit('moveStack', {
+        id: state.id,
+        x: Math.round(position.x),
+        y: Math.round(position.y),
+        placements: state.members.map((member) => ({
+          id: member.id,
+          x: Math.round(member.x + dx),
+          y: Math.round(member.y + dy),
+        })),
+      });
+    } else {
+      delete stackPositions[state.id];
+    }
+    try {
+      state.element?.releasePointerCapture(event.pointerId);
+    } catch {
+      // 忽略已释放的指针。
+    }
+    return;
+  }
   const size = resizing;
   if (size && event.pointerId === size.pointerId) {
     resizing = null;
@@ -555,6 +893,16 @@ function onWindowPointerCancel(event: PointerEvent): void {
   if (pan && event.pointerId === pan.pointerId) {
     pan = null;
     panning.value = false;
+    return;
+  }
+  if (marqueeState && event.pointerId === marqueeState.pointerId) {
+    marqueeState = null;
+    marquee.value = null;
+    return;
+  }
+  if (stackDrag && event.pointerId === stackDrag.pointerId) {
+    delete stackPositions[stackDrag.id];
+    stackDrag = null;
     return;
   }
   if (resizing && event.pointerId === resizing.pointerId) {
@@ -588,6 +936,11 @@ function onCardEnter(card: FreeCanvasCard): void {
 function onCardMenu(card: FreeCanvasCard, event: MouseEvent): void {
   event.preventDefault();
   event.stopPropagation();
+  if (selectedSet.value.has(card.note.id) && selectedIds.value.length > 1) {
+    emit('selectionMenu', selectedIds.value.slice(), event);
+    return;
+  }
+  clearSelection();
   emit('select', card.note.id);
   emit('menu', card.note, event);
 }
@@ -606,7 +959,33 @@ function suggestPosition(): { x: number; y: number } | null {
   };
 }
 
-defineExpose({ suggestPosition });
+function isTypingTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    Boolean(target.closest('input, textarea, [contenteditable="true"]'))
+  );
+}
+
+/** 空格按住 = 临时抓手；只在画布上悬停时拦掉页面滚动。 */
+function onWindowKeyDown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && selectedIds.value.length > 0) {
+    clearSelection();
+    return;
+  }
+  if (event.code !== 'Space' || isTypingTarget(event.target)) return;
+  spaceHeld.value = true;
+  if (hovering.value) event.preventDefault();
+}
+
+function onWindowKeyUp(event: KeyboardEvent): void {
+  if (event.code === 'Space') spaceHeld.value = false;
+}
+
+function onWindowBlur(): void {
+  spaceHeld.value = false;
+}
+
+defineExpose({ suggestPosition, foldSelection, clearSelection });
 
 onMounted(async () => {
   if (typeof ResizeObserver !== 'undefined') {
@@ -621,6 +1000,9 @@ onMounted(async () => {
   window.addEventListener('pointermove', onWindowPointerMove);
   window.addEventListener('pointerup', onWindowPointerUp);
   window.addEventListener('pointercancel', onWindowPointerCancel);
+  window.addEventListener('keydown', onWindowKeyDown);
+  window.addEventListener('keyup', onWindowKeyUp);
+  window.addEventListener('blur', onWindowBlur);
   measureViewport();
   await nextTick();
   syncObservedCards();
@@ -637,16 +1019,30 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointermove', onWindowPointerMove);
   window.removeEventListener('pointerup', onWindowPointerUp);
   window.removeEventListener('pointercancel', onWindowPointerCancel);
+  window.removeEventListener('keydown', onWindowKeyDown);
+  window.removeEventListener('keyup', onWindowKeyUp);
+  window.removeEventListener('blur', onWindowBlur);
 });
 </script>
 
 <template>
-  <div class="note-free" :class="{ 'is-panning': panning }">
+  <div
+    ref="rootEl"
+    class="note-free"
+    :class="{
+      'is-panning': panning,
+      'is-space': spaceHeld,
+      'is-selecting': marquee !== null,
+    }"
+    @pointerenter="hovering = true"
+    @pointerleave="hovering = false"
+  >
     <div
       ref="viewportEl"
       class="note-free-viewport"
       @wheel.prevent="onWheel"
       @pointerdown="onBackgroundPointerDown"
+      @contextmenu="onBackgroundContextMenu"
     >
       <div class="note-free-space" :style="spaceStyle">
         <div ref="stageEl" class="note-free-stage" :style="stageStyle">
@@ -656,6 +1052,8 @@ onBeforeUnmount(() => {
             class="note-free-card"
             :class="{
               'is-active': card.note.id === activeNoteId,
+              'is-selected': selectedSet.has(card.note.id),
+              'is-stacked': stackedIds.has(card.note.id),
               'is-dragging': draggingId === card.note.id,
               'is-resizing': resizingId === card.note.id,
             }"
@@ -701,9 +1099,40 @@ onBeforeUnmount(() => {
               @contextmenu.stop.prevent
             />
           </div>
+
+          <button
+            v-for="stack in stacks"
+            :key="stack.id"
+            type="button"
+            class="note-free-stack"
+            :style="stackStyle(stack)"
+            :title="t('note.stackHint', { count: stack.noteIds.length })"
+            :aria-label="t('note.stackHint', { count: stack.noteIds.length })"
+            @pointerdown="onStackPointerDown(stack, $event)"
+            @click="onStackClick(stack)"
+            @dblclick.stop.prevent
+            @contextmenu.stop.prevent
+          >
+            <PixelIcon name="note" :size="16" aria-hidden="true" />
+            <span class="note-free-stack-count">
+              {{ t('note.stackCount', { count: stack.noteIds.length }) }}
+            </span>
+          </button>
         </div>
       </div>
     </div>
+
+    <div
+      v-if="marquee"
+      class="note-free-marquee"
+      :style="{
+        left: `${marquee.left}px`,
+        top: `${marquee.top}px`,
+        width: `${marquee.width}px`,
+        height: `${marquee.height}px`,
+      }"
+      aria-hidden="true"
+    />
 
     <div v-if="cards.length === 0" class="note-free-empty">
       <button type="button" class="note-free-empty-btn" @click="emit('create')">
@@ -758,10 +1187,18 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   overflow: auto;
-  cursor: grab;
+  cursor: default;
   scrollbar-width: none;
   -ms-overflow-style: none;
   overscroll-behavior: contain;
+}
+
+.note-free.is-space .note-free-viewport {
+  cursor: grab;
+}
+
+.note-free.is-selecting .note-free-viewport {
+  cursor: crosshair;
 }
 
 .note-free.is-panning .note-free-viewport,
@@ -810,6 +1247,73 @@ onBeforeUnmount(() => {
 .note-free-card.is-active {
   outline: 2px solid var(--ld-ink);
   outline-offset: -2px;
+}
+
+/* 框选中的便签用强调色描边；当前编辑项仍由 is-active 的深色描边盖住。 */
+.note-free-card.is-selected {
+  outline: 2px solid var(--ld-accent);
+  outline-offset: 2px;
+}
+
+.note-free-card.is-active.is-selected {
+  outline-color: var(--ld-ink);
+}
+
+/* 折叠进堆里的便签只保留 DOM 供量尺寸，不再参与渲染和框选。 */
+.note-free-card.is-stacked {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 框选矩形画在视口坐标系里，缩放画布时不会跟着变粗。 */
+.note-free-marquee {
+  position: absolute;
+  z-index: 100001;
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--ld-accent) 12%, transparent);
+  border: 1px dashed var(--ld-accent);
+}
+
+/* 折叠堆：几张错位叠起来的卡片，点击展开回原来的画布位置。 */
+.note-free-stack {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ld-space-8);
+  min-height: 44px;
+  padding: var(--ld-space-10) var(--ld-space-14);
+  font: inherit;
+  font-size: var(--ld-fs-body-sm);
+  color: var(--ld-ink);
+  background-color: var(--ld-surface);
+  border: 1px solid var(--ld-line);
+  box-shadow:
+    5px 5px 0 -1px var(--ld-surface),
+    5px 5px 0 0 var(--ld-line),
+    10px 10px 0 -1px var(--ld-surface),
+    10px 10px 0 0 var(--ld-line),
+    0 10px 24px var(--ld-shadow);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.note-free-stack:hover {
+  border-color: var(--ld-accent);
+}
+
+.note-free-stack:active {
+  cursor: grabbing;
+}
+
+.note-free-stack-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.note-free-stack:focus-visible {
+  outline: 2px solid var(--ld-accent);
+  outline-offset: 2px;
 }
 
 .note-free-card.is-dragging {

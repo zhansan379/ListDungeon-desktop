@@ -6,6 +6,7 @@ import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import NoteCanvas from '@/components/note/NoteCanvas.vue';
 import NoteCardMenu from '@/components/note/NoteCardMenu.vue';
 import NoteFreeCanvas from '@/components/note/NoteFreeCanvas.vue';
+import NoteSelectionMenu from '@/components/note/NoteSelectionMenu.vue';
 import PromptDialog from '@/components/PromptDialog.vue';
 import { useNoteStore } from '@/stores/note';
 import { useFeatureFlags } from '@/platform/features';
@@ -21,6 +22,11 @@ import {
 import type { NoteRow } from '@/data/rows';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 import { useI18n } from '@/i18n';
+import {
+  readNoteCanvasStacks,
+  writeNoteCanvasStacks,
+  type NoteCanvasStack,
+} from '@/platform/noteStacks';
 
 const route = useRoute();
 const router = useRouter();
@@ -78,6 +84,17 @@ const groupMenu = ref<{
 } | null>(null);
 const groupDialog = ref<'create' | string | null>(null);
 const groupDraft = ref('');
+const groupDialogForSelection = ref(false);
+const selectionMenu = ref<{
+  ids: string[];
+  color: string | null;
+  x: number;
+  y: number;
+} | null>(null);
+const selectedIds = ref<string[]>([]);
+const stacksByLane = ref<Record<string, NoteCanvasStack[]>>(
+  readNoteCanvasStacks(),
+);
 const dragNoteId = ref<string | null>(null);
 const dragPlacement = ref<{ laneKey: string; index: number } | null>(null);
 const focusedLaneKey = ref<string | null>(null);
@@ -154,6 +171,23 @@ const canvasCards = computed(() => {
   }));
 });
 
+/** 折叠堆按当前画布里实际存在的便签过滤，删掉/移走的成员自动消失。 */
+const laneStacks = computed<NoteCanvasStack[]>(() => {
+  const key = focusedLaneKey.value;
+  if (!key) return [];
+  const present = new Set(canvasCards.value.map((card) => card.note.id));
+  return (stacksByLane.value[key] ?? [])
+    .map((stack) => ({
+      ...stack,
+      noteIds: stack.noteIds.filter((id) => present.has(id)),
+    }))
+    .filter((stack) => stack.noteIds.length >= 2);
+});
+
+function persistStacks(): void {
+  writeNoteCanvasStacks(stacksByLane.value);
+}
+
 /** 拖动期间把被拖便签临时放进目标槽位，用于实时让位和 FLIP 补间。 */
 const displayLanes = computed(() => {
   const noteId = dragNoteId.value;
@@ -185,6 +219,8 @@ const boardLanes = computed(() =>
 );
 
 function toggleLaneFocus(key: string): void {
+  selectionMenu.value = null;
+  selectedIds.value = [];
   if (focusedLaneKey.value === key) {
     focusedLaneKey.value = null;
     return;
@@ -195,6 +231,8 @@ function toggleLaneFocus(key: string): void {
 }
 
 function toggleViewMode(): void {
+  selectionMenu.value = null;
+  selectedIds.value = [];
   viewMode.value = viewMode.value === 'canvas' ? 'board' : 'canvas';
 }
 
@@ -320,6 +358,140 @@ function onCanvasMenu(note: NoteRow, event: MouseEvent): void {
   openMenu(note, event);
 }
 
+function onCanvasSelection(ids: string[]): void {
+  selectedIds.value = ids;
+  if (ids.length === 0) selectionMenu.value = null;
+}
+
+function selectionColor(ids: string[]): string | null {
+  const colors = new Set(
+    ids
+      .map((id) => store.notes.find((note) => note.id === id)?.color)
+      .filter((color): color is string => Boolean(color)),
+  );
+  return colors.size === 1 ? (Array.from(colors)[0] ?? null) : null;
+}
+
+function onCanvasSelectionMenu(ids: string[], event: MouseEvent): void {
+  if (ids.length === 0) return;
+  selectedIds.value = ids;
+  selectionMenu.value = {
+    ids: ids.slice(),
+    color: selectionColor(ids),
+    x: event.clientX,
+    y: event.clientY,
+  };
+}
+
+function clearCanvasSelection(): void {
+  selectionMenu.value = null;
+  selectedIds.value = [];
+  freeCanvasRef.value?.clearSelection();
+}
+
+async function applySelectionColor(color: string): Promise<void> {
+  const ids = selectionMenu.value?.ids ?? [];
+  selectionMenu.value = null;
+  if (ids.length === 0) return;
+  await store.setColors(ids, store.normalizeColor(color));
+}
+
+function foldCanvasSelection(): void {
+  const folded = freeCanvasRef.value?.foldSelection() ?? null;
+  selectionMenu.value = null;
+  const key = focusedLaneKey.value;
+  if (!folded || !key) return;
+  const present = new Set(canvasCards.value.map((card) => card.note.id));
+  const current = (stacksByLane.value[key] ?? [])
+    .map((stack) => ({
+      ...stack,
+      noteIds: stack.noteIds.filter((id) => present.has(id)),
+    }))
+    .filter((stack) => stack.noteIds.length >= 2);
+  stacksByLane.value = {
+    ...stacksByLane.value,
+    [key]: [
+      ...current,
+      {
+        id: `stack-${Date.now().toString(36)}-${Math.random()
+          .toString(36)
+          .slice(2, 6)}`,
+        ...folded,
+      },
+    ],
+  };
+  persistStacks();
+  selectedIds.value = [];
+}
+
+function expandCanvasStack(id: string): void {
+  const key = focusedLaneKey.value;
+  if (!key) return;
+  const stacks = stacksByLane.value[key] ?? [];
+  if (!stacks.some((stack) => stack.id === id)) return;
+  stacksByLane.value = {
+    ...stacksByLane.value,
+    [key]: stacks.filter((stack) => stack.id !== id),
+  };
+  persistStacks();
+}
+
+function onCanvasStackMove(payload: {
+  id: string;
+  x: number;
+  y: number;
+  placements: Array<{ id: string; x: number; y: number }>;
+}): void {
+  const key = focusedLaneKey.value;
+  if (!key) return;
+  const stacks = stacksByLane.value[key] ?? [];
+  if (!stacks.some((stack) => stack.id === payload.id)) return;
+  stacksByLane.value = {
+    ...stacksByLane.value,
+    [key]: stacks.map((stack) =>
+      stack.id === payload.id
+        ? { ...stack, x: payload.x, y: payload.y }
+        : stack,
+    ),
+  };
+  persistStacks();
+  void store.placeNotes(payload.placements);
+}
+
+async function moveSelection(groupId: string | null): Promise<void> {
+  const ids = selectionMenu.value?.ids ?? [];
+  selectionMenu.value = null;
+  if (ids.length === 0) return;
+  await store.moveNotesGroup(ids, groupId);
+  selectedIds.value = [];
+  freeCanvasRef.value?.clearSelection();
+}
+
+async function removeSelection(): Promise<void> {
+  const ids = selectionMenu.value?.ids ?? [];
+  selectionMenu.value = null;
+  if (ids.length === 0) return;
+  const ok = await confirmModal({
+    title: t('note.selectionDeleteTitle', { count: ids.length }),
+    content: t('note.deleteBody'),
+    confirmText: t('common.delete'),
+    danger: true,
+  });
+  if (!ok) return;
+  for (const id of ids) await store.flushNote(id);
+  await store.removeNotes(ids);
+  selectedIds.value = [];
+  freeCanvasRef.value?.clearSelection();
+}
+
+function newGroupFromSelection(): void {
+  if (selectedIds.value.length === 0) return;
+  selectionMenu.value = null;
+  groupDraft.value = '';
+  groupDialogForSelection.value = true;
+  groupDialog.value = 'create';
+}
+
 function onCanvasContent(noteId: string, html: string): void {
   store.setContent(noteId, html);
 }
@@ -370,8 +542,14 @@ async function moveNote(noteId: string, groupId: string | null): Promise<void> {
 
 function openCreateGroup(): void {
   groupDraft.value = '';
+  groupDialogForSelection.value = false;
   groupDialog.value = 'create';
   groupMenu.value = null;
+}
+
+function closeGroupDialog(): void {
+  groupDialog.value = null;
+  groupDialogForSelection.value = false;
 }
 
 function openRenameGroup(id: string, name: string): void {
@@ -381,12 +559,23 @@ function openRenameGroup(id: string, name: string): void {
 }
 
 async function confirmGroup(value: string): Promise<void> {
-  if (groupDialog.value === 'create') {
-    await store.createGroup(value);
-  } else if (groupDialog.value) {
-    await store.renameGroup(groupDialog.value, value);
-  }
+  const mode = groupDialog.value;
+  const moveIds = groupDialogForSelection.value
+    ? selectedIds.value.slice()
+    : [];
   groupDialog.value = null;
+  groupDialogForSelection.value = false;
+  if (mode === 'create') {
+    const group = await store.createGroup(value);
+    if (group && moveIds.length > 0) {
+      await store.moveNotesGroup(moveIds, group.id);
+      selectedIds.value = [];
+      focusedLaneKey.value = group.id;
+      viewMode.value = 'canvas';
+    }
+  } else if (mode) {
+    await store.renameGroup(mode, value);
+  }
 }
 
 async function removeGroup(id: string, name: string): Promise<void> {
@@ -762,6 +951,12 @@ watch(lanes, (list) => {
   }
 });
 
+// 换分组/切视图后画布会重建，清掉旧的框选和菜单。
+watch(focusedLaneKey, () => {
+  selectionMenu.value = null;
+  selectedIds.value = [];
+});
+
 onUnmounted(() => {
   drag = null;
   stopBoardAutoScroll();
@@ -879,12 +1074,17 @@ onUnmounted(() => {
             :ref="setFreeCanvasRef"
             :cards="canvasCards"
             :active-note-id="store.activeNoteId"
+            :stacks="laneStacks"
             @select="onCanvasSelect"
             @edit="onCanvasEdit"
             @menu="onCanvasMenu"
             @place="onCanvasPlace"
             @resize="onCanvasResize"
             @create="newNote(lane.id)"
+            @selection="onCanvasSelection"
+            @selection-menu="onCanvasSelectionMenu"
+            @expand-stack="expandCanvasStack"
+            @move-stack="onCanvasStackMove"
           />
 
           <TransitionGroup
@@ -986,6 +1186,19 @@ onUnmounted(() => {
       @remove="removeNote"
     />
 
+    <NoteSelectionMenu
+      :menu="selectionMenu"
+      :groups="store.groups"
+      :current-group-id="focusedLane?.id ?? null"
+      @close="selectionMenu = null"
+      @color="applySelectionColor"
+      @fold="foldCanvasSelection"
+      @new-group="newGroupFromSelection"
+      @move="moveSelection"
+      @remove="removeSelection"
+      @clear="clearCanvasSelection"
+    />
+
     <Teleport to="body">
       <div
         v-if="groupMenu"
@@ -1020,7 +1233,7 @@ onUnmounted(() => {
       :text-value="groupDraft"
       :placeholder="t('note.groupNamePlaceholder')"
       :confirm-text="t('common.save')"
-      @close="groupDialog = null"
+      @close="closeGroupDialog"
       @confirm-text="confirmGroup"
     />
   </div>
