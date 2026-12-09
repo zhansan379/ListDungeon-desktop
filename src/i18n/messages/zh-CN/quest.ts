@@ -125,6 +125,7 @@ const quest = {
     stepLabelAria: '子步骤：{title}',
     deleteStepAria: '删除步骤：{title}',
     deleteStep: '删除步骤',
+    dragStep: '拖动排序',
     nextStep: '下一步',
     newStepAria: '新子步骤',
     removeTagAria: '移除标签：{tag}',

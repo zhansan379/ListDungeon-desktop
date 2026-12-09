@@ -19,6 +19,7 @@ import { getTimeZone } from '@/platform/device';
 import { messageOf } from '@/utils/error';
 import { useToast } from '@/composables/useToast';
 import { useSegmentedThumb } from '@/composables/useSegmentedThumb';
+import { useDragReorder } from '@/composables/useDragReorder';
 import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import PickerMenu from '@/components/PickerMenu.vue';
@@ -69,6 +70,9 @@ const noteRef = ref<HTMLTextAreaElement | null>(null);
 const newStep = ref('');
 const addingStep = ref(false);
 const newStepRef = ref<HTMLInputElement | null>(null);
+const detailScrollRef = ref<HTMLElement | null>(null);
+/** 拖动结束后先按新顺序渲染，等父组件刷新回传后再交回 task.steps。 */
+const droppedStepOrder = ref<string[] | null>(null);
 const picker = ref<
   'start' | 'due' | 'reminder' | 'reminderCustom' | 'repeat' | 'quadrant' | null
 >(null);
@@ -181,6 +185,7 @@ watch(
     addingStep.value = false;
     newStep.value = '';
     tagDraft.value = '';
+    droppedStepOrder.value = null;
   },
   { immediate: true },
 );
@@ -315,6 +320,63 @@ function stepInputs(): TaskStepInput[] {
     done: step.done === 1,
   }));
 }
+
+const {
+  draggingId,
+  order: dragOrder,
+  rowStyle,
+  onPointerDown,
+} = useDragReorder({
+  root: () => detailScrollRef.value,
+  rowSelector: '.step-item[data-step-id]',
+  ids: () => (props.task?.steps ?? []).map((step) => step.id),
+  commit: async (orderedIds) => {
+    const inputs = stepInputs();
+    const byId = new Map(inputs.map((item) => [item.id, item]));
+    const next = orderedIds
+      .map((id) => byId.get(id))
+      .filter((item): item is TaskStepInput => Boolean(item));
+    if (next.length !== inputs.length) return;
+    droppedStepOrder.value = orderedIds;
+    const ok = await patchTask({ steps: next });
+    if (!ok) droppedStepOrder.value = null;
+  },
+  // 只有握把能起拖，输入框、勾选和删除保持原有交互。
+  ignoreSelector: '.step-check, .step-input, .step-delete',
+  slopPx: 4,
+});
+
+/** 拖动中或刚落库时优先用临时顺序，避免父组件刷新前先跳回旧顺序。 */
+const displaySteps = computed(() => {
+  const steps = props.task?.steps ?? [];
+  const ids = dragOrder.value ?? droppedStepOrder.value;
+  if (!ids) return steps;
+  const byId = new Map(steps.map((step) => [step.id, step]));
+  const ordered = ids
+    .map((id) => byId.get(id))
+    .filter((step): step is TaskListItem['steps'][number] => Boolean(step));
+  return ordered.length === steps.length ? ordered : steps;
+});
+
+function stepIdsOf(steps: TaskListItem['steps'] | undefined): string[] {
+  return (steps ?? []).map((step) => step.id);
+}
+
+/** 父组件刷新回来的顺序和落库顺序一致后，收起临时顺序。 */
+watch(
+  () => props.task?.steps,
+  (steps) => {
+    const expected = droppedStepOrder.value;
+    if (!expected) return;
+    const actual = stepIdsOf(steps);
+    if (
+      actual.length === expected.length &&
+      actual.every((id, index) => id === expected[index])
+    ) {
+      droppedStepOrder.value = null;
+    }
+  },
+);
 
 async function renameStep(
   step: TaskListItem['steps'][number],
@@ -478,7 +540,7 @@ function onDetailKeydown(event: KeyboardEvent): void {
   </div>
 
   <div v-else class="detail">
-    <div class="detail-scroll">
+    <div ref="detailScrollRef" class="detail-scroll">
       <div class="detail-topbar">
         <button
           type="button"
@@ -559,10 +621,15 @@ function onDetailKeydown(event: KeyboardEvent): void {
 
       <div class="step-list">
         <div
-          v-for="step in task.steps"
+          v-for="step in displaySteps"
           :key="step.id"
           class="step-item"
-          :class="{ 'is-done': step.done === 1 }"
+          :data-step-id="step.id"
+          :class="{
+            'is-done': step.done === 1,
+            'is-dragging': draggingId === step.id,
+          }"
+          :style="rowStyle(step.id)"
         >
           <button
             type="button"
@@ -594,6 +661,14 @@ function onDetailKeydown(event: KeyboardEvent): void {
               ($event.target as HTMLTextAreaElement).blur()
             "
           />
+          <span
+            class="step-handle"
+            :title="t('quest.editor.dragStep')"
+            aria-hidden="true"
+            @pointerdown="onPointerDown(step.id, $event)"
+          >
+            <PixelIcon name="grip" :size="14" aria-hidden="true" />
+          </span>
           <button
             type="button"
             class="step-delete"
@@ -1144,6 +1219,38 @@ function onDetailKeydown(event: KeyboardEvent): void {
 .step-item.is-done .step-input {
   color: var(--ld-muted);
   text-decoration: line-through;
+}
+
+.step-item.is-dragging {
+  position: relative;
+  z-index: 20;
+  background-color: var(--ld-surface);
+  box-shadow: var(--ld-drag-shadow);
+  will-change: transform;
+}
+
+.step-handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--ld-faint);
+  cursor: grab;
+  touch-action: none;
+}
+
+.step-handle:hover {
+  color: var(--ld-ink);
+}
+
+.step-handle:active {
+  cursor: grabbing;
+}
+
+.step-handle :deep(.pxi) {
+  background-color: currentColor;
 }
 
 .step-delete {

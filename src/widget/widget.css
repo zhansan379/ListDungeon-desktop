@@ -23,6 +23,18 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * 悬浮窗是操作面板，不是文档：默认禁用文本选择。
+ * 标题、表盘等区域带 data-tauri-drag-region，Tauri 的拖拽脚本会在 mousedown
+ * 上 preventDefault + stopImmediatePropagation；双击选中文字后，浏览器
+ * 「按下别处就取消选区」的默认动作也被一并拦掉，蓝色高亮就会一直挂在窗口上。
+ */
+html,
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 button,
 input {
   font-family: inherit;
