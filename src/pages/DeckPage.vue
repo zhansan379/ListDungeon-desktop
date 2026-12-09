@@ -48,7 +48,8 @@ type MenuState =
   | null
   | { kind: 'deck'; deckId: string; x: number; y: number }
   | { kind: 'group'; groupId: string; x: number; y: number }
-  | { kind: 'chapter'; chapterId: string; x: number; y: number };
+  | { kind: 'chapter'; chapterId: string; x: number; y: number }
+  | { kind: 'card'; item: CardWithState; x: number; y: number };
 
 const deckStore = useDeckStore();
 const favorite = useFavoriteStore();
@@ -222,6 +223,10 @@ const menuChapter = computed<DeckRow | null>(() => {
   return chapters.value.find((item) => item.id === current.chapterId) ?? null;
 });
 
+const menuCard = computed<CardWithState | null>(() =>
+  menu.value?.kind === 'card' ? menu.value.item : null,
+);
+
 /** 菜单指向的条目已被删除时不再渲染，避免弹出空菜单。 */
 const contextMenu = computed(() => {
   const current = menu.value;
@@ -229,6 +234,7 @@ const contextMenu = computed(() => {
   if (current.kind === 'deck' && !menuDeckSummary.value) return null;
   if (current.kind === 'group' && !menuGroup.value) return null;
   if (current.kind === 'chapter' && !menuChapter.value) return null;
+  if (current.kind === 'card' && !menuCard.value) return null;
   return { kind: current.kind, x: current.x, y: current.y };
 });
 
@@ -400,6 +406,10 @@ async function onCardSaved(): Promise<void> {
 async function removeCard(): Promise<void> {
   const item = selectedCard.value;
   if (!item) return;
+  await removeCardItem(item);
+}
+
+async function removeCardItem(item: CardWithState): Promise<void> {
   const ok = await confirmModal({
     title: t('deck.card.deleteTitle'),
     content: t('deck.card.deleteContent', { deck: labels.value.deck }),
@@ -411,12 +421,16 @@ async function removeCard(): Promise<void> {
   await deleteCard(db, makeCommandContext(), item.card.id);
   await deckStore.loadDeck(selectedDeckId.value);
   await deckStore.loadDecks();
-  selectedCardId.value = '';
+  if (selectedCardId.value === item.card.id) selectedCardId.value = '';
 }
 
 async function togglePool(): Promise<void> {
   const item = selectedCard.value;
   if (!item) return;
+  await togglePoolItem(item);
+}
+
+async function togglePoolItem(item: CardWithState): Promise<void> {
   const db = await getDatabase();
   const wasInPool = item.state.in_study_pool === 1;
   await setCardStudyPool(db, makeCommandContext(), item.card.id, !wasInPool);
@@ -435,6 +449,50 @@ async function toggleFavorite(): Promise<void> {
 function openDeckMenu(deckId: string, event: MouseEvent): void {
   event.stopPropagation();
   menu.value = { kind: 'deck', deckId, x: event.clientX, y: event.clientY };
+}
+
+/** 右击卡片：先选中并展开详情，再按坐标弹出常用操作。 */
+function openCardMenu(item: CardWithState, event: MouseEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
+  selectedCardId.value = item.card.id;
+  detailOpen.value = true;
+  editor.value = null;
+  menu.value = {
+    kind: 'card',
+    item,
+    x: event.clientX,
+    y: event.clientY,
+  };
+}
+
+function editMenuCard(): void {
+  const item = menuCard.value;
+  if (!item) return;
+  menu.value = null;
+  selectCard(item);
+  startEditCard();
+}
+
+async function toggleFavoriteMenuCard(): Promise<void> {
+  const item = menuCard.value;
+  if (!item) return;
+  menu.value = null;
+  await deckStore.toggleFavorite(item.card.id);
+}
+
+async function togglePoolMenuCard(): Promise<void> {
+  const item = menuCard.value;
+  if (!item) return;
+  menu.value = null;
+  await togglePoolItem(item);
+}
+
+async function deleteMenuCard(): Promise<void> {
+  const item = menuCard.value;
+  if (!item) return;
+  menu.value = null;
+  await removeCardItem(item);
 }
 
 function openGroupMenu(groupId: string, event: MouseEvent): void {
@@ -645,6 +703,7 @@ onUnmounted(() => {
           @update:view-mode="setViewMode"
           @select="selectCard"
           @edit="editListCard"
+          @menu="openCardMenu"
           @open-deck="selectDeck"
           @create="startCreateCard"
           @create-chapter="dialog = { kind: 'newChapter' }"
@@ -802,6 +861,7 @@ onUnmounted(() => {
     <DeckContextMenu
       :menu="contextMenu"
       :groups="groups"
+      :card="menuCard"
       @close="menu = null"
       @rename-deck="openRenameDeck"
       @delete-deck="deleteDeck"
@@ -810,6 +870,10 @@ onUnmounted(() => {
       @delete-group="deleteGroup"
       @rename-chapter="openChapterRename"
       @delete-chapter="deleteChapter"
+      @edit-card="editMenuCard"
+      @toggle-favorite-card="toggleFavoriteMenuCard"
+      @toggle-pool-card="togglePoolMenuCard"
+      @delete-card="deleteMenuCard"
     />
 
     <LdToast v-if="toast" :text="toast.text" />

@@ -41,6 +41,7 @@ const emit = defineEmits<{
   'update:viewMode': [value: CardViewMode];
   select: [item: CardWithState];
   edit: [item: CardWithState];
+  menu: [item: CardWithState, event: MouseEvent];
   openDeck: [deckId: string];
   create: [];
   createChapter: [];
@@ -978,6 +979,7 @@ function isOverdue(item: CardWithState): boolean {
               :data-card-id="entry.item.card.id"
               :title="canReorder ? t('deck.study.dragCardHint') : undefined"
               @pointerdown="onPointerDown(entry.item.card.id, $event)"
+              @contextmenu.prevent.stop="emit('menu', entry.item, $event)"
             >
               <button
                 v-if="isPoolSelectable(entry.item)"

@@ -3,10 +3,17 @@ import { nextTick, ref, watch } from 'vue';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
 import type { DeckGroupRow } from '@/data/rows';
+import type { CardWithState } from '@/data/services/deckService';
 
 const props = defineProps<{
-  menu: { kind: 'deck' | 'group' | 'chapter'; x: number; y: number } | null;
+  menu: {
+    kind: 'deck' | 'group' | 'chapter' | 'card';
+    x: number;
+    y: number;
+  } | null;
   groups: DeckGroupRow[];
+  /** 右键卡片的操作菜单数据 */
+  card?: CardWithState | null;
 }>();
 
 const { t } = useI18n();
@@ -21,6 +28,10 @@ const emit = defineEmits<{
   deleteGroup: [];
   renameChapter: [];
   deleteChapter: [];
+  editCard: [];
+  toggleFavoriteCard: [];
+  togglePoolCard: [];
+  deleteCard: [];
 }>();
 
 const menuEl = ref<HTMLElement | null>(null);
@@ -96,6 +107,37 @@ watch(
           @click="emit('deleteDeck')"
         >
           {{ labels.deleteDeck }}
+        </button>
+      </template>
+      <template v-else-if="menu.kind === 'card'">
+        <button type="button" class="ctx-item" @click="emit('editCard')">
+          {{ t('deck.preview.editCard') }}
+        </button>
+        <button
+          type="button"
+          class="ctx-item"
+          @click="emit('toggleFavoriteCard')"
+        >
+          {{
+            card?.card.is_favorite === 1
+              ? t('deck.card.unfavorite')
+              : t('deck.card.favorite')
+          }}
+        </button>
+        <button type="button" class="ctx-item" @click="emit('togglePoolCard')">
+          {{
+            card?.state.in_study_pool === 1
+              ? t('deck.preview.removeStudy')
+              : t('deck.preview.addToStudy')
+          }}
+        </button>
+        <div class="ctx-divider" />
+        <button
+          type="button"
+          class="ctx-item is-danger"
+          @click="emit('deleteCard')"
+        >
+          {{ t('deck.card.deleteTitle') }}
         </button>
       </template>
       <template v-else-if="menu.kind === 'group'">
