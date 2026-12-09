@@ -4,6 +4,7 @@ const review = {
   manualRating: 'Rate manually',
   viewAnswer: 'Show answer',
   editCard: 'Edit card',
+  contextMenuHint: 'Right-click for more',
   markKnown: 'Mark as known',
   removeStudy: 'Remove from study',
   mark: 'Mark',
