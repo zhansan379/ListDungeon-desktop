@@ -127,6 +127,7 @@ const quest = {
     stepLabelAria: 'Subtask: {title}',
     deleteStepAria: 'Delete step: {title}',
     deleteStep: 'Delete step',
+    dragStep: 'Drag to reorder',
     nextStep: 'Next step',
     newStepAria: 'New subtask',
     removeTagAria: 'Remove tag: {tag}',

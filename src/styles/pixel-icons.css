@@ -152,6 +152,12 @@
   mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M2%204h2v1h-2zM6%204h2v1h-2zM10%204h2v1h-2zM2%205h2v1h-2zM6%205h2v1h-2zM10%205h2v1h-2z'%2F%3E%3C%2Fsvg%3E");
 }
 
+/* 拖动排序握把：两列三点 */
+.pxi-grip {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M4%202h2v2H4zM8%202h2v2H8zM4%205h2v2H4zM8%205h2v2H8zM4%208h2v2H4zM8%208h2v2H8z'%2F%3E%3C%2Fsvg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M4%202h2v2H4zM8%202h2v2H8zM4%205h2v2H4zM8%205h2v2H8zM4%208h2v2H4zM8%208h2v2H8z'%2F%3E%3C%2Fsvg%3E");
+}
+
 .pxi-chevron-down {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M2%203h2v1h-2zM8%203h2v1h-2zM3%204h2v1h-2zM7%204h2v1h-2zM4%205h4v1h-4zM5%206h2v1h-2z'%2F%3E%3C%2Fsvg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2012%2012'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%2523000'%20d%3D'M2%203h2v1h-2zM8%203h2v1h-2zM3%204h2v1h-2zM7%204h2v1h-2zM4%205h4v1h-4zM5%206h2v1h-2z'%2F%3E%3C%2Fsvg%3E");
