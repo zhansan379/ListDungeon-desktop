@@ -40,6 +40,7 @@ const emit = defineEmits<{
   'update:query': [value: string];
   'update:viewMode': [value: CardViewMode];
   select: [item: CardWithState];
+  edit: [item: CardWithState];
   openDeck: [deckId: string];
   create: [];
   createChapter: [];
@@ -585,6 +586,11 @@ function onCardClick(item: CardWithState): void {
   emit('select', item);
 }
 
+function onCardDoubleClick(item: CardWithState): void {
+  if (suppressClick()) return;
+  emit('edit', item);
+}
+
 /** 左侧章节导航：展开目标面板并滚动到可见位置。 */
 let lastJumpNonce = 0;
 watch(
@@ -1033,6 +1039,7 @@ function isOverdue(item: CardWithState): boolean {
                 type="button"
                 class="card-main"
                 @click="onCardClick(entry.item)"
+                @dblclick.stop="onCardDoubleClick(entry.item)"
               >
                 <span class="card-title-row">
                   <span class="card-item-front">{{
@@ -1063,6 +1070,7 @@ function isOverdue(item: CardWithState): boolean {
         :chapters="chapters"
         :selected-card-id="selectedCardId"
         @select="emit('select', $event)"
+        @edit="emit('edit', $event)"
       />
     </template>
 

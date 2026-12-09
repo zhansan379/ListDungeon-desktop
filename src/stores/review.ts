@@ -463,6 +463,26 @@ export const useReviewStore = defineStore('review', () => {
     levelUp.value = null;
   }
 
+  /** 复习中原地编辑后，把队列里的同一张卡换成新内容，不打断本轮进度。 */
+  function updateCurrentCard(front: string, back: string): void {
+    const item = current.value;
+    if (!item) return;
+    const cardId = item.card.id;
+    const now = Date.now();
+    for (const row of queue.value) {
+      if (row.card.id !== cardId) continue;
+      row.card.front = front;
+      row.card.back = back;
+      row.card.updated_at = now;
+    }
+    for (const row of candidates.value) {
+      if (row.card.id !== cardId) continue;
+      row.card.front = front;
+      row.card.back = back;
+      row.card.updated_at = now;
+    }
+  }
+
   return {
     queue,
     candidates,
@@ -500,5 +520,6 @@ export const useReviewStore = defineStore('review', () => {
     appendNewCards,
     restart,
     dismissLevelUp,
+    updateCurrentCard,
   };
 });
