@@ -34,7 +34,8 @@
     "promo:focus": "node scripts/capture-promo.mjs focus",
     "promo:notes": "node scripts/capture-promo.mjs notes",
     "promo:growth": "node scripts/capture-promo.mjs growth",
-    "promo:merge": "node scripts/promo-merge.mjs"
+    "promo:merge": "node scripts/promo-merge.mjs",
+    "promo:cover": "node scripts/promo-cover.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
