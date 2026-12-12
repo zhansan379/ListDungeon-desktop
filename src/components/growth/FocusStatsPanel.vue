@@ -593,12 +593,14 @@ function go(path: string): void {
 
 .focus-summary {
   display: flex;
-  gap: var(--ld-space-24);
+  flex-wrap: wrap;
+  gap: var(--ld-space-8) var(--ld-space-16);
   margin-top: 4px;
 }
 
 .focus-summary-item {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 2px;
 }
@@ -607,7 +609,20 @@ function go(path: string): void {
   font-size: var(--ld-fs-number);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--ld-ink);
+}
+
+/* 侧栏最窄时（约 1040 窗口的双栏布局）22px 三块会挤成两行，降一档保住单行。
+   容器查询按面板自身宽度判断，与窗口宽度和侧栏布局无关。 */
+.focus-stats {
+  container-type: inline-size;
+}
+
+@container (max-width: 360px) {
+  .focus-summary-value {
+    font-size: var(--ld-fs-section);
+  }
 }
 
 .focus-summary-value.is-flow {
@@ -673,6 +688,7 @@ function go(path: string): void {
   font-size: var(--ld-fs-caption);
   font-weight: 700;
   line-height: 1.3;
+  white-space: nowrap;
   color: var(--ld-ink);
 }
 
@@ -715,6 +731,7 @@ function go(path: string): void {
   margin-left: var(--ld-space-8);
   font-size: var(--ld-fs-micro);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--ld-muted);
 }
 
