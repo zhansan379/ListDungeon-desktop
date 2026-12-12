@@ -29,12 +29,23 @@ import {
   deleteAsrStream,
   downloadAsrModel,
   downloadAsrStream,
+  cancelAsrModelDownload,
+  cancelAsrStreamDownload,
   getAsrModelStatus,
   getAsrStreamStatus,
   resetAsrStream,
 } from '@/platform/asr';
 import { listen } from '@tauri-apps/api/event';
+import {
+  clearRecordings,
+  deleteRecording,
+  exportRecording,
+  getRecordingBlob,
+  listRecordings,
+  type RecordingMeta,
+} from '@/platform/recordings';
 import { useMottoStore, type MottoItem } from '@/stores/motto';
+import { clearAnswerAttempts } from '@/data/services/answerAttemptService';
 import {
   DEFAULT_AI_API_PORT,
   buildAiPrompt,
@@ -288,12 +299,17 @@ const streamModel = reactive({
   busy: false,
   percent: 0,
 });
+const recordings = ref<RecordingMeta[]>([]);
+const recordingUrl = ref('');
+const recordingPlaying = ref('');
+const audioEl = ref<HTMLAudioElement | null>(null);
 let unlistenAsr: (() => void) | null = null;
 let unlistenStream: (() => void) | null = null;
 
 onMounted(async () => {
   void refreshAsrModel();
   void refreshStreamModel();
+  void refreshRecordings();
   try {
     unlistenAsr = await listen<{ downloaded: number; total: number }>(
       'asr-model-progress',
@@ -323,6 +339,7 @@ onUnmounted(() => {
   unlistenAsr = null;
   unlistenStream?.();
   unlistenStream = null;
+  if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value);
 });
 
 async function refreshAsrModel(): Promise<void> {
@@ -343,6 +360,70 @@ async function refreshStreamModel(): Promise<void> {
   } catch {
     streamModel.installed = false;
   }
+}
+
+async function refreshRecordings(): Promise<void> {
+  recordings.value = await listRecordings();
+}
+
+function toggleSaveRecordings(): void {
+  aiCoachPrefs.saveRecordings = !aiCoachPrefs.saveRecordings;
+  saveAiCoachPrefs();
+}
+
+function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+async function playRecording(item: RecordingMeta): Promise<void> {
+  const blob = await getRecordingBlob(item.id);
+  if (!blob) {
+    showToast(t('settings.recordingLoadFailed'));
+    return;
+  }
+  if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value);
+  recordingUrl.value = URL.createObjectURL(blob);
+  recordingPlaying.value = item.id;
+  await nextTick();
+  void audioEl.value?.play();
+}
+
+async function saveRecordingFile(item: RecordingMeta): Promise<void> {
+  try {
+    const saved = await exportRecording(item);
+    if (saved) showToast(t('settings.recordingExported'));
+  } catch (error) {
+    showToast(t('settings.recordingExportFailed', { error: messageOf(error) }));
+  }
+}
+
+async function removeRecording(id: string): Promise<void> {
+  await deleteRecording(id);
+  if (recordingPlaying.value === id) {
+    if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value);
+    recordingUrl.value = '';
+    recordingPlaying.value = '';
+  }
+  await refreshRecordings();
+}
+
+async function clearAllRecordings(): Promise<void> {
+  const ok = await confirmModal({
+    title: t('settings.recordingsClearTitle'),
+    content: t('settings.recordingsClearBody'),
+    confirmText: t('settings.recordingsClearConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  await clearRecordings();
+  if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value);
+  recordingUrl.value = '';
+  recordingPlaying.value = '';
+  await refreshRecordings();
+  showToast(t('settings.recordingsCleared'));
 }
 
 function onAsrProviderChange(event: Event): void {
@@ -370,10 +451,18 @@ async function startAsrDownload(): Promise<void> {
     asrModel.size = status.size;
     showToast(t('settings.asrDownloaded'));
   } catch (error) {
+    if (messageOf(error).includes('ASR_DOWNLOAD_CANCELLED')) {
+      showToast(t('settings.asrCancelled'));
+      return;
+    }
     showToast(t('settings.asrDownloadFailed', { error: messageOf(error) }));
   } finally {
     asrModel.busy = false;
   }
+}
+
+async function cancelAsrDownload(): Promise<void> {
+  await cancelAsrModelDownload();
 }
 
 async function removeAsrModel(): Promise<void> {
@@ -403,10 +492,18 @@ async function startStreamDownload(): Promise<void> {
     streamModel.size = status.size;
     showToast(t('settings.asrStreamDownloaded'));
   } catch (error) {
+    if (messageOf(error).includes('ASR_DOWNLOAD_CANCELLED')) {
+      showToast(t('settings.asrCancelled'));
+      return;
+    }
     showToast(t('settings.asrDownloadFailed', { error: messageOf(error) }));
   } finally {
     streamModel.busy = false;
   }
+}
+
+async function cancelStreamDownload(): Promise<void> {
+  await cancelAsrStreamDownload();
 }
 
 async function removeStreamModel(): Promise<void> {
@@ -479,6 +576,11 @@ async function clearAiCoachRecords(): Promise<void> {
   });
   if (!ok) return;
   coachStore.clearAll();
+  try {
+    await clearAnswerAttempts(await getDatabase());
+  } catch {
+    // 历史表清不掉也不阻塞草稿清理
+  }
   showToast(t('settings.aiCoachCleared'));
 }
 const plan = reactive({
@@ -2064,6 +2166,21 @@ onUnmounted(() => {
                   </option>
                 </select>
               </label>
+              <label class="sync-field">
+                <span class="sync-label">{{
+                  t('settings.aiCoachDailyCap')
+                }}</span>
+                <input
+                  v-model.number="aiCoachPrefs.dailyRequestCap"
+                  class="tag-input"
+                  type="number"
+                  min="1"
+                  max="9999"
+                  step="1"
+                  @change="saveAiCoachPrefs"
+                  @keydown.enter.prevent="saveAiCoachPrefs"
+                />
+              </label>
             </div>
 
             <template
@@ -2094,8 +2211,16 @@ onUnmounted(() => {
                       : t('settings.asrDownload')
                   }}
                 </PixelButton>
+                <button
+                  v-if="asrModel.busy"
+                  type="button"
+                  class="link-btn"
+                  @click="cancelAsrDownload"
+                >
+                  {{ t('settings.asrCancel') }}
+                </button>
                 <PixelButton
-                  v-else
+                  v-else-if="asrModel.installed"
                   size="sm"
                   variant="ghost"
                   @click="removeAsrModel"
@@ -2135,8 +2260,16 @@ onUnmounted(() => {
                       : t('settings.asrStreamDownload')
                   }}
                 </PixelButton>
+                <button
+                  v-if="streamModel.busy"
+                  type="button"
+                  class="link-btn"
+                  @click="cancelStreamDownload"
+                >
+                  {{ t('settings.asrCancel') }}
+                </button>
                 <PixelButton
-                  v-else
+                  v-else-if="streamModel.installed"
                   size="sm"
                   variant="ghost"
                   @click="removeStreamModel"
@@ -2145,6 +2278,25 @@ onUnmounted(() => {
                 </PixelButton>
               </div>
             </template>
+
+            <button
+              v-if="aiCoachEnabled"
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="aiCoachPrefs.saveRecordings"
+              @click="toggleSaveRecordings"
+            >
+              <span class="setting-label">{{
+                t('settings.saveRecordings')
+              }}</span>
+              <span
+                class="setting-switch"
+                :class="{ 'is-on': aiCoachPrefs.saveRecordings }"
+              >
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
 
             <div v-if="aiCoachEnabled" class="panel-actions">
               <PixelButton
@@ -2165,6 +2317,71 @@ onUnmounted(() => {
               >
                 {{ t('settings.aiCoachClear') }}
               </PixelButton>
+            </div>
+
+            <div
+              v-if="aiCoachEnabled && aiCoachPrefs.saveRecordings"
+              class="recording-section"
+            >
+              <div class="recording-head">
+                <span class="setting-label">{{
+                  t('settings.recordings')
+                }}</span>
+                <span class="data-row-value">{{ recordings.length }}</span>
+              </div>
+              <div v-if="recordings.length === 0" class="hint">
+                {{ t('settings.recordingsEmpty') }}
+              </div>
+              <ul v-else class="recording-list">
+                <li
+                  v-for="item in recordings"
+                  :key="item.id"
+                  class="recording-row"
+                >
+                  <button
+                    type="button"
+                    class="recording-main"
+                    :class="{ 'is-playing': recordingPlaying === item.id }"
+                    @click="playRecording(item)"
+                  >
+                    <span class="recording-front">{{ item.cardFront }}</span>
+                    <span class="recording-meta">
+                      {{ formatDateTime(item.createdAt) }} ·
+                      {{ formatDuration(item.durationMs) }}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="link-btn"
+                    @click="saveRecordingFile(item)"
+                  >
+                    {{ t('settings.recordingExport') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="link-btn"
+                    @click="removeRecording(item.id)"
+                  >
+                    {{ t('settings.recordingDelete') }}
+                  </button>
+                </li>
+              </ul>
+              <audio
+                v-if="recordingUrl"
+                ref="audioEl"
+                :src="recordingUrl"
+                controls
+                class="recording-audio"
+              />
+              <div v-if="recordings.length" class="panel-actions">
+                <button
+                  type="button"
+                  class="link-btn"
+                  @click="clearAllRecordings"
+                >
+                  {{ t('settings.recordingsClear') }}
+                </button>
+              </div>
             </div>
           </section>
 
@@ -3321,5 +3538,74 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
   color: var(--ld-muted);
   text-align: right;
+}
+
+/* ---------- 练习录音 ---------- */
+
+.recording-section {
+  margin-top: var(--ld-space-12);
+  padding-top: var(--ld-space-10);
+  border-top: 1px dashed var(--ld-line);
+}
+
+.recording-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ld-space-10);
+}
+
+.recording-list {
+  max-height: 220px;
+  margin: var(--ld-space-6) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.recording-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ld-space-8);
+  padding: var(--ld-space-6) 0;
+  border-bottom: 1px dashed var(--ld-line);
+}
+
+.recording-row .link-btn {
+  flex: none;
+  margin-top: 0;
+}
+
+.recording-main {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recording-main.is-playing .recording-front {
+  color: var(--ld-accent-dark);
+}
+
+.recording-front {
+  display: block;
+  overflow: hidden;
+  font-size: var(--ld-fs-body-sm);
+  color: var(--ld-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recording-meta {
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-muted);
+}
+
+.recording-audio {
+  width: 100%;
+  margin-top: var(--ld-space-8);
 }
 </style>

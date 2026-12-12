@@ -30,6 +30,11 @@ export async function downloadAsrModel(): Promise<AsrModelStatus> {
   return invoke<AsrModelStatus>('asr_model_download');
 }
 
+export async function cancelAsrModelDownload(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke('asr_model_cancel_download');
+}
+
 export async function deleteAsrModel(): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke('asr_model_delete');
@@ -45,6 +50,11 @@ export async function downloadAsrStream(): Promise<AsrModelStatus> {
     throw new Error(t('review.aiCoachDesktopOnly'));
   }
   return invoke<AsrModelStatus>('asr_stream_download');
+}
+
+export async function cancelAsrStreamDownload(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke('asr_stream_cancel_download');
 }
 
 export async function deleteAsrStream(): Promise<void> {
@@ -64,19 +74,47 @@ export async function startAsrStream(): Promise<number> {
 }
 
 let streamPromise: Promise<number> | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+/** 流式服务空闲多久后自动退出，避免模型常驻吃内存。 */
+const STREAM_IDLE_MS = 10 * 60 * 1000;
+
+function scheduleIdleStop(): void {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    void stopAsrStream();
+  }, STREAM_IDLE_MS);
+}
+
+/** 每次连接/结束录音时续期；服务端进程由 Job Object 保证随应用退出。 */
+export function touchAsrStream(): void {
+  if (streamPromise) scheduleIdleStop();
+}
 
 /** 全局复用同一个本地流式服务，跨作答面板/卡片只启动一次。 */
 export function ensureAsrStream(): Promise<number> {
   if (!streamPromise) {
-    streamPromise = startAsrStream().catch((error) => {
-      streamPromise = null;
-      throw error;
-    });
+    streamPromise = startAsrStream().then(
+      (port) => {
+        scheduleIdleStop();
+        return port;
+      },
+      (error) => {
+        streamPromise = null;
+        throw error;
+      },
+    );
+  } else {
+    scheduleIdleStop();
   }
   return streamPromise;
 }
 
 export async function stopAsrStream(): Promise<void> {
+  if (idleTimer) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
   streamPromise = null;
   if (!isTauriRuntime()) return;
   await invoke('asr_stream_stop');

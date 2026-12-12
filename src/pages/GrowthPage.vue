@@ -272,6 +272,40 @@ onMounted(() => {
                   tone="accent-2"
                 />
               </section>
+
+              <section v-if="data.practice.total > 0" class="panel">
+                <div class="panel-title">{{ t('growth.spokenPractice') }}</div>
+                <div class="practice-stats">
+                  <div class="level-stat">
+                    <div class="level-stat-num">{{ data.practice.total }}</div>
+                    <div class="level-stat-label">
+                      {{ t('growth.practiceAttempts') }}
+                    </div>
+                  </div>
+                  <div class="level-stat">
+                    <div class="level-stat-num">{{ data.practice.cards }}</div>
+                    <div class="level-stat-label">
+                      {{ t('growth.practiceCards') }}
+                    </div>
+                  </div>
+                  <div class="level-stat">
+                    <div class="level-stat-num">
+                      {{ data.practice.avgChars }}
+                    </div>
+                    <div class="level-stat-label">
+                      {{ t('growth.practiceAvgChars') }}
+                    </div>
+                  </div>
+                  <div class="level-stat">
+                    <div class="level-stat-num">
+                      {{ data.practice.streak }}
+                    </div>
+                    <div class="level-stat-label">
+                      {{ t('growth.practiceStreak') }}
+                    </div>
+                  </div>
+                </div>
+              </section>
             </div>
           </aside>
         </div>
@@ -363,6 +397,14 @@ onMounted(() => {
 .level-stat {
   padding: var(--ld-space-10) var(--ld-space-12);
   background-color: var(--ld-surface);
+}
+
+.practice-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  margin-top: var(--ld-space-10);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
 .level-stat-num {

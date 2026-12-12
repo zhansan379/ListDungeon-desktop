@@ -12,11 +12,17 @@ use base64::Engine;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use crate::download::download_verified;
+use crate::download::{download_verified, CancelToken, DownloadHub};
+
+const DOWNLOAD_KEY: &str = "asr-model";
 
 const SIDECAR_ARCHIVE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.9/sherpa-onnx-v1.12.9-win-x64-shared.tar.bz2";
+/// 国内网络访问 GitHub/HuggingFace 常失败；镜像只做兜底，仍按 SHA-256 校验。
+const SIDECAR_MIRROR: &str = "https://ghproxy.net/https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.9/sherpa-onnx-v1.12.9-win-x64-shared.tar.bz2";
 const MODEL_URL: &str = "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx";
+const MODEL_MIRROR: &str = "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx";
 const TOKENS_URL: &str = "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/tokens.txt";
+const TOKENS_MIRROR: &str = "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/tokens.txt";
 
 const ARCHIVE_SHA256: &str =
     "57a0dff63c468ed067c6ffd1a9c9b6f66f4cf73304d44b5f17518010ce2e0977";
@@ -83,8 +89,23 @@ pub fn asr_model_status(app: AppHandle) -> Result<AsrModelStatus, String> {
 }
 
 #[tauri::command]
-pub async fn asr_model_download(app: AppHandle) -> Result<AsrModelStatus, String> {
-    let dir = model_dir(&app)?;
+pub async fn asr_model_download(
+    app: AppHandle,
+    hub: tauri::State<'_, DownloadHub>,
+) -> Result<AsrModelStatus, String> {
+    let token = hub.begin(DOWNLOAD_KEY);
+    let result = run_download(&app, &token).await;
+    hub.finish(&token);
+    result
+}
+
+#[tauri::command]
+pub fn asr_model_cancel_download(hub: tauri::State<DownloadHub>) {
+    hub.cancel(DOWNLOAD_KEY);
+}
+
+async fn run_download(app: &AppHandle, token: &CancelToken) -> Result<AsrModelStatus, String> {
+    let dir = model_dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|error| format!("ASR_DIR_FAILED: {error}"))?;
     if is_installed(&dir) {
         return Ok(status_of(&dir));
@@ -98,36 +119,39 @@ pub async fn asr_model_download(app: AppHandle) -> Result<AsrModelStatus, String
 
     let archive = dir.join("sherpa-onnx-sidecar.tar.bz2");
     download_verified(
-        &app,
+        app,
         &client,
-        SIDECAR_ARCHIVE,
+        &[SIDECAR_ARCHIVE, SIDECAR_MIRROR],
         &archive,
         "sidecar",
         ARCHIVE_SHA256,
         "asr-model-progress",
+        token,
     )
     .await?;
     extract_sidecar(&archive, &dir)?;
     let _ = std::fs::remove_file(&archive);
 
     download_verified(
-        &app,
+        app,
         &client,
-        MODEL_URL,
+        &[MODEL_URL, MODEL_MIRROR],
         &dir.join(MODEL_NAME),
         "model",
         MODEL_SHA256,
         "asr-model-progress",
+        token,
     )
     .await?;
     download_verified(
-        &app,
+        app,
         &client,
-        TOKENS_URL,
+        &[TOKENS_URL, TOKENS_MIRROR],
         &dir.join(TOKENS_NAME),
         "tokens",
         TOKENS_SHA256,
         "asr-model-progress",
+        token,
     )
     .await?;
 
@@ -135,7 +159,11 @@ pub async fn asr_model_download(app: AppHandle) -> Result<AsrModelStatus, String
 }
 
 #[tauri::command]
-pub fn asr_model_delete(app: AppHandle) -> Result<(), String> {
+pub fn asr_model_delete(
+    app: AppHandle,
+    hub: tauri::State<DownloadHub>,
+) -> Result<(), String> {
+    hub.cancel(DOWNLOAD_KEY);
     let dir = model_dir(&app)?;
     if dir.exists() {
         std::fs::remove_dir_all(&dir).map_err(|error| format!("ASR_DELETE_FAILED: {error}"))?;

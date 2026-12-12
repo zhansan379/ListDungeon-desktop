@@ -52,6 +52,11 @@ const growth = {
   legendMine: '我的记忆',
   legendEbbinghaus: '艾宾浩斯',
   studyChartAria: '学习节奏，可用左右方向键切换日期',
+  spokenPractice: '口述练习',
+  practiceAttempts: '练习次数',
+  practiceCards: '练过卡片',
+  practiceAvgChars: '平均字数',
+  practiceStreak: '连续练习',
 };
 
 export default growth;

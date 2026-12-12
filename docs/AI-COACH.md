@@ -104,13 +104,22 @@
 | 位置 | 职责 |
 | --- | --- |
 | `src/platform/features.ts` | `aiCoachEnabled` 开关，默认关 |
-| `src/platform/aiCoachPrefs.ts` | OpenAI 兼容配置，只落本机 localStorage |
+| `src/platform/aiCoachPrefs.ts` | OpenAI 兼容配置；API Key 密文只落本机 localStorage |
+| `src/platform/aiUsage.ts` | 每日聊天 / 云端识别额度 |
+| `src/platform/recordings.ts` | 练习录音 IndexedDB、导出与清理 |
 | `src/domain/expression/coachPrompt.ts` | Prompt 组装、JSON 解析与校验 |
-| `src/platform/aiClient.ts` | Tauri invoke 封装：`ai_chat`（流式与转写留给 P1） |
+| `src/platform/aiClient.ts` | Tauri invoke 封装：`ai_chat`、云端转写、纠正 |
+| `src/platform/asr.ts` | 本地模型状态、流式服务单例与空闲回收 |
 | `src/stores/coach.ts` | 草稿、转写、点评状态、按 hash 缓存、取消 |
+| `src/data/services/answerAttemptService.ts` | 口述历史表读写与裁剪 |
 | `src/components/review/CoachPrompt.vue` | 卡片内的作答入口与输入抽屉 |
 | `src/components/review/CoachPanel.vue` | 右侧点评面板 |
 | `src-tauri/src/ai_client.rs` | 复用 reqwest：Chat Completions、超时与错误映射 |
+| `src-tauri/src/asr_local.rs` | 本地整段识别 sidecar 与模型下载 |
+| `src-tauri/src/asr_stream.rs` | 流式服务进程、Job Object、模型下载 |
+| `src-tauri/src/download.rs` | 断点续传、校验、取消与镜像回退 |
+| `src-tauri/src/secret.rs` | Windows DPAPI 加解密 API Key |
+| `src-tauri/src/recording.rs` | 系统保存对话框导出 WAV |
 
 - Key 每次请求由前端传入 Rust，不在后端落盘。
 - P0 先走非流式请求 + 固定高度骨架，网络稳定后再补 SSE 流式。
@@ -132,7 +141,7 @@
 - WebView2 `getUserMedia` 已验证可用：Realtek 麦克风、48k 单声道、无额外权限拦截。
 - 作答栏内录音：`ScriptProcessor` 采集 → 重采样 16k 单声道 → WAV → Rust `ai_transcribe`。
 - 走 DeepSeek `POST /v1/tools/asr`，multipart `file`，复用同一把 Key；返回 `{text}`。
-- 单次上限 60 秒；实测 7.8 秒中文音频约 1.1 秒返回，转写正确。
+- 单次上限 120 秒；实测 7.8 秒中文音频约 1.1 秒返回，转写正确。
 
 ### 本地整段（已落地，sidecar）
 
@@ -150,6 +159,9 @@
 - 录音时前端把 16k float32 PCM 持续推到 `ws://127.0.0.1:{port}`，服务端返回累计文本；作答框下方实时显示预览，新增字符用浅色底标出。
 - 停止时发送 `Done`，用最终文本追加到草稿。
 - 流式服务为全局单例：首次打开作答栏时启动，之后跨卡片/跨面板复用；切换走流式模式、删除模型或退出应用时停止。
+- 流式服务进程加入 Windows Job Object（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`），应用崩溃或被结束时会一并退出，不会残留后台服务。
+- 前端空闲 10 分钟自动停止流式服务（`touchAsrStream` 在连接和结束时续期），下次录音再按需启动。
+- 录音超过 6 秒静音自动停止；单段上限 120 秒，避免长答一直占用识别。
 - 停止后提供「纠正识别」：把题目、参考答案和转写交给模型修同音字/错字，保留口语风格，替换最后一段转写。
 - 实测：边说边出字，最终文本正确；首轮 7.8 秒音频约 3.6 秒完成；全局复用后再次录音无需重启模型。
 - DeepSeek 云端不支持流式，因此流式只走本地。
@@ -159,7 +171,14 @@
 - 下载前检查 `.part`，用 HTTP Range 断点续传；服务端返回 200 时从头下载，返回 416 时丢弃半包重来。
 - 完成后计算 SHA-256 并与内置哈希比对；不匹配时删除 `.part` 并报错。
 - sidecar 压缩包、离线模型 / tokens、流式 encoder / decoder / tokens 全部校验。
-- 目前还不支持中途取消下载。
+- 每个镜像失败后自动重试一次；HuggingFace 资源带 `hf-mirror.com` 兜底，GitHub Release 带 `ghproxy.net` 兜底，仍以 SHA-256 为准。
+- 设置页下载中可随时取消；取消只停止传输并保留 `.part`，下次继续续传。
+
+### 练习录音
+
+- 设置里可开启「保存练习录音」；每次口述生成的 16k WAV 存入 IndexedDB，最多保留 100 条。
+- 设置页列出最近录音，可回放、单条导出 WAV、删除单条或「清除全部录音」；导出走系统保存对话框。
+- 录音属于纯本地数据，不进备份、不进 WebDAV；关闭开关后不再新增，已有录音保留到手动清除。
 
 ### 共同行为
 
@@ -169,10 +188,12 @@
 
 ## 数据与隐私
 
-- P0 不建表：草稿和最近点评放 `localStorage` / IndexedDB，避免桌面与移动端 schema 再次分叉。
-- P2 做成长曲线时两端一起加 `answer_attempt` 表并同步。
+- 草稿和最近点评放 `localStorage` / IndexedDB，避免桌面与移动端 schema 再次分叉。
+- 桌面 schema v29 新增本机表 `answer_attempt`（口述历史），只用于成长页统计，不进备份 / 同步；移动端升级到 v29 后可选择接入。
 - API Key、模型文件都不进备份、不进 WebDAV，和现有凭据策略一致。
+- API Key 在桌面端用 Windows DPAPI（当前用户）加密后落 localStorage；换用户或换机器无法解密，需要重新填写。
 - 首次开启时明确告知：题目、参考答案、你的回答会发送到所配置的服务商。
+- 首次云端录音前单独提示：录音原文件会上传到 DeepSeek；不想上传可改用本地模型。
 - 使用云端语音时，录音会发送到 DeepSeek 的 ASR 接口；本地模型不经过网络。
 - 点评定位为「教练建议」，允许用户忽略，不自动修改 FSRS 评分。
 
@@ -183,12 +204,14 @@
 - 换卡、离开页面立即取消。
 - 网络失败保留已输入内容，提供重试；JSON 解析失败给出可读提示。
 - 未配置 AI 时，只显示「未配置 / 去设置」，不请求也不占位。
+- 每日调用上限（默认 200，设置页可改）：聊天与云端语音识别共用额度，达到上限当天停止请求，本地模型不受影响。
+- 达到上限时面板给出明确提示，已缓存点评仍可查看。
 
 ## 风险
 
 - **幻觉**：技术类卡片可能把模型知识当标准；用「以卡片答案为基准」约束，结论只做提醒，不自动评分。
 - **ASR 错字**：转写可编辑，错字不进入评分归因。
-- **成本失控**：缓存 + 手动取消，必要时可加每日次数上限。
+- **成本失控**：缓存 + 手动取消 + 每日调用上限，三层兜底。
 - **长答案**：截断并注明，避免静默丢内容。
 
 ## 分期与验收
@@ -207,11 +230,12 @@
 - 流式服务全局复用，跨卡片不重复加载模型
 - 流式文本高亮新增字符，支持手动「纠正识别」
 - 设置页可切换云端 / 本地整段 / 本地流式，模型可删除
-- 剩余：下载中途取消
+- 下载中可取消，失败自动重试并回退镜像
+- 保存练习录音，可回放、导出、清除
 
 ### P2 成长与校准
 
-- 作答记录接入成长页：复述次数、改写长度、使用频率
+- 作答记录接入成长页：复述次数、练过卡片、平均字数、连续练习
 - 覆盖度、遗漏率、自评校准需要重新引入结构化分析字段，暂缓
 
 ## 待办
@@ -225,5 +249,9 @@
 - [x] 本地流式语音（websocket server + streaming paraformer）
 - [x] 流式服务全局复用 + 文本高亮 + 纠正识别
 - [x] 模型下载断点续传 + SHA-256 校验
-- [ ] 下载中途取消（P1）
-- [ ] 成长页接入（P2）
+- [x] 下载中途取消 + 镜像回退（P1）
+- [x] 流式服务 Job Object + 空闲超时 + 静音自动停止
+- [x] 练习录音保存 / 回放 / 导出 WAV / 全部清除
+- [x] 成长页接入口述练习统计（P2）
+- [x] 每日调用上限、云端录音提示、API Key DPAPI 加密
+- [x] 自动化测试：coach store、调用额度、口述历史与成长统计

@@ -1,12 +1,17 @@
 import { computed, reactive } from 'vue';
 import { storage } from './storage';
+import { decryptSecret, encryptSecret } from './secret';
+import { isTauriRuntime } from './env';
 
 /**
  * AI 复述教练的 OpenAI 兼容服务配置。
- * API Key 只落本机 localStorage：不进备份、不进 WebDAV，换设备需要重新填。
+ * API Key 不进备份、不进 WebDAV；桌面端用 Windows DPAPI 加密后再落 localStorage，
+ * 换设备需要重新填。浏览器开发模式没有 DPAPI，退化为明文（仅本地调试用）。
  */
 const AI_COACH_KEY = 'listdungeon.aiCoach';
 const AI_COACH_NOTICE_KEY = 'listdungeon.aiCoachNotice';
+const AI_COACH_AUDIO_NOTICE_KEY = 'listdungeon.aiCoachAudioNotice';
+const AI_COACH_SECRET_KEY = 'listdungeon.aiCoachKey';
 
 export type AsrProvider = 'cloud' | 'local' | 'local-stream';
 
@@ -15,19 +20,35 @@ export interface AiCoachPrefs {
   endpoint: string;
   model: string;
   apiKey: string;
-  /** 语音识别走 DeepSeek 云端还是本地 sherpa-onnx */
+  /** 语音识别走 DeepSeek 云端、本地整段还是本地流式 */
   asrProvider: AsrProvider;
+  /** 是否把每次录音保存在本机，便于反复回听 */
+  saveRecordings: boolean;
+  /** 每天最多调用多少次（聊天 + 语音识别合计） */
+  dailyRequestCap: number;
 }
+
+export const DEFAULT_DAILY_CAP = 200;
+const MIN_DAILY_CAP = 1;
+const MAX_DAILY_CAP = 9999;
 
 const DEFAULTS: AiCoachPrefs = {
   endpoint: 'https://api.deepseek.com',
   model: 'deepseek-flash',
   apiKey: '',
   asrProvider: 'cloud',
+  saveRecordings: false,
+  dailyRequestCap: DEFAULT_DAILY_CAP,
 };
 
 function textOf(value: unknown, fallback: string): string {
   return typeof value === 'string' ? value : fallback;
+}
+
+function clampCap(value: unknown): number {
+  const number = Math.round(Number(value));
+  if (!Number.isFinite(number)) return DEFAULT_DAILY_CAP;
+  return Math.min(MAX_DAILY_CAP, Math.max(MIN_DAILY_CAP, number));
 }
 
 function readPrefs(): AiCoachPrefs {
@@ -42,6 +63,8 @@ function readPrefs(): AiCoachPrefs {
         : saved.asrProvider === 'local-stream'
           ? 'local-stream'
           : 'cloud',
+    saveRecordings: saved.saveRecordings === true,
+    dailyRequestCap: clampCap(saved.dailyRequestCap),
   };
 }
 
@@ -55,24 +78,86 @@ export const aiCoachConfigured = computed(
     aiCoachPrefs.apiKey.trim() !== '',
 );
 
+function plainPrefs(includeKey: boolean): Record<string, unknown> {
+  return {
+    endpoint: aiCoachPrefs.endpoint,
+    model: aiCoachPrefs.model,
+    apiKey: includeKey ? aiCoachPrefs.apiKey : '',
+    asrProvider: aiCoachPrefs.asrProvider,
+    saveRecordings: aiCoachPrefs.saveRecordings,
+    dailyRequestCap: aiCoachPrefs.dailyRequestCap,
+  };
+}
+
+let keyWriteSeq = 0;
+
+async function persistApiKey(key: string): Promise<void> {
+  const seq = ++keyWriteSeq;
+  if (!isTauriRuntime()) return;
+  if (key === '') {
+    storage.remove(AI_COACH_SECRET_KEY);
+    return;
+  }
+  try {
+    const cipher = await encryptSecret(key);
+    if (seq !== keyWriteSeq || cipher === '') return;
+    storage.set(AI_COACH_SECRET_KEY, cipher);
+  } catch {
+    // 系统凭据不可用时保留旧密文，避免一次失败把可用的 Key 清掉。
+  }
+}
+
+/** 系统凭据加密只在桌面端可用；启动时把密文解回内存。 */
+let hydratePromise: Promise<void> | null = null;
+
+export function initAiCoachKey(): Promise<void> {
+  if (hydratePromise) return hydratePromise;
+  hydratePromise = (async () => {
+    if (!isTauriRuntime()) return;
+    const cipher = storage.get(AI_COACH_SECRET_KEY);
+    if (!cipher) {
+      // 旧版本明文存储：迁移到 DPAPI 并清掉明文。
+      if (aiCoachPrefs.apiKey) {
+        storage.setJson(AI_COACH_KEY, plainPrefs(false));
+        await persistApiKey(aiCoachPrefs.apiKey);
+      }
+      return;
+    }
+    try {
+      const key = await decryptSecret(cipher);
+      if (key && !aiCoachPrefs.apiKey) aiCoachPrefs.apiKey = key;
+    } catch {
+      // 换用户或系统凭据损坏时，保留已加载的明文（如果有），否则重新填写。
+    }
+  })();
+  return hydratePromise;
+}
+
 /** 输入框失焦或回车时调用，避免每次按键都写 localStorage。 */
 export function saveAiCoachPrefs(): void {
   aiCoachPrefs.endpoint = aiCoachPrefs.endpoint.trim();
   aiCoachPrefs.model = aiCoachPrefs.model.trim();
   aiCoachPrefs.apiKey = aiCoachPrefs.apiKey.trim();
-  storage.setJson(AI_COACH_KEY, {
-    endpoint: aiCoachPrefs.endpoint,
-    model: aiCoachPrefs.model,
-    apiKey: aiCoachPrefs.apiKey,
-    asrProvider: aiCoachPrefs.asrProvider,
-  });
+  aiCoachPrefs.dailyRequestCap = clampCap(aiCoachPrefs.dailyRequestCap);
+  const desktop = isTauriRuntime();
+  storage.setJson(AI_COACH_KEY, plainPrefs(!desktop));
+  if (desktop) void persistApiKey(aiCoachPrefs.apiKey);
 }
 
-/** 数据外发说明只提示一次，之后开关切换不再打断。 */
+/** AI 数据外发说明只提示一次，之后开关切换不再打断。 */
 export function aiCoachNoticeAcknowledged(): boolean {
   return storage.get(AI_COACH_NOTICE_KEY) === '1';
 }
 
 export function acknowledgeAiCoachNotice(): void {
   storage.set(AI_COACH_NOTICE_KEY, '1');
+}
+
+/** 云端语音识别单独提示一次：录音原文件会上传，而不只是转写文本。 */
+export function aiCoachAudioNoticeAcknowledged(): boolean {
+  return storage.get(AI_COACH_AUDIO_NOTICE_KEY) === '1';
+}
+
+export function acknowledgeAiCoachAudioNotice(): void {
+  storage.set(AI_COACH_AUDIO_NOTICE_KEY, '1');
 }

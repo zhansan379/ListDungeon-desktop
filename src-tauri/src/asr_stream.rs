@@ -10,12 +10,19 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use crate::download::download_verified;
+use crate::download::{download_verified, CancelToken, DownloadHub};
+
+const DOWNLOAD_KEY: &str = "asr-stream";
 
 const ARCHIVE_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.9/sherpa-onnx-v1.12.9-win-x64-shared.tar.bz2";
+/// 国内访问 GitHub Release 经常超时；镜像只做兜底，文件仍按 SHA-256 校验。
+const ARCHIVE_MIRROR: &str = "https://ghproxy.net/https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.9/sherpa-onnx-v1.12.9-win-x64-shared.tar.bz2";
 const ENCODER_URL: &str = "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en/resolve/main/encoder.int8.onnx";
+const ENCODER_MIRROR: &str = "https://hf-mirror.com/csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en/resolve/main/encoder.int8.onnx";
 const DECODER_URL: &str = "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en/resolve/main/decoder.int8.onnx";
+const DECODER_MIRROR: &str = "https://hf-mirror.com/csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en/resolve/main/decoder.int8.onnx";
 const TOKENS_URL: &str = "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en/resolve/main/tokens.txt";
+const TOKENS_MIRROR: &str = "https://hf-mirror.com/csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en/resolve/main/tokens.txt";
 
 const ARCHIVE_SHA256: &str =
     "57a0dff63c468ed067c6ffd1a9c9b6f66f4cf73304d44b5f17518010ce2e0977";
@@ -40,6 +47,8 @@ const DLLS: [&str; 4] = [
 #[derive(Default)]
 pub struct StreamState {
     child: Mutex<Option<Child>>,
+    /// 进程加入 Job 后，应用退出（含崩溃）时由系统一并结束服务进程。
+    job: Mutex<Option<WinJob>>,
 }
 
 impl Drop for StreamState {
@@ -51,6 +60,78 @@ impl Drop for StreamState {
             }
         }
     }
+}
+
+#[cfg(windows)]
+struct WinJob(windows::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+unsafe impl Send for WinJob {}
+
+#[cfg(windows)]
+impl WinJob {
+    fn create() -> Option<Self> {
+        use windows::Win32::System::JobObjects::{
+            CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        };
+        use windows::core::PCWSTR;
+
+        let handle = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.ok()?;
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+        let configured = unsafe {
+            SetInformationJobObject(
+                handle,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const core::ffi::c_void,
+                size,
+            )
+        }
+        .is_ok();
+        if !configured {
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(handle) };
+            return None;
+        }
+        Some(Self(handle))
+    }
+
+    /// 把 sidecar 进程放进 Job：句柄随应用关闭时自动 kill，避免残留服务。
+    fn assign(&self, pid: u32) {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::JobObjects::AssignProcessToJobObject;
+        use windows::Win32::System::Threading::{
+            OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+        };
+
+        let Ok(process) = (unsafe {
+            OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid)
+        }) else {
+            return;
+        };
+        let _ = unsafe { AssignProcessToJobObject(self.0, process) };
+        let _ = unsafe { CloseHandle(process) };
+    }
+}
+
+#[cfg(windows)]
+impl Drop for WinJob {
+    fn drop(&mut self) {
+        let _ = unsafe { windows::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
+#[cfg(not(windows))]
+struct WinJob;
+
+#[cfg(not(windows))]
+impl WinJob {
+    fn create() -> Option<Self> {
+        None
+    }
+
+    fn assign(&self, _pid: u32) {}
 }
 
 #[derive(Serialize)]
@@ -101,8 +182,23 @@ pub fn asr_stream_status(app: AppHandle) -> Result<StreamModelStatus, String> {
 }
 
 #[tauri::command]
-pub async fn asr_stream_download(app: AppHandle) -> Result<StreamModelStatus, String> {
-    let dir = model_dir(&app)?;
+pub async fn asr_stream_download(
+    app: AppHandle,
+    hub: tauri::State<'_, DownloadHub>,
+) -> Result<StreamModelStatus, String> {
+    let token = hub.begin(DOWNLOAD_KEY);
+    let result = run_download(&app, &token).await;
+    hub.finish(&token);
+    result
+}
+
+#[tauri::command]
+pub fn asr_stream_cancel_download(hub: tauri::State<'_, DownloadHub>) {
+    hub.cancel(DOWNLOAD_KEY);
+}
+
+async fn run_download(app: &AppHandle, token: &CancelToken) -> Result<StreamModelStatus, String> {
+    let dir = model_dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|error| format!("ASR_DIR_FAILED: {error}"))?;
     if is_installed(&dir) {
         return Ok(status_of(&dir));
@@ -117,13 +213,14 @@ pub async fn asr_stream_download(app: AppHandle) -> Result<StreamModelStatus, St
     if !sidecar_installed(&dir) {
         let archive = dir.join("sherpa-onnx-stream.tar.bz2");
         download_verified(
-            &app,
+            app,
             &client,
-            ARCHIVE_URL,
+            &[ARCHIVE_URL, ARCHIVE_MIRROR],
             &archive,
             "sidecar",
             ARCHIVE_SHA256,
             "asr-stream-progress",
+            token,
         )
         .await?;
         extract_sidecar(&archive, &dir)?;
@@ -131,33 +228,36 @@ pub async fn asr_stream_download(app: AppHandle) -> Result<StreamModelStatus, St
     }
 
     download_verified(
-        &app,
+        app,
         &client,
-        ENCODER_URL,
+        &[ENCODER_URL, ENCODER_MIRROR],
         &dir.join(ENCODER_NAME),
         "encoder",
         ENCODER_SHA256,
         "asr-stream-progress",
+        token,
     )
     .await?;
     download_verified(
-        &app,
+        app,
         &client,
-        DECODER_URL,
+        &[DECODER_URL, DECODER_MIRROR],
         &dir.join(DECODER_NAME),
         "decoder",
         DECODER_SHA256,
         "asr-stream-progress",
+        token,
     )
     .await?;
     download_verified(
-        &app,
+        app,
         &client,
-        TOKENS_URL,
+        &[TOKENS_URL, TOKENS_MIRROR],
         &dir.join(TOKENS_NAME),
         "tokens",
         TOKENS_SHA256,
         "asr-stream-progress",
+        token,
     )
     .await?;
 
@@ -168,7 +268,9 @@ pub async fn asr_stream_download(app: AppHandle) -> Result<StreamModelStatus, St
 pub fn asr_stream_delete(
     app: AppHandle,
     state: tauri::State<StreamState>,
+    hub: tauri::State<DownloadHub>,
 ) -> Result<(), String> {
+    hub.cancel(DOWNLOAD_KEY);
     stop_stream(&state);
     let dir = model_dir(&app)?;
     if dir.exists() {
@@ -224,12 +326,21 @@ pub fn asr_stream_start(
     let child = command
         .spawn()
         .map_err(|error| format!("ASR_SERVER_START: {error}"))?;
+    let pid = child.id();
     {
         let mut slot = state
             .child
             .lock()
             .map_err(|_| "ASR_SERVER_LOCK: poisoned".to_string())?;
         *slot = Some(child);
+    }
+    if let Ok(mut slot) = state.job.lock() {
+        if slot.is_none() {
+            *slot = WinJob::create();
+        }
+        if let Some(job) = slot.as_ref() {
+            job.assign(pid);
+        }
     }
 
     for _ in 0..200 {
