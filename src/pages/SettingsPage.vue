@@ -11,9 +11,29 @@ import {
   type FocusMusicKind,
 } from '@/stores/personalization';
 import { useSettingsStore } from '@/stores/settings';
+import { useCoachStore } from '@/stores/coach';
 import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
 import { useFeatureFlags } from '@/platform/features';
+import {
+  acknowledgeAiCoachNotice,
+  aiCoachConfigured,
+  aiCoachNoticeAcknowledged,
+  aiCoachPrefs,
+  saveAiCoachPrefs,
+} from '@/platform/aiCoachPrefs';
+import { aiChat } from '@/platform/aiClient';
 import { previewMusic, stopPreviewMusic } from '@/platform/focusAudio';
+import { copyText } from '@/platform/clipboard';
+import {
+  deleteAsrModel,
+  deleteAsrStream,
+  downloadAsrModel,
+  downloadAsrStream,
+  getAsrModelStatus,
+  getAsrStreamStatus,
+  resetAsrStream,
+} from '@/platform/asr';
+import { listen } from '@tauri-apps/api/event';
 import { useMottoStore, type MottoItem } from '@/stores/motto';
 import {
   DEFAULT_AI_API_PORT,
@@ -118,8 +138,10 @@ const { isAdventure, setAdventure } = useUiMode();
 const theme = useThemeStore();
 const personalization = usePersonalizationStore();
 const settingsStore = useSettingsStore();
+const coachStore = useCoachStore();
 const questView = useQuestViewPrefsStore();
-const { notesEnabled, setNotesEnabled } = useFeatureFlags();
+const { notesEnabled, setNotesEnabled, aiCoachEnabled, setAiCoachEnabled } =
+  useFeatureFlags();
 const mottoStore = useMottoStore();
 const questStore = useQuestStore();
 const { items: mottoItems, customized: mottoCustomized } =
@@ -252,6 +274,213 @@ const aiApiStatus = ref<AiApiRuntimeStatus>({
   error: '',
 });
 const aiApiBusy = ref(false);
+const aiCoachBusy = ref(false);
+
+const asrModel = reactive({
+  installed: false,
+  size: 0,
+  busy: false,
+  percent: 0,
+});
+const streamModel = reactive({
+  installed: false,
+  size: 0,
+  busy: false,
+  percent: 0,
+});
+let unlistenAsr: (() => void) | null = null;
+let unlistenStream: (() => void) | null = null;
+
+onMounted(async () => {
+  void refreshAsrModel();
+  void refreshStreamModel();
+  try {
+    unlistenAsr = await listen<{ downloaded: number; total: number }>(
+      'asr-model-progress',
+      (event) => {
+        const { downloaded, total } = event.payload;
+        if (total > 0) {
+          asrModel.percent = Math.round((downloaded / total) * 100);
+        }
+      },
+    );
+    unlistenStream = await listen<{ downloaded: number; total: number }>(
+      'asr-stream-progress',
+      (event) => {
+        const { downloaded, total } = event.payload;
+        if (total > 0) {
+          streamModel.percent = Math.round((downloaded / total) * 100);
+        }
+      },
+    );
+  } catch {
+    // 浏览器预览没有 Tauri 事件
+  }
+});
+
+onUnmounted(() => {
+  unlistenAsr?.();
+  unlistenAsr = null;
+  unlistenStream?.();
+  unlistenStream = null;
+});
+
+async function refreshAsrModel(): Promise<void> {
+  try {
+    const status = await getAsrModelStatus();
+    asrModel.installed = status.installed;
+    asrModel.size = status.size;
+  } catch {
+    asrModel.installed = false;
+  }
+}
+
+async function refreshStreamModel(): Promise<void> {
+  try {
+    const status = await getAsrStreamStatus();
+    streamModel.installed = status.installed;
+    streamModel.size = status.size;
+  } catch {
+    streamModel.installed = false;
+  }
+}
+
+function onAsrProviderChange(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value;
+  const next =
+    value === 'local'
+      ? 'local'
+      : value === 'local-stream'
+        ? 'local-stream'
+        : 'cloud';
+  if (next !== 'local-stream' && aiCoachPrefs.asrProvider === 'local-stream') {
+    void resetAsrStream();
+  }
+  aiCoachPrefs.asrProvider = next;
+  saveAiCoachPrefs();
+}
+
+async function startAsrDownload(): Promise<void> {
+  if (asrModel.busy) return;
+  asrModel.busy = true;
+  asrModel.percent = 0;
+  try {
+    const status = await downloadAsrModel();
+    asrModel.installed = status.installed;
+    asrModel.size = status.size;
+    showToast(t('settings.asrDownloaded'));
+  } catch (error) {
+    showToast(t('settings.asrDownloadFailed', { error: messageOf(error) }));
+  } finally {
+    asrModel.busy = false;
+  }
+}
+
+async function removeAsrModel(): Promise<void> {
+  const ok = await confirmModal({
+    title: t('settings.asrDeleteTitle'),
+    content: t('settings.asrDeleteBody'),
+    confirmText: t('settings.asrDeleteConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await deleteAsrModel();
+    await refreshAsrModel();
+    showToast(t('settings.asrDeleted'));
+  } catch (error) {
+    showToast(t('settings.asrDownloadFailed', { error: messageOf(error) }));
+  }
+}
+
+async function startStreamDownload(): Promise<void> {
+  if (streamModel.busy) return;
+  streamModel.busy = true;
+  streamModel.percent = 0;
+  try {
+    const status = await downloadAsrStream();
+    streamModel.installed = status.installed;
+    streamModel.size = status.size;
+    showToast(t('settings.asrStreamDownloaded'));
+  } catch (error) {
+    showToast(t('settings.asrDownloadFailed', { error: messageOf(error) }));
+  } finally {
+    streamModel.busy = false;
+  }
+}
+
+async function removeStreamModel(): Promise<void> {
+  const ok = await confirmModal({
+    title: t('settings.asrStreamDeleteTitle'),
+    content: t('settings.asrStreamDeleteBody'),
+    confirmText: t('settings.asrDeleteConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await deleteAsrStream();
+    await resetAsrStream();
+    await refreshStreamModel();
+    showToast(t('settings.asrStreamDeleted'));
+  } catch (error) {
+    showToast(t('settings.asrDownloadFailed', { error: messageOf(error) }));
+  }
+}
+
+/** 第一次开启时说明数据会发给配置的服务商；取消则不打开开关。 */
+async function toggleAiCoach(): Promise<void> {
+  if (!aiCoachEnabled.value && !aiCoachNoticeAcknowledged()) {
+    const ok = await confirmModal({
+      title: t('settings.aiCoachEnableTitle'),
+      content: t('settings.aiCoachEnableBody'),
+      confirmText: t('settings.aiCoachEnableConfirm'),
+    });
+    if (!ok) return;
+    acknowledgeAiCoachNotice();
+  }
+  setAiCoachEnabled(!aiCoachEnabled.value);
+}
+
+async function testAiCoach(): Promise<void> {
+  if (aiCoachBusy.value || !aiCoachConfigured.value) return;
+  saveAiCoachPrefs();
+  aiCoachBusy.value = true;
+  try {
+    const raw = await aiChat({
+      endpoint: aiCoachPrefs.endpoint,
+      model: aiCoachPrefs.model,
+      apiKey: aiCoachPrefs.apiKey,
+      messages: [
+        { role: 'system', content: 'Reply with json only: {"ok":true}' },
+        { role: 'user', content: 'ping' },
+      ],
+      maxTokens: 32,
+      temperature: 0,
+    });
+    const ok = /"ok"\s*:\s*true/i.test(raw);
+    showToast(
+      ok
+        ? t('settings.aiCoachTestOk')
+        : t('settings.aiCoachTestFailed', { error: raw.slice(0, 80) }),
+    );
+  } catch (error) {
+    showToast(t('settings.aiCoachTestFailed', { error: messageOf(error) }));
+  } finally {
+    aiCoachBusy.value = false;
+  }
+}
+
+async function clearAiCoachRecords(): Promise<void> {
+  const ok = await confirmModal({
+    title: t('settings.aiCoachClearTitle'),
+    content: t('settings.aiCoachClearBody'),
+    confirmText: t('settings.aiCoachClearConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  coachStore.clearAll();
+  showToast(t('settings.aiCoachCleared'));
+}
 const plan = reactive({
   newLearned: 0,
   reviewed: 0,
@@ -796,6 +1025,7 @@ async function clearAllData(): Promise<void> {
   try {
     const db = await getDatabase();
     await resetUserData(db);
+    coachStore.clearAll();
     dataMessage.value = t('settings.clearedReloading');
     window.location.reload();
   } catch (errorValue) {
@@ -1152,29 +1382,6 @@ async function applyAiApiPort(): Promise<void> {
     };
   } finally {
     aiApiBusy.value = false;
-  }
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // WebView2 在少数情况下拒绝 Clipboard API，退回选中文本复制。
-  }
-  try {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand('copy');
-    area.remove();
-    return ok;
-  } catch {
-    return false;
   }
 }
 
@@ -1782,6 +1989,182 @@ onUnmounted(() => {
 
             <div v-if="aiApiStatus.error" class="setting-error">
               {{ aiApiStatus.error }}
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">{{ t('settings.aiCoach') }}</div>
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="aiCoachEnabled"
+              @click="toggleAiCoach"
+            >
+              <span class="setting-label">{{
+                t('settings.aiCoachEnabled')
+              }}</span>
+              <span class="setting-switch" :class="{ 'is-on': aiCoachEnabled }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+
+            <div v-if="aiCoachEnabled" class="sync-fields">
+              <label class="sync-field is-wide">
+                <span class="sync-label">{{
+                  t('settings.aiCoachEndpoint')
+                }}</span>
+                <input
+                  v-model="aiCoachPrefs.endpoint"
+                  class="tag-input"
+                  type="url"
+                  spellcheck="false"
+                  autocomplete="off"
+                  @change="saveAiCoachPrefs"
+                  @keydown.enter.prevent="saveAiCoachPrefs"
+                />
+              </label>
+              <label class="sync-field">
+                <span class="sync-label">{{ t('settings.aiCoachModel') }}</span>
+                <input
+                  v-model="aiCoachPrefs.model"
+                  class="tag-input"
+                  type="text"
+                  spellcheck="false"
+                  autocomplete="off"
+                  @change="saveAiCoachPrefs"
+                  @keydown.enter.prevent="saveAiCoachPrefs"
+                />
+              </label>
+              <label class="sync-field">
+                <span class="sync-label">{{ t('settings.aiCoachKey') }}</span>
+                <input
+                  v-model="aiCoachPrefs.apiKey"
+                  class="tag-input"
+                  type="password"
+                  autocomplete="new-password"
+                  @change="saveAiCoachPrefs"
+                  @keydown.enter.prevent="saveAiCoachPrefs"
+                />
+              </label>
+            </div>
+
+            <div v-if="aiCoachEnabled" class="sync-fields">
+              <label class="sync-field is-wide">
+                <span class="sync-label">{{ t('settings.asrProvider') }}</span>
+                <select
+                  :value="aiCoachPrefs.asrProvider"
+                  class="tag-input"
+                  @change="onAsrProviderChange"
+                >
+                  <option value="cloud">{{ t('settings.asrCloud') }}</option>
+                  <option value="local">{{ t('settings.asrLocal') }}</option>
+                  <option value="local-stream">
+                    {{ t('settings.asrLocalStream') }}
+                  </option>
+                </select>
+              </label>
+            </div>
+
+            <template
+              v-if="aiCoachEnabled && aiCoachPrefs.asrProvider === 'local'"
+            >
+              <div class="data-row">
+                <span class="data-row-label">{{ t('settings.asrModel') }}</span>
+                <span class="data-row-value">
+                  {{
+                    asrModel.installed
+                      ? formatBytes(asrModel.size)
+                      : t('settings.asrNotInstalled')
+                  }}
+                </span>
+              </div>
+              <div class="panel-actions">
+                <PixelButton
+                  v-if="!asrModel.installed"
+                  size="sm"
+                  :disabled="asrModel.busy"
+                  @click="startAsrDownload"
+                >
+                  {{
+                    asrModel.busy
+                      ? t('settings.asrDownloading', {
+                          percent: asrModel.percent,
+                        })
+                      : t('settings.asrDownload')
+                  }}
+                </PixelButton>
+                <PixelButton
+                  v-else
+                  size="sm"
+                  variant="ghost"
+                  @click="removeAsrModel"
+                >
+                  {{ t('settings.asrDelete') }}
+                </PixelButton>
+              </div>
+            </template>
+
+            <template
+              v-if="
+                aiCoachEnabled && aiCoachPrefs.asrProvider === 'local-stream'
+              "
+            >
+              <div class="data-row">
+                <span class="data-row-label">{{ t('settings.asrModel') }}</span>
+                <span class="data-row-value">
+                  {{
+                    streamModel.installed
+                      ? formatBytes(streamModel.size)
+                      : t('settings.asrNotInstalled')
+                  }}
+                </span>
+              </div>
+              <div class="panel-actions">
+                <PixelButton
+                  v-if="!streamModel.installed"
+                  size="sm"
+                  :disabled="streamModel.busy"
+                  @click="startStreamDownload"
+                >
+                  {{
+                    streamModel.busy
+                      ? t('settings.asrStreamDownloading', {
+                          percent: streamModel.percent,
+                        })
+                      : t('settings.asrStreamDownload')
+                  }}
+                </PixelButton>
+                <PixelButton
+                  v-else
+                  size="sm"
+                  variant="ghost"
+                  @click="removeStreamModel"
+                >
+                  {{ t('settings.asrStreamDelete') }}
+                </PixelButton>
+              </div>
+            </template>
+
+            <div v-if="aiCoachEnabled" class="panel-actions">
+              <PixelButton
+                size="sm"
+                :disabled="aiCoachBusy || !aiCoachConfigured"
+                @click="testAiCoach"
+              >
+                {{
+                  aiCoachBusy
+                    ? t('settings.aiCoachTesting')
+                    : t('settings.aiCoachTest')
+                }}
+              </PixelButton>
+              <PixelButton
+                size="sm"
+                variant="ghost"
+                @click="clearAiCoachRecords"
+              >
+                {{ t('settings.aiCoachClear') }}
+              </PixelButton>
             </div>
           </section>
 

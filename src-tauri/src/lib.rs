@@ -2,6 +2,10 @@ use base64::Engine;
 use rusqlite::types::Value as SqlValue;
 
 mod ai_api;
+mod ai_client;
+mod asr_local;
+mod asr_stream;
+mod download;
 use rusqlite::Connection;
 use serde_json::{Map, Number, Value};
 use std::collections::HashMap;
@@ -1636,12 +1640,24 @@ pub fn run() {
             }
         })
         .manage(DbState::default())
+        .manage(asr_stream::StreamState::default())
         .manage(ai_api::AiApiState::default())
         .invoke_handler(tauri::generate_handler![
             ai_api::ai_api_start,
             ai_api::ai_api_stop,
             ai_api::ai_api_status,
             ai_api::ai_api_respond,
+            ai_client::ai_chat,
+            ai_client::ai_transcribe,
+            asr_local::asr_model_status,
+            asr_local::asr_model_download,
+            asr_local::asr_model_delete,
+            asr_local::ai_transcribe_local,
+            asr_stream::asr_stream_status,
+            asr_stream::asr_stream_download,
+            asr_stream::asr_stream_delete,
+            asr_stream::asr_stream_start,
+            asr_stream::asr_stream_stop,
             db_exec,
             db_all,
             db_get,

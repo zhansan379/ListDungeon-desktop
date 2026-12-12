@@ -10,10 +10,14 @@ import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import SelectMenu from '@/components/SelectMenu.vue';
 import CardEditorPanel from '@/components/deck/CardEditorPanel.vue';
+import CoachPrompt from '@/components/review/CoachPrompt.vue';
+import CoachPanel from '@/components/review/CoachPanel.vue';
 import { useReviewStore } from '@/stores/review';
 import { useDeckStore } from '@/stores/deck';
+import { useCoachStore, COACH_MIN_ANSWER_CHARS } from '@/stores/coach';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
+import { useFeatureFlags } from '@/platform/features';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
 import { confirmModal } from '@/platform/confirm';
@@ -21,10 +25,12 @@ import type { Rating } from '@/domain/types';
 
 const review = useReviewStore();
 const deckStore = useDeckStore();
+const coach = useCoachStore();
 const router = useRouter();
 const route = useRoute();
 const { t } = useI18n();
 const { labels, showXp } = useUiMode();
+const { aiCoachEnabled } = useFeatureFlags();
 
 const { decks } = storeToRefs(deckStore);
 const {
@@ -56,12 +62,14 @@ const showHelp = ref(false);
 const editorOpen = ref(false);
 const editorEl = ref<HTMLElement | null>(null);
 const contextMenu = ref<{ x: number; y: number } | null>(null);
-const selectedDeck = ref(deckQuery);
+const selectedDeck = ref(deckQuery || review.deckId || '');
 const cardEl = ref<HTMLElement | null>(null);
 
-useDialogFocus(editorOpen, editorEl, () => {
+function closeEditor(): void {
   editorOpen.value = false;
-});
+}
+
+useDialogFocus(editorOpen, editorEl, closeEditor);
 
 /** 右键菜单「编辑卡片」：在弹层里改内容，保存后只替换当前队列里的这张卡。 */
 function openReviewEditor(): void {
@@ -71,7 +79,38 @@ function openReviewEditor(): void {
 
 function onReviewCardSaved(payload: { front: string; back: string }): void {
   review.updateCurrentCard(payload.front, payload.back);
-  editorOpen.value = false;
+  closeEditor();
+}
+
+/** 揭晓且有足够长的作答时，右侧才让出版面给点评，避免空占一列。 */
+const coachVisible = computed(() => {
+  const item = current.value;
+  if (!item || !aiCoachEnabled.value || !revealed.value) return false;
+  return coach.draftOf(item.card.id).trim().length >= COACH_MIN_ANSWER_CHARS;
+});
+
+/** 右侧作答面板是否展开；只有未揭晓时才需要。 */
+const coachInputOpen = computed({
+  get: () => coach.inputOpen,
+  set: (value: boolean) => coach.setInputOpen(value),
+});
+const coachSideVisible = computed(
+  () =>
+    aiCoachEnabled.value &&
+    (coachVisible.value || (!revealed.value && coachInputOpen.value)),
+);
+
+/** 「再说一遍」：收起答案、清掉草稿，并把右侧作答面板重新打开。 */
+function retryCoach(): void {
+  const item = current.value;
+  if (!item) return;
+  coach.clearDraft(item.card.id);
+  review.toggleReveal();
+  coachInputOpen.value = true;
+}
+
+function revealFromCoach(): void {
+  review.reveal();
 }
 
 /** 复习卡右键菜单：编辑、揭晓/收起答案、跳过、标记熟识、移出学习。 */
@@ -194,6 +233,21 @@ function goDecks(): void {
   void router.push('/decks');
 }
 
+const coachPanelRef = ref<{ copyRewrite: () => Promise<void> } | null>(null);
+const coachPromptRef = ref<{ toggleRecording: () => void } | null>(null);
+
+function openCoachInput(): void {
+  if (!aiCoachEnabled.value || revealed.value || busy.value) return;
+  coachInputOpen.value = true;
+}
+
+function submitCoach(): void {
+  if (!coachInputOpen.value || busy.value) return;
+  const item = current.value;
+  if (!item || coach.draftOf(item.card.id).trim() === '') return;
+  revealFromCoach();
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if (editorOpen.value) {
     // 编辑弹层自己用 useDialogFocus 管理 Esc 和 Tab。
@@ -207,31 +261,78 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
   if (!current.value || finished.value) return;
+
   const target = event.target as HTMLElement | null;
-  const onControl = target?.closest(
-    'button, a[href], input, select, textarea, [contenteditable="true"]',
-  );
-  if (!onControl && (event.key === ' ' || event.key === 'Enter')) {
+  // 在输入框里打字时不劫持任何快捷键；Esc 和 Ctrl+Enter 由输入框自己处理。
+  if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
+    return;
+  }
+
+  const key = event.key;
+  const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+
+  if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'm') {
+    if (coachInputOpen.value) {
+      event.preventDefault();
+      coachPromptRef.value?.toggleRecording();
+    }
+    return;
+  }
+
+  if (key === 'Escape') {
+    event.preventDefault();
+    if (coachInputOpen.value) {
+      coachInputOpen.value = false;
+    } else {
+      void router.push('/quests');
+    }
+    return;
+  }
+
+  if ((event.ctrlKey || event.metaKey) && key === 'Enter') {
+    event.preventDefault();
+    submitCoach();
+    return;
+  }
+
+  if (plain && key.toLowerCase() === 'a' && !revealed.value) {
+    event.preventDefault();
+    openCoachInput();
+    return;
+  }
+
+  const onControl = target?.closest('button, a[href]');
+  if (!onControl && (key === ' ' || key === 'Enter')) {
     event.preventDefault();
     review.toggleReveal();
     return;
   }
-  if (event.key === 'Escape') {
+  if (!revealed.value) return;
+
+  if (plain && key.toLowerCase() === 'r' && coachVisible.value) {
     event.preventDefault();
-    void router.push('/quests');
+    if (coach.stateOf(current.value.card.id).status !== 'loading') {
+      retryCoach();
+    }
     return;
   }
-  if (!revealed.value) return;
-  if (event.key === '1') {
+
+  if (plain && key.toLowerCase() === 'c' && coachVisible.value) {
+    event.preventDefault();
+    void coachPanelRef.value?.copyRewrite();
+    return;
+  }
+
+  if (key === '1') {
     event.preventDefault();
     void review.rate('again');
-  } else if (event.key === '2') {
+  } else if (key === '2') {
     event.preventDefault();
     void review.rate('hard');
-  } else if (event.key === '3') {
+  } else if (key === '3') {
     event.preventDefault();
     void review.rate('good');
-  } else if (event.key.toLowerCase() === 's') {
+  } else if (plain && key.toLowerCase() === 's') {
     event.preventDefault();
     review.skip();
   }
@@ -250,7 +351,16 @@ onMounted(() => {
   bound = true;
   // 卡组列表只喂下拉框，别让它挡在复习队列前面。
   void deckStore.loadDecks();
-  void review.start(deckQuery || undefined, nameQuery);
+
+  // 从设置/卡组页回来时接着上一次的进度，不重新抽样队列。
+  const canResume =
+    review.started &&
+    !review.error &&
+    (review.current !== null || review.finished) &&
+    (deckQuery === '' || deckQuery === (review.deckId ?? ''));
+  if (!canResume) {
+    void review.start(deckQuery || undefined, nameQuery);
+  }
 });
 
 onUnmounted(() => {
@@ -397,102 +507,135 @@ onUnmounted(() => {
     </div>
 
     <div v-else-if="current && parsed" class="review-stage">
-      <div class="review-progress">
-        <div class="progress-track">
-          <div
-            class="progress-fill"
-            :style="{ transform: `scaleX(${progressPercent / 100})` }"
-          />
-        </div>
-        <span class="progress-label">{{ progressLabel }}</span>
-        <span v-if="current.isNew" class="chip is-accent">{{
-          t('review.newCardLabel')
-        }}</span>
-        <span v-else class="chip">{{ t('review.reviewed') }}</span>
-      </div>
-
-      <div
-        ref="cardEl"
-        class="review-card"
-        :class="{ 'is-revealed': revealed }"
-        :title="t('review.contextMenuHint')"
-        @click="review.toggleReveal()"
-        @contextmenu.prevent="openContextMenu"
-      >
-        <Transition name="review-swap" mode="out-in">
-          <div :key="current.card.id" class="card-body">
-            <div class="card-face">
-              <div class="card-label">{{ t('review.question') }}</div>
-              <MarkdownBody :html="parsed.questionHtml" />
-              <FlashcardChoiceList
-                v-if="parsed.isChoice"
-                :choices="parsed.choices"
-                :revealed="revealed"
+      <div class="review-body" :class="{ 'has-coach': coachSideVisible }">
+        <div class="review-main">
+          <div class="review-progress">
+            <div class="progress-track">
+              <div
+                class="progress-fill"
+                :style="{ transform: `scaleX(${progressPercent / 100})` }"
               />
             </div>
+            <span class="progress-label">{{ progressLabel }}</span>
+            <span v-if="current.isNew" class="chip is-accent">{{
+              t('review.newCardLabel')
+            }}</span>
+            <span v-else class="chip">{{ t('review.reviewed') }}</span>
+          </div>
 
-            <Transition name="answer">
-              <div v-if="revealed" class="card-answer" aria-live="polite">
-                <div class="card-label">{{ t('review.answer') }}</div>
-                <MarkdownBody :html="parsed.answerHtml" />
+          <div
+            ref="cardEl"
+            class="review-card"
+            :class="{ 'is-revealed': revealed }"
+            :title="t('review.contextMenuHint')"
+            @click="review.toggleReveal()"
+            @contextmenu.prevent="openContextMenu"
+          >
+            <Transition name="review-swap" mode="out-in">
+              <div :key="current.card.id" class="card-body">
+                <div class="card-face">
+                  <div class="card-label">{{ t('review.question') }}</div>
+                  <MarkdownBody :html="parsed.questionHtml" />
+                  <FlashcardChoiceList
+                    v-if="parsed.isChoice"
+                    :choices="parsed.choices"
+                    :revealed="revealed"
+                  />
+                </div>
+
+                <Transition name="answer">
+                  <div v-if="revealed" class="card-answer" aria-live="polite">
+                    <div class="card-label">{{ t('review.answer') }}</div>
+                    <MarkdownBody :html="parsed.answerHtml" />
+                  </div>
+                </Transition>
               </div>
             </Transition>
           </div>
-        </Transition>
-      </div>
 
-      <div class="review-actions">
-        <Transition name="review-actions" mode="out-in">
-          <div v-if="revealed" key="ratings" class="review-actions-inner">
+          <div class="review-actions">
+            <Transition name="review-actions" mode="out-in">
+              <div v-if="revealed" key="ratings" class="review-actions-inner">
+                <button
+                  v-for="item in ratingMeta"
+                  :key="item.rating"
+                  type="button"
+                  class="rate-btn"
+                  :class="`is-${item.tone}`"
+                  :disabled="busy"
+                  @click="rate(item.rating)"
+                >
+                  <span class="rate-key">{{ item.key }}</span>
+                  <span class="rate-label">
+                    {{ previews.find((p) => p.rating === item.rating)?.label }}
+                  </span>
+                  <span class="rate-interval">
+                    {{
+                      previews.find((p) => p.rating === item.rating)
+                        ?.intervalText
+                    }}
+                  </span>
+                </button>
+              </div>
+              <div v-else key="reveal" class="review-reveal-row">
+                <PixelButton
+                  v-if="aiCoachEnabled && !coachInputOpen"
+                  variant="ghost"
+                  class="coach-open-btn"
+                  @click="openCoachInput"
+                >
+                  {{ t('review.aiCoachAnswer') }}
+                </PixelButton>
+                <PixelButton class="reveal-btn" @click="review.reveal()">
+                  {{ t('review.revealWithKey') }}
+                </PixelButton>
+              </div>
+            </Transition>
+          </div>
+
+          <div class="card-tools">
+            <button type="button" class="tool-btn" @click="review.skip()">
+              {{ t('review.skipKey') }}
+            </button>
+            <button type="button" class="tool-btn" @click="markKnown">
+              {{ t('review.markKnown') }}
+            </button>
+            <button type="button" class="tool-btn" @click="removeCard">
+              {{ t('review.removeStudy') }}
+            </button>
             <button
-              v-for="item in ratingMeta"
-              :key="item.rating"
+              v-if="remainingSlots > 0"
               type="button"
-              class="rate-btn"
-              :class="`is-${item.tone}`"
-              :disabled="busy"
-              @click="rate(item.rating)"
+              class="tool-btn"
+              @click="openCandidates"
             >
-              <span class="rate-key">{{ item.key }}</span>
-              <span class="rate-label">
-                {{ previews.find((p) => p.rating === item.rating)?.label }}
-              </span>
-              <span class="rate-interval">
-                {{
-                  previews.find((p) => p.rating === item.rating)?.intervalText
-                }}
-              </span>
+              {{ t('review.pickNew') }}
             </button>
           </div>
-          <PixelButton
-            v-else
-            key="reveal"
-            class="reveal-btn"
-            @click="review.reveal()"
-          >
-            {{ t('review.revealWithKey') }}
-          </PixelButton>
-        </Transition>
-      </div>
+        </div>
 
-      <div class="card-tools">
-        <button type="button" class="tool-btn" @click="review.skip()">
-          {{ t('review.skipKey') }}
-        </button>
-        <button type="button" class="tool-btn" @click="markKnown">
-          {{ t('review.markKnown') }}
-        </button>
-        <button type="button" class="tool-btn" @click="removeCard">
-          {{ t('review.removeStudy') }}
-        </button>
-        <button
-          v-if="remainingSlots > 0"
-          type="button"
-          class="tool-btn"
-          @click="openCandidates"
-        >
-          {{ t('review.pickNew') }}
-        </button>
+        <CoachPrompt
+          v-if="aiCoachEnabled && !revealed && coachInputOpen"
+          ref="coachPromptRef"
+          :key="`input-${current.card.id}`"
+          class="review-coach review-coach-input"
+          :card-id="current.card.id"
+          :question="current.card.front"
+          :reference="current.card.back"
+          @reveal="revealFromCoach"
+          @close="coachInputOpen = false"
+        />
+
+        <CoachPanel
+          v-if="coachVisible"
+          ref="coachPanelRef"
+          :key="current.card.id"
+          class="review-coach"
+          :card-id="current.card.id"
+          :question="current.card.front"
+          :reference="current.card.back"
+          @retry="retryCoach"
+        />
       </div>
     </div>
 
@@ -528,6 +671,20 @@ onUnmounted(() => {
           <kbd>{{ t('review.keySpace') }}</kbd> / <kbd>Enter</kbd>
           {{ t('review.helpReveal') }}
         </div>
+        <div v-if="aiCoachEnabled">
+          <kbd>A</kbd> {{ t('review.aiCoachAnswer') }}
+        </div>
+        <div v-if="aiCoachEnabled">
+          <kbd>Ctrl</kbd> + <kbd>M</kbd> {{ t('review.aiCoachRecord') }} /
+          {{ t('review.aiCoachStop') }}
+        </div>
+        <div v-if="aiCoachEnabled">
+          <kbd>Ctrl</kbd> + <kbd>Enter</kbd> {{ t('review.aiCoachReveal') }}
+        </div>
+        <div v-if="aiCoachEnabled">
+          <kbd>R</kbd> {{ t('review.aiCoachAgain') }} · <kbd>C</kbd>
+          {{ t('review.aiCoachCopy') }}
+        </div>
         <div>
           <kbd>1</kbd> {{ t('review.again') }} · <kbd>2</kbd>
           {{ t('review.hard') }} · <kbd>3</kbd> {{ t('review.good') }}
@@ -556,7 +713,7 @@ onUnmounted(() => {
           :total="review.queue.length"
           :expandable="false"
           :autofocus="true"
-          @close="editorOpen = false"
+          @close="closeEditor"
           @saved="onReviewCardSaved"
         />
       </div>
@@ -621,10 +778,103 @@ onUnmounted(() => {
   flex-direction: column;
   flex: 1;
   width: 100%;
-  max-width: var(--ld-page-max);
+  max-width: 1240px;
   min-height: 0;
   margin-inline: auto;
   padding: var(--ld-space-22) var(--ld-page-gutter) var(--ld-space-28);
+  container-type: inline-size;
+}
+
+.review-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  max-width: 820px;
+  min-height: 0;
+  margin-inline: auto;
+}
+
+.review-body.has-coach {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--ld-space-16);
+  align-items: stretch;
+  justify-content: center;
+  max-width: 1240px;
+}
+
+.review-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.review-coach {
+  align-self: start;
+  max-height: 100%;
+  min-height: 0;
+}
+
+/* 作答面板占满右栏高度，和卡片齐平。 */
+.review-coach-input {
+  align-self: stretch;
+  height: 100%;
+  max-height: 100%;
+}
+
+@media (max-width: 1080px) {
+  .review-body.has-coach {
+    display: flex;
+    flex-direction: column;
+    max-width: 820px;
+    overflow-y: auto;
+  }
+
+  .review-main {
+    flex: none;
+    min-height: 560px;
+  }
+
+  .review-coach {
+    flex: none;
+    max-height: none;
+    margin-top: var(--ld-space-12);
+    overflow-y: visible;
+  }
+
+  .review-coach-input {
+    height: auto;
+    min-height: 320px;
+  }
+}
+
+@container (max-width: 880px) {
+  .review-body.has-coach {
+    display: flex;
+    flex-direction: column;
+    max-width: 820px;
+    overflow-y: auto;
+  }
+
+  .review-main {
+    flex: none;
+    min-height: 560px;
+  }
+
+  .review-coach {
+    flex: none;
+    max-height: none;
+    margin-top: var(--ld-space-12);
+    overflow-y: visible;
+  }
+
+  .review-coach-input {
+    height: auto;
+    min-height: 320px;
+  }
 }
 
 /* 首屏骨架与真实卡片同尺寸，避免「空白 → 准备中 → 卡片」的跳动。 */
@@ -865,9 +1115,19 @@ onUnmounted(() => {
   opacity: 0;
 }
 
-.reveal-btn {
+.review-reveal-row {
+  display: flex;
+  gap: var(--ld-space-10);
   width: 100%;
+}
+
+.reveal-btn {
+  flex: 1;
   min-height: 46px;
+}
+
+.coach-open-btn {
+  flex: none;
 }
 
 .rate-btn {
