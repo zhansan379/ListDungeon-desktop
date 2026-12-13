@@ -2,8 +2,10 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import RecordingBars from './RecordingBars.vue';
 import { useI18n } from '@/i18n';
+import { confirmModal } from '@/platform/confirm';
 import { aiCoachPrefs, saveAiCoachPrefs } from '@/platform/aiCoachPrefs';
 import {
+  clearRecordings,
   deleteRecording,
   exportRecording,
   getRecordingBlob,
@@ -18,7 +20,12 @@ import {
 import { formatDateTime } from '@/ui/display';
 import { messageOf } from '@/utils/error';
 
-const props = defineProps<{ cardId: string; latestOnly?: boolean }>();
+const props = defineProps<{
+  cardId: string;
+  latestOnly?: boolean;
+  expanded?: boolean;
+  allowClearAll?: boolean;
+}>();
 const { t } = useI18n();
 
 const items = ref<RecordingMeta[]>([]);
@@ -144,6 +151,20 @@ async function doDelete(item: RecordingMeta): Promise<void> {
   scheduleRefresh();
 }
 
+async function clearAll(): Promise<void> {
+  const ok = await confirmModal({
+    title: t('review.aiCoachRecordingsClearTitle'),
+    content: t('review.aiCoachRecordingsClearBody'),
+    confirmText: t('review.aiCoachRecordingsClearConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  stopPlayback();
+  for (const key of Object.keys(profiles)) delete profiles[key];
+  await clearRecordings();
+  scheduleRefresh();
+}
+
 function toggleSave(): void {
   aiCoachPrefs.saveRecordings = !aiCoachPrefs.saveRecordings;
   saveAiCoachPrefs();
@@ -197,7 +218,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="recording-panel">
+  <section class="recording-panel" :class="{ 'is-expanded': expanded }">
     <div class="recording-head">
       <span class="recording-title">
         {{ t('review.aiCoachRecordings') }}
@@ -290,6 +311,15 @@ onUnmounted(() => {
     <p v-else-if="aiCoachPrefs.saveRecordings" class="recording-empty">
       {{ t('review.aiCoachRecordingsEmpty') }}
     </p>
+
+    <button
+      v-if="allowClearAll && items.length"
+      type="button"
+      class="recording-link recording-clear"
+      @click="clearAll"
+    >
+      {{ t('review.aiCoachRecordingsClear') }}
+    </button>
   </section>
 </template>
 
@@ -388,6 +418,10 @@ onUnmounted(() => {
   list-style: none;
 }
 
+.recording-panel.is-expanded .recording-list {
+  max-height: min(56vh, 560px);
+}
+
 .recording-item {
   display: flex;
   gap: var(--ld-space-8);
@@ -465,5 +499,10 @@ onUnmounted(() => {
 
 .recording-error {
   color: var(--ld-danger-deep);
+}
+
+.recording-clear {
+  display: block;
+  margin-top: var(--ld-space-8);
 }
 </style>

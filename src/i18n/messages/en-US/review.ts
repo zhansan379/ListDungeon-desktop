@@ -137,6 +137,11 @@ const review = {
   aiCoachRecordingDelete: 'Delete',
   aiCoachRecordingLoadFailed: 'Could not read the recording',
   aiCoachRecordingExportFailed: 'Export failed: {error}',
+  aiCoachRecordingsClear: 'Clear all',
+  aiCoachRecordingsClearTitle: 'Clear all recordings',
+  aiCoachRecordingsClearBody:
+    'Deletes every spoken practice recording stored on this device.',
+  aiCoachRecordingsClearConfirm: 'Clear',
   aiCoachVolumeVeryQuiet: 'Very quiet',
   aiCoachVolumeQuiet: 'Quiet',
   aiCoachVolumeNormal: 'Good level',
