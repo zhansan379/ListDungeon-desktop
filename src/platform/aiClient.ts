@@ -7,6 +7,7 @@ import {
 } from '@/domain/expression/coachPrompt';
 import { t } from '@/i18n';
 import { messageOf } from '@/utils/error';
+import { hasQuota, recordUsage } from './aiUsage';
 import { isTauriRuntime } from './env';
 
 export interface AiChatRequest {
@@ -95,12 +96,14 @@ export async function aiCorrectTranscript(
     apiKey: string;
   },
 ): Promise<string> {
+  if (!hasQuota()) throw new Error(t('review.aiCoachErrDailyCap'));
+  recordUsage('chat');
   const raw = await aiChat({
     endpoint: input.endpoint,
     model: input.model,
     apiKey: input.apiKey,
     messages: buildCorrectionMessages(input),
-    maxTokens: 1200,
+    maxTokens: 4000,
     temperature: 0,
   });
   const corrected = parseCorrection(raw);
