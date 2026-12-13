@@ -50,9 +50,6 @@ const currentItems = computed(() =>
 const visible = computed(() =>
   showAll.value ? items.value.slice(0, 20) : currentItems.value,
 );
-const count = computed(() =>
-  showAll.value ? items.value.length : ownItems.value.length,
-);
 
 function scheduleRefresh(): void {
   if (refreshTimer) clearTimeout(refreshTimer);
@@ -223,7 +220,6 @@ onUnmounted(() => {
     <div class="recording-head">
       <span class="recording-title">
         {{ t('review.aiCoachRecordings') }}
-        <span class="recording-count">{{ count }}</span>
       </span>
       <div class="recording-head-right">
         <button
@@ -260,10 +256,10 @@ onUnmounted(() => {
 
     <ul v-if="visible.length" class="recording-list">
       <li v-for="item in visible" :key="item.id" class="recording-item">
+        <span v-if="showAll" class="recording-front">
+          {{ item.cardFront }}
+        </span>
         <div class="recording-meta">
-          <span v-if="showAll" class="recording-front">
-            {{ item.cardFront }}
-          </span>
           <span class="recording-date">
             {{ formatDateTime(item.createdAt) }} ·
             {{ formatDuration(item.durationMs) }}
@@ -356,12 +352,6 @@ onUnmounted(() => {
   font-size: var(--ld-fs-micro);
   letter-spacing: 2px;
   color: var(--ld-muted);
-}
-
-.recording-count {
-  margin-left: var(--ld-space-6);
-  letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
 }
 
 .recording-head-right {
@@ -482,8 +472,9 @@ onUnmounted(() => {
 }
 
 .recording-front {
-  flex: 1 1 120px;
+  display: block;
   min-width: 0;
+  margin-bottom: var(--ld-space-6);
   overflow: hidden;
   color: var(--ld-ink);
   text-overflow: ellipsis;
@@ -492,7 +483,6 @@ onUnmounted(() => {
 
 .recording-date {
   flex: none;
-  margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
 
@@ -506,6 +496,7 @@ onUnmounted(() => {
 .recording-actions {
   display: flex;
   flex: none;
+  margin-left: auto;
   gap: var(--ld-space-8);
 }
 
