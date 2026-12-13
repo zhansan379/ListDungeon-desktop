@@ -259,53 +259,54 @@ onUnmounted(() => {
 
     <ul v-if="visible.length" class="recording-list">
       <li v-for="item in visible" :key="item.id" class="recording-item">
-        <button
-          type="button"
-          class="recording-play"
-          :aria-label="
-            playingId === item.id
-              ? t('review.aiCoachRecordingStop')
-              : t('review.aiCoachRecordingPlay')
-          "
-          @click="togglePlay(item)"
-        >
-          {{ playingId === item.id ? '■' : '▶' }}
-        </button>
-        <div class="recording-body">
-          <div class="recording-meta">
-            <span v-if="showAll" class="recording-front">
-              {{ item.cardFront }}
-            </span>
-            <span class="recording-date">
-              {{ formatDateTime(item.createdAt) }} ·
-              {{ formatDuration(item.durationMs) }}
-            </span>
-            <div class="recording-actions">
-              <button
-                type="button"
-                class="recording-link"
-                @click="doExport(item)"
-              >
-                {{ t('review.aiCoachRecordingExport') }}
-              </button>
-              <button
-                type="button"
-                class="recording-link"
-                @click="doDelete(item)"
-              >
-                {{ t('review.aiCoachRecordingDelete') }}
-              </button>
-            </div>
+        <div class="recording-meta">
+          <span v-if="showAll" class="recording-front">
+            {{ item.cardFront }}
+          </span>
+          <span class="recording-date">
+            {{ formatDateTime(item.createdAt) }} ·
+            {{ formatDuration(item.durationMs) }}
+          </span>
+          <div class="recording-actions">
+            <button
+              type="button"
+              class="recording-link"
+              @click="doExport(item)"
+            >
+              {{ t('review.aiCoachRecordingExport') }}
+            </button>
+            <button
+              type="button"
+              class="recording-link"
+              @click="doDelete(item)"
+            >
+              {{ t('review.aiCoachRecordingDelete') }}
+            </button>
           </div>
+        </div>
+        <div class="recording-wave">
+          <button
+            type="button"
+            class="recording-play"
+            :aria-label="
+              playingId === item.id
+                ? t('review.aiCoachRecordingStop')
+                : t('review.aiCoachRecordingPlay')
+            "
+            @click="togglePlay(item)"
+          >
+            {{ playingId === item.id ? '■' : '▶' }}
+          </button>
           <RecordingBars
+            class="recording-wave-bars"
             :values="profiles[item.id]?.bars ?? []"
             :active="playingId === item.id"
             @click="togglePlay(item)"
           />
-          <p v-if="profiles[item.id]" class="recording-analysis">
-            {{ analysisOf(profiles[item.id]) }}
-          </p>
         </div>
+        <p v-if="profiles[item.id]" class="recording-analysis">
+          {{ analysisOf(profiles[item.id]) }}
+        </p>
       </li>
     </ul>
     <p v-else-if="aiCoachPrefs.saveRecordings" class="recording-empty">
@@ -423,8 +424,6 @@ onUnmounted(() => {
 }
 
 .recording-item {
-  display: flex;
-  gap: var(--ld-space-8);
   padding: var(--ld-space-8) 0;
   border-bottom: 1px dashed var(--ld-line);
 }
@@ -433,10 +432,21 @@ onUnmounted(() => {
   border-bottom: none;
 }
 
+.recording-wave {
+  display: flex;
+  align-items: center;
+  gap: var(--ld-space-8);
+}
+
+.recording-wave-bars {
+  flex: 1;
+  min-width: 0;
+}
+
 .recording-play {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
@@ -444,11 +454,6 @@ onUnmounted(() => {
   font-size: var(--ld-fs-caption);
   line-height: 1;
   cursor: pointer;
-}
-
-.recording-body {
-  flex: 1;
-  min-width: 0;
 }
 
 .recording-meta {
