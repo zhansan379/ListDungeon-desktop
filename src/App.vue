@@ -44,6 +44,7 @@ import { useUiMode } from '@/i18n/uiMode';
 import { applyShellTexts } from '@/platform/shellTexts';
 import { useFeatureFlags } from '@/platform/features';
 import { initAiApi } from '@/platform/aiApi';
+import { initAiCoachKey } from '@/platform/aiCoachPrefs';
 
 const theme = useThemeStore();
 const personalization = usePersonalizationStore();
@@ -355,6 +356,7 @@ onMounted(() => {
   void deckStore.loadDecks();
   void refreshReminders();
   void initAiApi();
+  void initAiCoachKey();
   window.addEventListener('listdungeon-ai-data-changed', onAiDataChanged);
 
   void listenQuestsChanged('main', () => {

@@ -88,6 +88,23 @@ export interface NoteRow {
   sync_at: number;
 }
 
+/** 一次口述作答 + AI 点评；本机练习历史，不进同步。 */
+export interface AnswerAttemptRow {
+  id: string;
+  card_id: string;
+  question: string;
+  answer: string;
+  verdict_tone: string;
+  verdict_line: string;
+  rewrite: string;
+  answer_chars: number;
+  /** 这次文本的来源：manual / cloud / local / local-stream */
+  asr_source: string;
+  created_at: number;
+  local_date: string;
+  tz: string;
+}
+
 export interface DeckGroupRow {
   id: string;
   name: string;

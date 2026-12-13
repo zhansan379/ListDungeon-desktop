@@ -7,7 +7,7 @@ import { SCHEMA } from './schema';
  * 公开发行后不再允许「版本对不上就重建」：遇到未知版本、过旧版本或
  * 由更新版本创建的库，一律拒绝打开并保留原文件，由界面提示恢复备份。
  */
-export const SCHEMA_VERSION = 28;
+export const SCHEMA_VERSION = 29;
 
 /** 23 之前是未公开的预发布库，没有迁移路径。 */
 const MIN_MIGRATABLE_VERSION = 23;
@@ -161,6 +161,11 @@ const MIGRATIONS: MigrationStep[] = [
         await addColumnIfMissing(raw, 'note', 'width', 'INTEGER');
       }
     },
+  },
+  {
+    // 口述练习历史是新表，不涉及旧列；建表交给下面的 SCHEMA。
+    to: 29,
+    run: async () => {},
   },
 ];
 

@@ -11,10 +11,40 @@ import {
   type FocusMusicKind,
 } from '@/stores/personalization';
 import { useSettingsStore } from '@/stores/settings';
+import { useCoachStore } from '@/stores/coach';
 import { useQuestViewPrefsStore } from '@/stores/questViewPrefs';
 import { useFeatureFlags } from '@/platform/features';
+import {
+  acknowledgeAiCoachNotice,
+  aiCoachConfigured,
+  aiCoachNoticeAcknowledged,
+  aiCoachPrefs,
+  DEFAULT_PRICING,
+  saveAiCoachPrefs,
+} from '@/platform/aiCoachPrefs';
+import { aiChat } from '@/platform/aiClient';
+import {
+  clearUsageHistory,
+  summaryCost,
+  usageRevision,
+  usageSummary,
+} from '@/platform/aiUsage';
 import { previewMusic, stopPreviewMusic } from '@/platform/focusAudio';
+import { copyText } from '@/platform/clipboard';
+import {
+  deleteAsrModel,
+  deleteAsrStream,
+  downloadAsrModel,
+  downloadAsrStream,
+  cancelAsrModelDownload,
+  cancelAsrStreamDownload,
+  getAsrModelStatus,
+  getAsrStreamStatus,
+  resetAsrStream,
+} from '@/platform/asr';
+import { listen } from '@tauri-apps/api/event';
 import { useMottoStore, type MottoItem } from '@/stores/motto';
+import { clearAnswerAttempts } from '@/data/services/answerAttemptService';
 import {
   DEFAULT_AI_API_PORT,
   buildAiPrompt,
@@ -105,6 +135,8 @@ import {
 import {
   formatBytes,
   formatCount,
+  formatCountCompact,
+  formatCny,
   formatDateTime,
   formatTrafficBytes,
 } from '@/ui/display';
@@ -118,8 +150,10 @@ const { isAdventure, setAdventure } = useUiMode();
 const theme = useThemeStore();
 const personalization = usePersonalizationStore();
 const settingsStore = useSettingsStore();
+const coachStore = useCoachStore();
 const questView = useQuestViewPrefsStore();
-const { notesEnabled, setNotesEnabled } = useFeatureFlags();
+const { notesEnabled, setNotesEnabled, aiCoachEnabled, setAiCoachEnabled } =
+  useFeatureFlags();
 const mottoStore = useMottoStore();
 const questStore = useQuestStore();
 const { items: mottoItems, customized: mottoCustomized } =
@@ -252,6 +286,286 @@ const aiApiStatus = ref<AiApiRuntimeStatus>({
   error: '',
 });
 const aiApiBusy = ref(false);
+const aiCoachBusy = ref(false);
+
+const usagePeriods = computed(() => {
+  void usageRevision.value;
+  return [
+    {
+      key: 'today',
+      label: t('settings.aiUsageToday'),
+      summary: usageSummary(1),
+    },
+    { key: 'week', label: t('settings.aiUsageWeek'), summary: usageSummary(7) },
+    {
+      key: 'month',
+      label: t('settings.aiUsageMonth'),
+      summary: usageSummary(30),
+    },
+  ].map((item) => ({ ...item, cost: summaryCost(item.summary) }));
+});
+
+const usageBreakdown = computed(() => {
+  void usageRevision.value;
+  const summary = usageSummary(30);
+  return { summary, cost: summaryCost(summary) };
+});
+
+function usageTokens(summary: {
+  inputTokens: number;
+  outputTokens: number;
+}): string {
+  return formatCountCompact(summary.inputTokens + summary.outputTokens);
+}
+
+function usageMinutes(ms: number): string {
+  return (ms / 60_000).toFixed(1);
+}
+
+function resetUsagePricing(): void {
+  aiCoachPrefs.pricing = { ...DEFAULT_PRICING };
+  saveAiCoachPrefs();
+}
+
+async function resetUsageStats(): Promise<void> {
+  const ok = await confirmModal({
+    title: t('settings.aiUsageResetTitle'),
+    content: t('settings.aiUsageResetBody'),
+    confirmText: t('settings.aiUsageResetConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  clearUsageHistory();
+  showToast(t('settings.aiUsageResetDone'));
+}
+
+const asrModel = reactive({
+  installed: false,
+  size: 0,
+  busy: false,
+  percent: 0,
+});
+const streamModel = reactive({
+  installed: false,
+  size: 0,
+  busy: false,
+  percent: 0,
+});
+let unlistenAsr: (() => void) | null = null;
+let unlistenStream: (() => void) | null = null;
+
+onMounted(async () => {
+  void refreshAsrModel();
+  void refreshStreamModel();
+  try {
+    unlistenAsr = await listen<{ downloaded: number; total: number }>(
+      'asr-model-progress',
+      (event) => {
+        const { downloaded, total } = event.payload;
+        if (total > 0) {
+          asrModel.percent = Math.round((downloaded / total) * 100);
+        }
+      },
+    );
+    unlistenStream = await listen<{ downloaded: number; total: number }>(
+      'asr-stream-progress',
+      (event) => {
+        const { downloaded, total } = event.payload;
+        if (total > 0) {
+          streamModel.percent = Math.round((downloaded / total) * 100);
+        }
+      },
+    );
+  } catch {
+    // 浏览器预览没有 Tauri 事件
+  }
+});
+
+onUnmounted(() => {
+  unlistenAsr?.();
+  unlistenAsr = null;
+  unlistenStream?.();
+  unlistenStream = null;
+});
+
+async function refreshAsrModel(): Promise<void> {
+  try {
+    const status = await getAsrModelStatus();
+    asrModel.installed = status.installed;
+    asrModel.size = status.size;
+  } catch {
+    asrModel.installed = false;
+  }
+}
+
+async function refreshStreamModel(): Promise<void> {
+  try {
+    const status = await getAsrStreamStatus();
+    streamModel.installed = status.installed;
+    streamModel.size = status.size;
+  } catch {
+    streamModel.installed = false;
+  }
+}
+
+function onAsrProviderChange(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value;
+  const next =
+    value === 'local'
+      ? 'local'
+      : value === 'local-stream'
+        ? 'local-stream'
+        : 'cloud';
+  if (next !== 'local-stream' && aiCoachPrefs.asrProvider === 'local-stream') {
+    void resetAsrStream();
+  }
+  aiCoachPrefs.asrProvider = next;
+  saveAiCoachPrefs();
+}
+
+async function startAsrDownload(): Promise<void> {
+  if (asrModel.busy) return;
+  asrModel.busy = true;
+  asrModel.percent = 0;
+  try {
+    const status = await downloadAsrModel();
+    asrModel.installed = status.installed;
+    asrModel.size = status.size;
+    showToast(t('settings.asrDownloaded'));
+  } catch (error) {
+    if (messageOf(error).includes('ASR_DOWNLOAD_CANCELLED')) {
+      showToast(t('settings.asrCancelled'));
+      return;
+    }
+    showToast(t('settings.asrDownloadFailed', { error: messageOf(error) }));
+  } finally {
+    asrModel.busy = false;
+  }
+}
+
+async function cancelAsrDownload(): Promise<void> {
+  await cancelAsrModelDownload();
+}
+
+async function removeAsrModel(): Promise<void> {
+  const ok = await confirmModal({
+    title: t('settings.asrDeleteTitle'),
+    content: t('settings.asrDeleteBody'),
+    confirmText: t('settings.asrDeleteConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await deleteAsrModel();
+    await refreshAsrModel();
+    showToast(t('settings.asrDeleted'));
+  } catch (error) {
+    showToast(t('settings.asrDownloadFailed', { error: messageOf(error) }));
+  }
+}
+
+async function startStreamDownload(): Promise<void> {
+  if (streamModel.busy) return;
+  streamModel.busy = true;
+  streamModel.percent = 0;
+  try {
+    const status = await downloadAsrStream();
+    streamModel.installed = status.installed;
+    streamModel.size = status.size;
+    showToast(t('settings.asrStreamDownloaded'));
+  } catch (error) {
+    if (messageOf(error).includes('ASR_DOWNLOAD_CANCELLED')) {
+      showToast(t('settings.asrCancelled'));
+      return;
+    }
+    showToast(t('settings.asrDownloadFailed', { error: messageOf(error) }));
+  } finally {
+    streamModel.busy = false;
+  }
+}
+
+async function cancelStreamDownload(): Promise<void> {
+  await cancelAsrStreamDownload();
+}
+
+async function removeStreamModel(): Promise<void> {
+  const ok = await confirmModal({
+    title: t('settings.asrStreamDeleteTitle'),
+    content: t('settings.asrStreamDeleteBody'),
+    confirmText: t('settings.asrDeleteConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await deleteAsrStream();
+    await resetAsrStream();
+    await refreshStreamModel();
+    showToast(t('settings.asrStreamDeleted'));
+  } catch (error) {
+    showToast(t('settings.asrDownloadFailed', { error: messageOf(error) }));
+  }
+}
+
+/** 第一次开启时说明数据会发给配置的服务商；取消则不打开开关。 */
+async function toggleAiCoach(): Promise<void> {
+  if (!aiCoachEnabled.value && !aiCoachNoticeAcknowledged()) {
+    const ok = await confirmModal({
+      title: t('settings.aiCoachEnableTitle'),
+      content: t('settings.aiCoachEnableBody'),
+      confirmText: t('settings.aiCoachEnableConfirm'),
+    });
+    if (!ok) return;
+    acknowledgeAiCoachNotice();
+  }
+  setAiCoachEnabled(!aiCoachEnabled.value);
+}
+
+async function testAiCoach(): Promise<void> {
+  if (aiCoachBusy.value || !aiCoachConfigured.value) return;
+  saveAiCoachPrefs();
+  aiCoachBusy.value = true;
+  try {
+    const result = await aiChat({
+      endpoint: aiCoachPrefs.endpoint,
+      model: aiCoachPrefs.model,
+      apiKey: aiCoachPrefs.apiKey,
+      messages: [
+        { role: 'system', content: 'Reply with json only: {"ok":true}' },
+        { role: 'user', content: 'ping' },
+      ],
+      maxTokens: 32,
+      temperature: 0,
+    });
+    const raw = result.content;
+    const ok = /"ok"\s*:\s*true/i.test(raw);
+    showToast(
+      ok
+        ? t('settings.aiCoachTestOk')
+        : t('settings.aiCoachTestFailed', { error: raw.slice(0, 80) }),
+    );
+  } catch (error) {
+    showToast(t('settings.aiCoachTestFailed', { error: messageOf(error) }));
+  } finally {
+    aiCoachBusy.value = false;
+  }
+}
+
+async function clearAiCoachRecords(): Promise<void> {
+  const ok = await confirmModal({
+    title: t('settings.aiCoachClearTitle'),
+    content: t('settings.aiCoachClearBody'),
+    confirmText: t('settings.aiCoachClearConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  coachStore.clearAll();
+  try {
+    await clearAnswerAttempts(await getDatabase());
+  } catch {
+    // 历史表清不掉也不阻塞草稿清理
+  }
+  showToast(t('settings.aiCoachCleared'));
+}
 const plan = reactive({
   newLearned: 0,
   reviewed: 0,
@@ -796,6 +1110,7 @@ async function clearAllData(): Promise<void> {
   try {
     const db = await getDatabase();
     await resetUserData(db);
+    coachStore.clearAll();
     dataMessage.value = t('settings.clearedReloading');
     window.location.reload();
   } catch (errorValue) {
@@ -1155,29 +1470,6 @@ async function applyAiApiPort(): Promise<void> {
   }
 }
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // WebView2 在少数情况下拒绝 Clipboard API，退回选中文本复制。
-  }
-  try {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand('copy');
-    area.remove();
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
 async function copyAiApiPrompt(): Promise<void> {
   const url = aiApiStatus.value.url ?? `http://127.0.0.1:${aiApi.port}`;
   const copied = await copyText(buildAiPrompt(url, aiApi.token));
@@ -1517,6 +1809,130 @@ onUnmounted(() => {
               </PixelButton>
             </div>
           </section>
+
+          <section class="panel">
+            <div class="panel-title">{{ t('settings.system') }}</div>
+
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="autostartEnabled"
+              :disabled="!desktopSupported || autostartBusy"
+              @click="toggleAutostart"
+            >
+              <span class="setting-label">{{ t('settings.autostart') }}</span>
+              <span
+                class="setting-switch"
+                :class="{ 'is-on': autostartEnabled }"
+              >
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="reminderSound"
+              @click="toggleReminderSound"
+            >
+              <span class="setting-label">{{
+                t('settings.reminderSound')
+              }}</span>
+              <span class="setting-switch" :class="{ 'is-on': reminderSound }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+
+            <div class="shortcut-list">
+              <div
+                v-for="row in shortcutRows"
+                :key="row.action"
+                class="shortcut-row"
+                :class="{ 'is-failed': !row.ok }"
+              >
+                <span>{{ row.label }}</span>
+                <button
+                  type="button"
+                  class="shortcut-key"
+                  :class="{
+                    'is-failed': !row.ok,
+                    'is-recording': shortcutRecording === row.action,
+                  }"
+                  :disabled="!desktopSupported || shortcutBusy"
+                  @click="startShortcutRecord(row.action)"
+                >
+                  {{
+                    shortcutRecording === row.action
+                      ? t('settings.shortcutRecording')
+                      : row.keys
+                  }}
+                </button>
+              </div>
+            </div>
+            <div v-if="shortcutsFailed" class="setting-error">
+              {{ t('settings.shortcutsFailed') }}
+            </div>
+            <div v-if="shortcutError" class="setting-error">
+              {{ shortcutError }}
+            </div>
+            <div
+              v-if="desktopSupported && shortcutsCustomized"
+              class="shortcut-actions"
+            >
+              <PixelButton size="sm" variant="ghost" @click="resetShortcutKeys">
+                {{ t('settings.shortcutReset') }}
+              </PixelButton>
+            </div>
+
+            <div class="setting-block">
+              <div class="system-line">
+                <span>{{ t('settings.softwareUpdate') }}</span>
+                <span>{{
+                  t('settings.currentVersion', { version: systemVersion })
+                }}</span>
+              </div>
+              <div class="update-actions">
+                <PixelButton
+                  size="sm"
+                  :disabled="updateBusy !== 'idle'"
+                  @click="checkUpdate"
+                >
+                  {{
+                    updateBusy === 'check'
+                      ? t('settings.checkingUpdate')
+                      : updateBusy === 'install'
+                        ? t('settings.installingUpdate')
+                        : t('settings.checkUpdate')
+                  }}
+                </PixelButton>
+                <PixelButton
+                  v-if="updateInfo"
+                  size="sm"
+                  variant="ghost"
+                  :disabled="updateBusy !== 'idle'"
+                  @click="installAvailableUpdate"
+                >
+                  {{
+                    t('settings.installVersion', {
+                      version: updateInfo.version,
+                    })
+                  }}
+                </PixelButton>
+                <PixelButton
+                  size="sm"
+                  variant="ghost"
+                  @click="openUpdateEndpoint"
+                >
+                  {{ t('settings.updateSource', { label: endpointLabel }) }}
+                </PixelButton>
+              </div>
+              <div v-if="updateStatus" class="update-status">
+                {{ updateStatus }}
+              </div>
+            </div>
+          </section>
         </div>
 
         <div class="settings-col">
@@ -1684,105 +2100,6 @@ onUnmounted(() => {
               </button>
             </div>
             <div v-if="mottoError" class="setting-error">{{ mottoError }}</div>
-          </section>
-        </div>
-
-        <div class="settings-col">
-          <section class="panel">
-            <div class="panel-title">
-              {{ t('settings.viewNotesSection') }}
-            </div>
-            <button
-              type="button"
-              class="setting-row"
-              role="switch"
-              :aria-checked="questView.quadrantEnabled"
-              @click="questView.setQuadrantEnabled(!questView.quadrantEnabled)"
-            >
-              <span class="setting-label">{{ t('settings.quadrant') }}</span>
-              <span
-                class="setting-switch"
-                :class="{ 'is-on': questView.quadrantEnabled }"
-              >
-                <span class="setting-switch-knob" />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              class="setting-row"
-              role="switch"
-              :aria-checked="notesEnabled"
-              @click="setNotesEnabled(!notesEnabled)"
-            >
-              <span class="setting-label">{{ t('note.settings') }}</span>
-              <span class="setting-switch" :class="{ 'is-on': notesEnabled }">
-                <span class="setting-switch-knob" />
-              </span>
-            </button>
-          </section>
-
-          <section class="panel">
-            <div class="panel-title">{{ t('settings.aiApi') }}</div>
-            <button
-              type="button"
-              class="setting-row"
-              role="switch"
-              :aria-checked="aiApi.enabled"
-              :disabled="aiApiBusy"
-              @click="toggleAiApi"
-            >
-              <span class="setting-label">{{
-                t('settings.aiApiEnabled')
-              }}</span>
-              <span class="setting-switch" :class="{ 'is-on': aiApi.enabled }">
-                <span class="setting-switch-knob" />
-              </span>
-            </button>
-
-            <div class="data-row">
-              <span class="data-row-label">{{ t('settings.aiApiPort') }}</span>
-              <input
-                v-model.number="aiApi.port"
-                class="tag-input ai-api-port"
-                type="number"
-                min="1024"
-                max="65535"
-                :aria-label="t('settings.aiApiPort')"
-                @change="applyAiApiPort"
-                @keydown.enter.prevent="applyAiApiPort"
-              />
-            </div>
-
-            <div class="data-row">
-              <span class="data-row-label">{{ t('settings.aiApiToken') }}</span>
-              <code class="ai-api-token">{{ aiApi.token }}</code>
-            </div>
-
-            <div v-if="aiApiStatus.url" class="ai-api-url">
-              {{ aiApiStatus.url }}
-            </div>
-
-            <div class="panel-actions">
-              <PixelButton size="sm" @click="copyAiApiPrompt">
-                {{ t('settings.aiApiCopyPrompt') }}
-              </PixelButton>
-              <PixelButton size="sm" variant="ghost" @click="copyAiApiToken">
-                {{ t('settings.aiApiCopyToken') }}
-              </PixelButton>
-              <PixelButton
-                size="sm"
-                variant="ghost"
-                :disabled="aiApiBusy"
-                @click="resetAiApiToken"
-              >
-                {{ t('settings.aiApiResetToken') }}
-              </PixelButton>
-            </div>
-
-            <div v-if="aiApiStatus.error" class="setting-error">
-              {{ aiApiStatus.error }}
-            </div>
           </section>
 
           <section class="panel">
@@ -1979,22 +2296,24 @@ onUnmounted(() => {
               {{ musicError }}
             </div>
           </section>
+        </div>
 
+        <div class="settings-col">
           <section class="panel">
-            <div class="panel-title">{{ t('settings.system') }}</div>
-
+            <div class="panel-title">
+              {{ t('settings.viewNotesSection') }}
+            </div>
             <button
               type="button"
               class="setting-row"
               role="switch"
-              :aria-checked="autostartEnabled"
-              :disabled="!desktopSupported || autostartBusy"
-              @click="toggleAutostart"
+              :aria-checked="questView.quadrantEnabled"
+              @click="questView.setQuadrantEnabled(!questView.quadrantEnabled)"
             >
-              <span class="setting-label">{{ t('settings.autostart') }}</span>
+              <span class="setting-label">{{ t('settings.quadrant') }}</span>
               <span
                 class="setting-switch"
-                :class="{ 'is-on': autostartEnabled }"
+                :class="{ 'is-on': questView.quadrantEnabled }"
               >
                 <span class="setting-switch-knob" />
               </span>
@@ -2004,103 +2323,434 @@ onUnmounted(() => {
               type="button"
               class="setting-row"
               role="switch"
-              :aria-checked="reminderSound"
-              @click="toggleReminderSound"
+              :aria-checked="notesEnabled"
+              @click="setNotesEnabled(!notesEnabled)"
+            >
+              <span class="setting-label">{{ t('note.settings') }}</span>
+              <span class="setting-switch" :class="{ 'is-on': notesEnabled }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">{{ t('settings.aiApi') }}</div>
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="aiApi.enabled"
+              :disabled="aiApiBusy"
+              @click="toggleAiApi"
             >
               <span class="setting-label">{{
-                t('settings.reminderSound')
+                t('settings.aiApiEnabled')
               }}</span>
-              <span class="setting-switch" :class="{ 'is-on': reminderSound }">
+              <span class="setting-switch" :class="{ 'is-on': aiApi.enabled }">
                 <span class="setting-switch-knob" />
               </span>
             </button>
 
-            <div class="shortcut-list">
-              <div
-                v-for="row in shortcutRows"
-                :key="row.action"
-                class="shortcut-row"
-                :class="{ 'is-failed': !row.ok }"
+            <div class="data-row">
+              <span class="data-row-label">{{ t('settings.aiApiPort') }}</span>
+              <input
+                v-model.number="aiApi.port"
+                class="tag-input ai-api-port"
+                type="number"
+                min="1024"
+                max="65535"
+                :aria-label="t('settings.aiApiPort')"
+                @change="applyAiApiPort"
+                @keydown.enter.prevent="applyAiApiPort"
+              />
+            </div>
+
+            <div class="data-row">
+              <span class="data-row-label">{{ t('settings.aiApiToken') }}</span>
+              <code class="ai-api-token">{{ aiApi.token }}</code>
+            </div>
+
+            <div v-if="aiApiStatus.url" class="ai-api-url">
+              {{ aiApiStatus.url }}
+            </div>
+
+            <div class="panel-actions">
+              <PixelButton size="sm" @click="copyAiApiPrompt">
+                {{ t('settings.aiApiCopyPrompt') }}
+              </PixelButton>
+              <PixelButton size="sm" variant="ghost" @click="copyAiApiToken">
+                {{ t('settings.aiApiCopyToken') }}
+              </PixelButton>
+              <PixelButton
+                size="sm"
+                variant="ghost"
+                :disabled="aiApiBusy"
+                @click="resetAiApiToken"
               >
-                <span>{{ row.label }}</span>
-                <button
-                  type="button"
-                  class="shortcut-key"
-                  :class="{
-                    'is-failed': !row.ok,
-                    'is-recording': shortcutRecording === row.action,
-                  }"
-                  :disabled="!desktopSupported || shortcutBusy"
-                  @click="startShortcutRecord(row.action)"
-                >
-                  {{
-                    shortcutRecording === row.action
-                      ? t('settings.shortcutRecording')
-                      : row.keys
-                  }}
-                </button>
-              </div>
-            </div>
-            <div v-if="shortcutsFailed" class="setting-error">
-              {{ t('settings.shortcutsFailed') }}
-            </div>
-            <div v-if="shortcutError" class="setting-error">
-              {{ shortcutError }}
-            </div>
-            <div
-              v-if="desktopSupported && shortcutsCustomized"
-              class="shortcut-actions"
-            >
-              <PixelButton size="sm" variant="ghost" @click="resetShortcutKeys">
-                {{ t('settings.shortcutReset') }}
+                {{ t('settings.aiApiResetToken') }}
               </PixelButton>
             </div>
 
-            <div class="setting-block">
-              <div class="system-line">
-                <span>{{ t('settings.softwareUpdate') }}</span>
-                <span>{{
-                  t('settings.currentVersion', { version: systemVersion })
+            <div v-if="aiApiStatus.error" class="setting-error">
+              {{ aiApiStatus.error }}
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">{{ t('settings.aiCoach') }}</div>
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="aiCoachEnabled"
+              @click="toggleAiCoach"
+            >
+              <span class="setting-label">{{
+                t('settings.aiCoachEnabled')
+              }}</span>
+              <span class="setting-switch" :class="{ 'is-on': aiCoachEnabled }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+
+            <div v-if="aiCoachEnabled" class="sync-fields">
+              <label class="sync-field is-wide">
+                <span class="sync-label">{{
+                  t('settings.aiCoachEndpoint')
                 }}</span>
+                <input
+                  v-model="aiCoachPrefs.endpoint"
+                  class="tag-input"
+                  type="url"
+                  spellcheck="false"
+                  autocomplete="off"
+                  @change="saveAiCoachPrefs"
+                  @keydown.enter.prevent="saveAiCoachPrefs"
+                />
+              </label>
+              <label class="sync-field">
+                <span class="sync-label">{{ t('settings.aiCoachModel') }}</span>
+                <input
+                  v-model="aiCoachPrefs.model"
+                  class="tag-input"
+                  type="text"
+                  spellcheck="false"
+                  autocomplete="off"
+                  @change="saveAiCoachPrefs"
+                  @keydown.enter.prevent="saveAiCoachPrefs"
+                />
+              </label>
+              <label class="sync-field">
+                <span class="sync-label">{{ t('settings.aiCoachKey') }}</span>
+                <input
+                  v-model="aiCoachPrefs.apiKey"
+                  class="tag-input"
+                  type="password"
+                  autocomplete="new-password"
+                  @change="saveAiCoachPrefs"
+                  @keydown.enter.prevent="saveAiCoachPrefs"
+                />
+              </label>
+            </div>
+
+            <div v-if="aiCoachEnabled" class="sync-fields">
+              <label class="sync-field is-wide">
+                <span class="sync-label">{{ t('settings.asrProvider') }}</span>
+                <select
+                  :value="aiCoachPrefs.asrProvider"
+                  class="tag-input"
+                  @change="onAsrProviderChange"
+                >
+                  <option value="cloud">{{ t('settings.asrCloud') }}</option>
+                  <option value="local">{{ t('settings.asrLocal') }}</option>
+                  <option value="local-stream">
+                    {{ t('settings.asrLocalStream') }}
+                  </option>
+                </select>
+              </label>
+              <label class="sync-field">
+                <span class="sync-label">{{
+                  t('settings.aiCoachDailyCap')
+                }}</span>
+                <input
+                  v-model.number="aiCoachPrefs.dailyRequestCap"
+                  class="tag-input"
+                  type="number"
+                  min="1"
+                  max="9999"
+                  step="1"
+                  @change="saveAiCoachPrefs"
+                  @keydown.enter.prevent="saveAiCoachPrefs"
+                />
+              </label>
+            </div>
+
+            <template
+              v-if="aiCoachEnabled && aiCoachPrefs.asrProvider === 'local'"
+            >
+              <div class="data-row">
+                <span class="data-row-label">{{ t('settings.asrModel') }}</span>
+                <span class="data-row-value">
+                  {{
+                    asrModel.installed
+                      ? formatBytes(asrModel.size)
+                      : t('settings.asrNotInstalled')
+                  }}
+                </span>
               </div>
-              <div class="update-actions">
+              <div class="panel-actions">
                 <PixelButton
+                  v-if="!asrModel.installed"
                   size="sm"
-                  :disabled="updateBusy !== 'idle'"
-                  @click="checkUpdate"
+                  :disabled="asrModel.busy"
+                  @click="startAsrDownload"
                 >
                   {{
-                    updateBusy === 'check'
-                      ? t('settings.checkingUpdate')
-                      : updateBusy === 'install'
-                        ? t('settings.installingUpdate')
-                        : t('settings.checkUpdate')
+                    asrModel.busy
+                      ? t('settings.asrDownloading', {
+                          percent: asrModel.percent,
+                        })
+                      : t('settings.asrDownload')
                   }}
                 </PixelButton>
+                <button
+                  v-if="asrModel.busy"
+                  type="button"
+                  class="link-btn"
+                  @click="cancelAsrDownload"
+                >
+                  {{ t('settings.asrCancel') }}
+                </button>
                 <PixelButton
-                  v-if="updateInfo"
+                  v-else-if="asrModel.installed"
                   size="sm"
                   variant="ghost"
-                  :disabled="updateBusy !== 'idle'"
-                  @click="installAvailableUpdate"
+                  @click="removeAsrModel"
+                >
+                  {{ t('settings.asrDelete') }}
+                </PixelButton>
+              </div>
+            </template>
+
+            <template
+              v-if="
+                aiCoachEnabled && aiCoachPrefs.asrProvider === 'local-stream'
+              "
+            >
+              <div class="data-row">
+                <span class="data-row-label">{{ t('settings.asrModel') }}</span>
+                <span class="data-row-value">
+                  {{
+                    streamModel.installed
+                      ? formatBytes(streamModel.size)
+                      : t('settings.asrNotInstalled')
+                  }}
+                </span>
+              </div>
+              <div class="panel-actions">
+                <PixelButton
+                  v-if="!streamModel.installed"
+                  size="sm"
+                  :disabled="streamModel.busy"
+                  @click="startStreamDownload"
                 >
                   {{
-                    t('settings.installVersion', {
-                      version: updateInfo.version,
+                    streamModel.busy
+                      ? t('settings.asrStreamDownloading', {
+                          percent: streamModel.percent,
+                        })
+                      : t('settings.asrStreamDownload')
+                  }}
+                </PixelButton>
+                <button
+                  v-if="streamModel.busy"
+                  type="button"
+                  class="link-btn"
+                  @click="cancelStreamDownload"
+                >
+                  {{ t('settings.asrCancel') }}
+                </button>
+                <PixelButton
+                  v-else-if="streamModel.installed"
+                  size="sm"
+                  variant="ghost"
+                  @click="removeStreamModel"
+                >
+                  {{ t('settings.asrStreamDelete') }}
+                </PixelButton>
+              </div>
+            </template>
+
+            <div v-if="aiCoachEnabled" class="panel-actions">
+              <PixelButton
+                size="sm"
+                :disabled="aiCoachBusy || !aiCoachConfigured"
+                @click="testAiCoach"
+              >
+                {{
+                  aiCoachBusy
+                    ? t('settings.aiCoachTesting')
+                    : t('settings.aiCoachTest')
+                }}
+              </PixelButton>
+              <PixelButton
+                size="sm"
+                variant="ghost"
+                @click="clearAiCoachRecords"
+              >
+                {{ t('settings.aiCoachClear') }}
+              </PixelButton>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">
+              {{ t('settings.aiUsage') }}
+              <span class="panel-hint">{{
+                t('settings.aiUsageEstimate')
+              }}</span>
+            </div>
+
+            <div class="usage-grid">
+              <div
+                v-for="item in usagePeriods"
+                :key="item.key"
+                class="usage-item"
+              >
+                <div class="usage-item-head">
+                  <span class="usage-item-label">{{ item.label }}</span>
+                  <span class="usage-item-cost">{{
+                    formatCny(item.cost.total)
+                  }}</span>
+                </div>
+                <div class="usage-item-sub">
+                  {{
+                    t('settings.aiUsageRequests', {
+                      count: item.summary.requests,
                     })
                   }}
-                </PixelButton>
-                <PixelButton
-                  size="sm"
-                  variant="ghost"
-                  @click="openUpdateEndpoint"
-                >
-                  {{ t('settings.updateSource', { label: endpointLabel }) }}
-                </PixelButton>
+                  · {{ usageTokens(item.summary) }} tokens ·
+                  {{
+                    t('settings.aiUsageAsr', {
+                      minutes: usageMinutes(item.summary.cloudAsrMs),
+                    })
+                  }}
+                </div>
               </div>
-              <div v-if="updateStatus" class="update-status">
-                {{ updateStatus }}
+            </div>
+
+            <div class="usage-breakdown">
+              <div class="usage-breakdown-title">
+                {{ t('settings.aiUsageMonth') }}
               </div>
+              <div class="data-row">
+                <span class="data-row-label">{{
+                  t('settings.aiUsageCoach')
+                }}</span>
+                <span class="data-row-value">
+                  {{ formatCny(usageBreakdown.cost.coach) }} ·
+                  {{
+                    usageTokens({
+                      inputTokens: usageBreakdown.summary.coachInputTokens,
+                      outputTokens: usageBreakdown.summary.coachOutputTokens,
+                    })
+                  }}
+                  tokens
+                </span>
+              </div>
+              <div class="data-row">
+                <span class="data-row-label">{{
+                  t('settings.aiUsageCorrection')
+                }}</span>
+                <span class="data-row-value">
+                  {{ formatCny(usageBreakdown.cost.correction) }} ·
+                  {{
+                    usageTokens({
+                      inputTokens: usageBreakdown.summary.correctionInputTokens,
+                      outputTokens:
+                        usageBreakdown.summary.correctionOutputTokens,
+                    })
+                  }}
+                  tokens
+                </span>
+              </div>
+              <div class="data-row">
+                <span class="data-row-label">{{
+                  t('settings.aiUsageCloudAsr')
+                }}</span>
+                <span class="data-row-value">
+                  {{ formatCny(usageBreakdown.cost.cloudAsr) }} ·
+                  {{
+                    t('settings.aiUsageMinutes', {
+                      minutes: usageMinutes(usageBreakdown.summary.cloudAsrMs),
+                    })
+                  }}
+                </span>
+              </div>
+              <div class="data-row">
+                <span class="data-row-label">{{
+                  t('settings.aiUsageLocalAsr')
+                }}</span>
+                <span class="data-row-value">
+                  {{ t('settings.aiUsageFree') }} ·
+                  {{
+                    t('settings.aiUsageMinutes', {
+                      minutes: usageMinutes(usageBreakdown.summary.localAsrMs),
+                    })
+                  }}
+                </span>
+              </div>
+            </div>
+
+            <div class="sync-fields usage-prices">
+              <label class="sync-field">
+                <span class="sync-label">{{
+                  t('settings.aiUsageInputPrice')
+                }}</span>
+                <input
+                  v-model.number="aiCoachPrefs.pricing.inputPerMillion"
+                  class="tag-input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  @change="saveAiCoachPrefs"
+                />
+              </label>
+              <label class="sync-field">
+                <span class="sync-label">{{
+                  t('settings.aiUsageOutputPrice')
+                }}</span>
+                <input
+                  v-model.number="aiCoachPrefs.pricing.outputPerMillion"
+                  class="tag-input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  @change="saveAiCoachPrefs"
+                />
+              </label>
+              <label class="sync-field">
+                <span class="sync-label">{{
+                  t('settings.aiUsageAsrPrice')
+                }}</span>
+                <input
+                  v-model.number="aiCoachPrefs.pricing.asrPerMinute"
+                  class="tag-input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  @change="saveAiCoachPrefs"
+                />
+              </label>
+            </div>
+
+            <div class="panel-actions">
+              <button type="button" class="link-btn" @click="resetUsagePricing">
+                {{ t('settings.aiUsageResetPrices') }}
+              </button>
+              <button type="button" class="link-btn" @click="resetUsageStats">
+                {{ t('settings.aiUsageReset') }}
+              </button>
             </div>
           </section>
         </div>
@@ -2178,7 +2828,8 @@ onUnmounted(() => {
   margin-top: 0;
 }
 
-/* 两列：学习 + 数据在左，应用设置在右，内容管理（标签 / 励志）横跨底部并排。 */
+/* 两列：学习 / 数据 / 同步 / 系统在左，AI 与视图在右；
+   标签、励志、外观、专注音乐横跨底部并排。 */
 @media (max-width: 1140px) {
   .settings-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2214,7 +2865,7 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 
-  /* 窄屏单列时，应用设置排在内容管理之前。 */
+  /* 窄屏单列时，AI 与视图排在内容管理（标签 / 励志 / 外观 / 音乐）之前。 */
   .settings-col:nth-child(2) {
     order: 3;
   }
@@ -2938,5 +3589,62 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
   color: var(--ld-muted);
   text-align: right;
+}
+
+/* ---------- AI 用量与费用 ---------- */
+
+.usage-grid {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--ld-space-10);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+}
+
+.usage-item {
+  padding: var(--ld-space-8) var(--ld-space-12);
+}
+
+.usage-item + .usage-item {
+  border-top: 1px dashed var(--ld-line);
+}
+
+.usage-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ld-space-10);
+}
+
+.usage-item-label {
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-text);
+}
+
+.usage-item-cost {
+  font-size: var(--ld-fs-number);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-accent-deep);
+}
+
+.usage-item-sub {
+  margin-top: 2px;
+  font-size: var(--ld-fs-micro);
+  line-height: 1.5;
+  color: var(--ld-muted);
+}
+
+.usage-breakdown {
+  margin-top: var(--ld-space-10);
+}
+
+.usage-breakdown-title {
+  font-size: var(--ld-fs-micro);
+  letter-spacing: 2px;
+  color: var(--ld-muted);
+}
+
+.usage-prices {
+  margin-top: var(--ld-space-10);
 }
 </style>

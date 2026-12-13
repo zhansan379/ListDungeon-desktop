@@ -15,6 +15,7 @@ import { listenNotesChanged } from '@/platform/noteSync';
 import { openNoteWidget } from '@/platform/noteWidget';
 import { noteColorSpec } from '@/domain/note';
 import {
+  notePlainText,
   notePreviewInfo,
   sanitizeNoteHtml,
   type NotePreviewInfo,
@@ -102,6 +103,7 @@ const dragNoteId = ref<string | null>(null);
 const dragPlacement = ref<{ laneKey: string; index: number } | null>(null);
 const focusedLaneKey = ref<string | null>(null);
 const viewMode = ref<NoteViewMode>('canvas');
+const query = ref('');
 const editorOpen = ref(false);
 const boardEl = ref<HTMLElement | null>(null);
 const editorEl = ref<HTMLElement | null>(null);
@@ -119,10 +121,47 @@ useDialogFocus(editorOpen, editorEl, () => {
   editorOpen.value = false;
 });
 
+const searching = computed(() => query.value.trim().length > 0);
+
+/** 便签正文缓存：普通文字与小写版本，避免每敲一个字都重新解析富文本。 */
+const searchTextCache = new Map<string, { text: string; lower: string }>();
+
+function noteSearchText(note: NoteRow): { text: string; lower: string } {
+  const cached = searchTextCache.get(note.content);
+  if (cached) return cached;
+  const text = notePlainText(note.content).replace(/\s+/g, ' ').trim();
+  const value = { text, lower: text.toLowerCase() };
+  if (searchTextCache.size >= 400) searchTextCache.clear();
+  searchTextCache.set(note.content, value);
+  return value;
+}
+
+/** 命中位置在预览长度之外时，把摘要窗口挪到命中词附近。 */
+function noteCardView(note: NoteRow, needle: string): NoteCardView {
+  const preview = notePreviewInfo(note.content, 160);
+  if (!needle) return { note, preview };
+  const { text } = noteSearchText(note);
+  const at = text.toLowerCase().indexOf(needle);
+  if (at < 0 || !preview.text) return { note, preview };
+  const start = Math.max(0, at - 40);
+  const end = start + 160;
+  return {
+    note,
+    preview: {
+      ...preview,
+      text: `${start > 0 ? '…' : ''}${text.slice(start, end)}${
+        end < text.length ? '…' : ''
+      }`,
+    },
+  };
+}
+
 const lanes = computed<NoteLane[]>(() => {
+  const needle = query.value.trim().toLowerCase();
   const groupIds = new Set(store.groups.map((group) => group.id));
   const buckets = new Map<string | null, NoteCardView[]>();
   for (const note of store.notes) {
+    if (needle && !noteSearchText(note).lower.includes(needle)) continue;
     const groupId =
       note.group_id && groupIds.has(note.group_id) ? note.group_id : null;
     let bucket = buckets.get(groupId);
@@ -130,7 +169,7 @@ const lanes = computed<NoteLane[]>(() => {
       bucket = [];
       buckets.set(groupId, bucket);
     }
-    bucket.push({ note, preview: notePreviewInfo(note.content, 160) });
+    bucket.push(noteCardView(note, needle));
   }
 
   const result: NoteLane[] = store.groups.map((group) => ({
@@ -213,13 +252,51 @@ const displayLanes = computed(() => {
   });
 });
 
-const boardLanes = computed(() =>
-  isCanvasMode.value
+const boardLanes = computed(() => {
+  const base = isCanvasMode.value
     ? focusedLane.value
       ? [focusedLane.value]
       : []
-    : displayLanes.value,
+    : displayLanes.value;
+  if (!searching.value || isCanvasMode.value) return base;
+  // 搜索时收掉没有命中的分组，只看结果集中在哪些组。
+  return base.filter((lane) => lane.cards.length > 0);
+});
+
+const searchResultCount = computed(() =>
+  lanes.value.reduce((total, lane) => total + lane.cards.length, 0),
 );
+
+const searchPattern = computed(() => {
+  const needle = query.value.trim();
+  if (!needle) return null;
+  return new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+});
+
+interface HighlightPart {
+  text: string;
+  hit: boolean;
+}
+
+/** 把卡片摘要切成命中/未命中片段，命中部分加下划线。 */
+function highlightParts(text: string): HighlightPart[] {
+  const pattern = searchPattern.value;
+  if (!pattern || !text) return [{ text, hit: false }];
+  const parts: HighlightPart[] = [];
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > last) parts.push({ text: text.slice(last, index), hit: false });
+    parts.push({ text: match[0], hit: true });
+    last = index + match[0].length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), hit: false });
+  return parts.length > 0 ? parts : [{ text, hit: false }];
+}
+
+function clearSearch(): void {
+  query.value = '';
+}
 
 function toggleLaneFocus(key: string): void {
   selectionMenu.value = null;
@@ -1012,6 +1089,14 @@ watch(focusedLaneKey, () => {
   selectedIds.value = [];
 });
 
+// 搜索会过滤掉画布上的便签，框选状态同步清空，避免菜单指向被隐藏的卡片。
+watch(query, () => {
+  selectionMenu.value = null;
+  stackMenu.value = null;
+  selectedIds.value = [];
+  freeCanvasRef.value?.clearSelection();
+});
+
 onUnmounted(() => {
   drag = null;
   stopBoardAutoScroll();
@@ -1028,6 +1113,34 @@ onUnmounted(() => {
 <template>
   <div class="notes-page">
     <div class="notes-toolbar">
+      <div class="notes-search">
+        <PixelIcon
+          class="notes-search-icon"
+          name="search"
+          :size="15"
+          aria-hidden="true"
+        />
+        <input
+          v-model="query"
+          class="text-input notes-search-input"
+          type="search"
+          :placeholder="t('note.searchPlaceholder')"
+          :aria-label="t('note.searchAria')"
+          autocomplete="off"
+          spellcheck="false"
+          @keydown.esc="clearSearch"
+        />
+        <button
+          v-if="query"
+          type="button"
+          class="notes-search-clear"
+          :aria-label="t('note.searchClear')"
+          :title="t('note.searchClear')"
+          @click="clearSearch"
+        >
+          <PixelIcon name="close" :size="12" aria-hidden="true" />
+        </button>
+      </div>
       <PixelButton variant="ghost" size="sm" @click="openCreateGroup">
         <PixelIcon name="plus" :size="14" aria-hidden="true" />
         {{ t('note.groupNew') }}
@@ -1073,6 +1186,9 @@ onUnmounted(() => {
     >
       <p v-if="store.error" class="note-error" role="alert">
         {{ store.error }}
+      </p>
+      <p v-if="searching && searchResultCount === 0" class="note-search-empty">
+        {{ t('note.searchEmpty', { query: query.trim() }) }}
       </p>
       <div
         class="notes-grid"
@@ -1170,7 +1286,15 @@ onUnmounted(() => {
               @contextmenu.prevent="openMenu(card.note, $event)"
             >
               <span v-if="card.preview.text" class="note-card-text">
-                {{ card.preview.text }}
+                <template
+                  v-for="(part, partIndex) in highlightParts(card.preview.text)"
+                  :key="partIndex"
+                >
+                  <mark v-if="part.hit" class="note-card-hit">{{
+                    part.text
+                  }}</mark>
+                  <template v-else>{{ part.text }}</template>
+                </template>
               </span>
               <img
                 v-else-if="card.preview.thumb"
@@ -1357,6 +1481,66 @@ onUnmounted(() => {
   padding: var(--ld-space-12) var(--ld-space-28) 0;
 }
 
+.notes-search {
+  position: relative;
+  display: flex;
+  flex: 0 1 320px;
+  align-items: center;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.notes-search-icon {
+  position: absolute;
+  left: var(--ld-space-10);
+  background-color: var(--ld-muted);
+  pointer-events: none;
+}
+
+.notes-search-input {
+  flex: 1;
+  height: 30px;
+  min-width: 0;
+  padding: 0 var(--ld-space-28);
+  font-size: var(--ld-fs-caption);
+  background-color: var(--ld-bg-alt);
+  border-color: transparent;
+}
+
+.notes-search-input:hover {
+  border-color: var(--ld-line);
+}
+
+.notes-search-input:focus {
+  background-color: var(--ld-surface);
+  border-color: var(--ld-accent);
+}
+
+.notes-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.notes-search-clear {
+  position: absolute;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--ld-text-soft);
+  background: transparent;
+  border: 0;
+  border-radius: var(--ld-radius);
+  cursor: pointer;
+}
+
+.notes-search-clear:hover {
+  color: var(--ld-ink);
+  background-color: var(--ld-hover);
+}
+
 .notes-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -1413,6 +1597,12 @@ onUnmounted(() => {
   margin: 0 0 var(--ld-space-12);
   font-size: var(--ld-fs-caption);
   color: var(--ld-danger-text);
+}
+
+.note-search-empty {
+  margin: 0 0 var(--ld-space-12);
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-text-soft);
 }
 
 .notes-grid {
@@ -1637,6 +1827,15 @@ onUnmounted(() => {
 
 .note-card-text.is-empty {
   opacity: 0.55;
+}
+
+.note-card-hit {
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+  background: transparent;
 }
 
 .note-card-thumb {
