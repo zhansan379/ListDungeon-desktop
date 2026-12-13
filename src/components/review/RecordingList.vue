@@ -276,7 +276,7 @@ onUnmounted(() => {
               :title="t('review.aiCoachRecordingExport')"
               @click="doExport(item)"
             >
-              <PixelIcon name="download" :size="16" tone="muted" />
+              <PixelIcon name="export" :size="16" tone="muted" />
             </button>
             <button
               type="button"
