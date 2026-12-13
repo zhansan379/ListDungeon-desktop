@@ -331,6 +331,12 @@ function goSettings(): void {
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-height: 760px) {
+  .coach-panel {
+    padding: var(--ld-space-10) var(--ld-space-12);
+  }
+}
+
 .coach-note {
   display: flex;
   align-items: center;
