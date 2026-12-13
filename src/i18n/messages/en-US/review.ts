@@ -152,7 +152,8 @@ const review = {
   aiCoachVolumeTipQuiet: 'Move closer to the mic or speak up for clarity.',
   aiCoachVolumeTipLoud: 'Step back from the mic to avoid clipping.',
   aiCoachVolumeTipPeak: 'Peaks are near full scale; watch for clipping.',
-  aiCoachVolumeTipSilence: 'Lots of pauses — plan the answer before speaking.',
+  aiCoachVolumeTipSilence:
+    'Plan the answer before speaking for a smoother flow.',
 };
 
 export default review;

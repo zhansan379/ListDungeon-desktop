@@ -144,7 +144,7 @@ const review = {
   aiCoachVolumeTipQuiet: '靠近麦克风或提高音量会更清楚。',
   aiCoachVolumeTipLoud: '离麦克风远一点，避免爆音。',
   aiCoachVolumeTipPeak: '峰值接近满刻度，注意不要爆音。',
-  aiCoachVolumeTipSilence: '停顿偏多，可以先想好再开口。',
+  aiCoachVolumeTipSilence: '先想好再开口，会更连贯。',
 };
 
 export default review;
