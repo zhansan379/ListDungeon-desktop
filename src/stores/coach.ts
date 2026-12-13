@@ -8,7 +8,11 @@ import {
 } from '@/domain/expression/coachPrompt';
 import { aiChat } from '@/platform/aiClient';
 import { aiCoachConfigured, aiCoachPrefs } from '@/platform/aiCoachPrefs';
+import { hasQuota, recordUsage } from '@/platform/aiUsage';
 import { storage } from '@/platform/storage';
+import { getDatabase } from '@/platform/db';
+import { recordAnswerAttempt } from '@/data/services/answerAttemptService';
+import { getDeviceTimeZone } from '@/domain/time';
 import { currentLocale, t } from '@/i18n';
 import { messageOf } from '@/utils/error';
 
@@ -71,6 +75,8 @@ export const useCoachStore = defineStore('coach', () => {
   const pending = ref(false);
   /** 作答栏是否展开；放 store 里，切换页面后仍然保留。 */
   const inputOpen = ref(false);
+  /** 每张卡当前草稿的来源，用于成长页区分手打和语音。 */
+  const draftSources = new Map<string, string>();
 
   let requestSeq = 0;
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -120,12 +126,22 @@ export const useCoachStore = defineStore('coach', () => {
       delete drafts[cardId];
       drafts[cardId] = value;
     }
+    draftSources.set(cardId, 'manual');
     persistDraftsSoon();
+  }
+
+  function markDraftSource(cardId: string, source: string): void {
+    draftSources.set(cardId, source);
+  }
+
+  function draftSourceOf(cardId: string): string {
+    return draftSources.get(cardId) ?? 'manual';
   }
 
   function clearDraft(cardId: string): void {
     delete drafts[cardId];
     delete states[cardId];
+    draftSources.delete(cardId);
     persistDrafts();
   }
 
@@ -169,8 +185,18 @@ export const useCoachStore = defineStore('coach', () => {
 
     requestSeq += 1;
     const token = requestSeq;
+    if (!hasQuota()) {
+      pending.value = false;
+      states[cardId] = {
+        status: 'error',
+        analysis: null,
+        error: t('review.aiCoachErrDailyCap'),
+      };
+      return;
+    }
     pending.value = true;
     states[cardId] = { status: 'loading', analysis: null, error: '' };
+    recordUsage('chat');
 
     try {
       const raw = await aiChat({
@@ -190,6 +216,20 @@ export const useCoachStore = defineStore('coach', () => {
       states[cardId] = { status: 'done', analysis, error: '' };
       analyses[key] = { at: Date.now(), analysis };
       persistAnalyses();
+      const source = draftSourceOf(cardId);
+      void getDatabase()
+        .then((db) =>
+          recordAnswerAttempt(db, {
+            cardId,
+            question,
+            answer,
+            analysis,
+            asrSource: source,
+            tz: getDeviceTimeZone(),
+            now: Date.now(),
+          }),
+        )
+        .catch(() => undefined);
     } catch (error) {
       if (token !== requestSeq) return;
       states[cardId] = {
@@ -221,6 +261,7 @@ export const useCoachStore = defineStore('coach', () => {
     for (const key of Object.keys(drafts)) delete drafts[key];
     for (const key of Object.keys(analyses)) delete analyses[key];
     for (const key of Object.keys(states)) delete states[key];
+    draftSources.clear();
     storage.remove(DRAFTS_KEY);
     storage.remove(ANALYSES_KEY);
   }
@@ -231,6 +272,8 @@ export const useCoachStore = defineStore('coach', () => {
     setInputOpen,
     draftOf,
     setDraft,
+    markDraftSource,
+    draftSourceOf,
     clearDraft,
     stateOf,
     analyze,

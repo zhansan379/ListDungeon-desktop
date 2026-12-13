@@ -2,7 +2,14 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import { useI18n, currentLocale } from '@/i18n';
-import { aiCoachConfigured, aiCoachPrefs } from '@/platform/aiCoachPrefs';
+import {
+  acknowledgeAiCoachAudioNotice,
+  aiCoachAudioNoticeAcknowledged,
+  aiCoachConfigured,
+  aiCoachPrefs,
+} from '@/platform/aiCoachPrefs';
+import { hasQuota, recordUsage } from '@/platform/aiUsage';
+import { confirmModal } from '@/platform/confirm';
 import { aiCorrectTranscript, aiTranscribe } from '@/platform/aiClient';
 import {
   aiTranscribeLocal,
@@ -10,12 +17,16 @@ import {
   getAsrModelStatus,
   getAsrStreamStatus,
   resetAsrStream,
+  touchAsrStream,
 } from '@/platform/asr';
 import { bytesToBase64, encodeWav, StreamResampler } from '@/platform/wav';
+import { saveRecording } from '@/platform/recordings';
 import { useCoachStore } from '@/stores/coach';
 import { messageOf } from '@/utils/error';
 
-const MAX_RECORD_SECONDS = 60;
+const MAX_RECORD_SECONDS = 120;
+const SILENCE_STOP_MS = 6000;
+const SPEECH_RMS = 0.008;
 
 const props = defineProps<{
   cardId: string;
@@ -72,6 +83,8 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let socket: WebSocket | null = null;
 let resampler: StreamResampler | null = null;
 let streamDone: (() => void) | null = null;
+let speechSeen = false;
+let silenceMs = 0;
 
 const formattedSeconds = computed(() => {
   const minutes = Math.floor(seconds.value / 60);
@@ -155,6 +168,22 @@ async function startRecording(): Promise<void> {
     return;
   }
 
+  if (aiCoachPrefs.asrProvider === 'cloud') {
+    if (!aiCoachAudioNoticeAcknowledged()) {
+      const ok = await confirmModal({
+        title: t('review.aiCoachCloudAudioTitle'),
+        content: t('review.aiCoachCloudAudioBody'),
+        confirmText: t('review.aiCoachCloudAudioConfirm'),
+      });
+      if (!ok) return;
+      acknowledgeAiCoachAudioNotice();
+    }
+    if (!hasQuota()) {
+      voiceError.value = t('review.aiCoachErrDailyCap');
+      return;
+    }
+  }
+
   const streaming = isStreaming.value;
   if (streaming) {
     streamStarting.value = true;
@@ -178,6 +207,8 @@ async function startRecording(): Promise<void> {
     sourceNode = audioContext.createMediaStreamSource(mediaStream);
     processor = audioContext.createScriptProcessor(4096, 1, 1);
     chunks = [];
+    speechSeen = false;
+    silenceMs = 0;
     resampler = streaming ? new StreamResampler(sourceRate) : null;
 
     processor.onaudioprocess = (event) => {
@@ -188,6 +219,9 @@ async function startRecording(): Promise<void> {
         if (pcm.length > 0 && socket?.readyState === WebSocket.OPEN) {
           const copy = pcm.slice();
           socket.send(copy.buffer);
+        }
+        if (aiCoachPrefs.saveRecordings) {
+          chunks.push(new Float32Array(data));
         }
       } else {
         chunks.push(new Float32Array(data));
@@ -200,6 +234,16 @@ async function startRecording(): Promise<void> {
       }
       const rms = Math.sqrt(sum / Math.max(1, count));
       level.value = Math.min(1, rms * 8);
+
+      if (rms >= SPEECH_RMS) {
+        speechSeen = true;
+        silenceMs = 0;
+      } else if (speechSeen) {
+        silenceMs += (data.length / sourceRate) * 1000;
+        if (silenceMs >= SILENCE_STOP_MS) {
+          void stopRecording();
+        }
+      }
     };
 
     // 接到 0 增益节点，避免把麦克风声音回放到扬声器。
@@ -227,12 +271,16 @@ async function stopRecording(): Promise<void> {
   recording.value = false;
 
   if (isStreaming.value) {
+    const captured = chunks;
+    const rate = sourceRate;
+    chunks = [];
     cleanupAudio();
+    persistRecording(captured, rate);
     transcribing.value = true;
     try {
       const text = await finishStream();
       if (text) {
-        appendDraft(text);
+        appendDraft(text, 'local-stream');
       } else {
         voiceError.value = t('review.aiCoachVoiceEmpty');
       }
@@ -256,22 +304,31 @@ async function stopRecording(): Promise<void> {
     return;
   }
 
+  persistRecording(captured, rate);
+
   const wav = encodeWav(captured, rate);
   if (wav.length === 0) return;
 
   transcribing.value = true;
   try {
     const wavBase64 = bytesToBase64(wav);
-    const text =
-      aiCoachPrefs.asrProvider === 'local'
-        ? await aiTranscribeLocal(wavBase64)
-        : await aiTranscribe(
-            aiCoachPrefs.endpoint,
-            aiCoachPrefs.apiKey,
-            wavBase64,
-          );
+    const local = aiCoachPrefs.asrProvider === 'local';
+    if (!local) {
+      if (!hasQuota()) {
+        voiceError.value = t('review.aiCoachErrDailyCap');
+        return;
+      }
+      recordUsage('asr');
+    }
+    const text = local
+      ? await aiTranscribeLocal(wavBase64)
+      : await aiTranscribe(
+          aiCoachPrefs.endpoint,
+          aiCoachPrefs.apiKey,
+          wavBase64,
+        );
     if (text) {
-      appendDraft(text);
+      appendDraft(text, local ? 'local' : 'cloud');
     } else {
       voiceError.value = t('review.aiCoachVoiceEmpty');
     }
@@ -283,14 +340,34 @@ async function stopRecording(): Promise<void> {
   }
 }
 
-function appendDraft(text: string): void {
+function appendDraft(text: string, source: string): void {
   const trimmed = text.trim();
   if (!trimmed) return;
   const existing = draft.value;
   const separator = existing.trim() ? '\n' : '';
   const start = existing.length + separator.length;
   draft.value = `${existing}${separator}${trimmed}`;
+  coach.markDraftSource(props.cardId, source);
   lastVoice.value = { start, text: trimmed };
+}
+
+function persistRecording(captured: Float32Array[], rate: number): void {
+  if (!aiCoachPrefs.saveRecordings || captured.length === 0) return;
+  const sampleCount = captured.reduce((sum, chunk) => sum + chunk.length, 0);
+  if (sampleCount < rate * 0.3) return;
+  const wav = encodeWav(captured, rate);
+  if (wav.length <= 44) return;
+  const buffer = wav.buffer.slice(
+    wav.byteOffset,
+    wav.byteOffset + wav.byteLength,
+  ) as ArrayBuffer;
+  const blob = new Blob([buffer], { type: 'audio/wav' });
+  void saveRecording({
+    cardId: props.cardId,
+    cardFront: props.question,
+    durationMs: (sampleCount / rate) * 1000,
+    blob,
+  });
 }
 
 async function correctTranscript(): Promise<void> {
@@ -348,7 +425,10 @@ async function openStream(): Promise<void> {
     const ws = new WebSocket(`ws://127.0.0.1:${port}`);
     ws.binaryType = 'arraybuffer';
     socket = ws;
-    ws.onopen = () => resolve();
+    ws.onopen = () => {
+      touchAsrStream();
+      resolve();
+    };
     ws.onerror = () => {
       void resetAsrStream();
       reject(new Error(t('review.aiCoachErrStreamFailed')));
@@ -424,6 +504,7 @@ async function finishStream(): Promise<string> {
   streamLead.value = '';
   streamDelta.value = '';
   closeStream();
+  touchAsrStream();
   return text;
 }
 

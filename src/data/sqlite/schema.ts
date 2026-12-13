@@ -1,5 +1,5 @@
 /**
- * 当前数据库结构（schema v27）。
+ * 当前数据库结构（schema v29）。
  *
  * 预发布阶段不做历史版本兼容：结构变更时直接修改本文件并 bump
  * migrate.ts 里的 SCHEMA_VERSION，旧库会在 migrate 时被丢弃重建。
@@ -205,6 +205,26 @@ CREATE TABLE IF NOT EXISTS daily_stat (
   active_flag    INTEGER NOT NULL DEFAULT 0,
   focus_count    INTEGER NOT NULL DEFAULT 0
 );
+
+-- 口述练习记录：只在本机保留，用于成长页统计和复盘；不进备份/同步。
+CREATE TABLE IF NOT EXISTS answer_attempt (
+  id            TEXT PRIMARY KEY,
+  card_id       TEXT NOT NULL,
+  question      TEXT NOT NULL DEFAULT '',
+  answer        TEXT NOT NULL DEFAULT '',
+  verdict_tone  TEXT NOT NULL DEFAULT 'partial',
+  verdict_line  TEXT NOT NULL DEFAULT '',
+  rewrite       TEXT NOT NULL DEFAULT '',
+  answer_chars  INTEGER NOT NULL DEFAULT 0,
+  asr_source    TEXT NOT NULL DEFAULT '',
+  created_at    INTEGER NOT NULL,
+  local_date    TEXT NOT NULL,
+  tz            TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_answer_attempt_date
+  ON answer_attempt(local_date);
+CREATE INDEX IF NOT EXISTS ix_answer_attempt_card
+  ON answer_attempt(card_id, created_at);
 
 CREATE TABLE IF NOT EXISTS focus_session (
   id                 TEXT PRIMARY KEY,

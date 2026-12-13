@@ -306,6 +306,22 @@ const settings = {
   asrStreamDeleteTitle: '删除本地流式模型',
   asrStreamDeleteBody: '会删除流式识别程序和模型，本地流式语音将不可用。',
   asrStreamDeleted: '流式模型已删除',
+  asrCancel: '取消下载',
+  asrCancelled: '已取消下载',
+  aiCoachDailyCap: '每日调用上限',
+  saveRecordings: '保存练习录音',
+  recordings: '练习录音',
+  recordingsEmpty: '还没有录音。',
+  recordingDelete: '删除',
+  recordingExport: '导出',
+  recordingExported: '录音已导出',
+  recordingExportFailed: '导出失败：{error}',
+  recordingLoadFailed: '录音读取失败',
+  recordingsClear: '清除全部录音',
+  recordingsClearTitle: '清除全部录音',
+  recordingsClearBody: '会删除本机保存的所有口述练习录音。',
+  recordingsClearConfirm: '清除',
+  recordingsCleared: '录音已清除',
 };
 
 export default settings;

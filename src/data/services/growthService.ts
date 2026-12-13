@@ -35,6 +35,15 @@ export interface GrowthSnapshot {
   totalTasks: number;
   /** 累计复习卡次 */
   totalReviews: number;
+  /** 口述练习统计（本机历史，不含云同步） */
+  practice: {
+    total: number;
+    last30: number;
+    cards: number;
+    avgChars: number;
+    streak: number;
+    bestStreak: number;
+  };
   source: { task: number; review: number; focus: number; other: number };
   /** 下标即技能等级 0..5 */
   mastery: number[];
@@ -93,6 +102,22 @@ export async function readGrowth(
     // 卡表里的每一次评分都算复习，含提前复习（不计经验、不写事件）。
     const reviewTotal = await tx.get<{ n: number }>(
       'SELECT COUNT(*) AS n FROM review',
+    );
+    const practiceTotal = await tx.get<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM answer_attempt',
+    );
+    const practiceLast30 = await tx.get<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM answer_attempt WHERE local_date >= ?',
+      [start],
+    );
+    const practiceCards = await tx.get<{ n: number }>(
+      'SELECT COUNT(DISTINCT card_id) AS n FROM answer_attempt',
+    );
+    const practiceAvg = await tx.get<{ n: number | null }>(
+      'SELECT AVG(answer_chars) AS n FROM answer_attempt',
+    );
+    const practiceDayRows = await tx.all<{ local_date: string }>(
+      'SELECT DISTINCT local_date FROM answer_attempt ORDER BY local_date ASC',
     );
     const sources = await tx.all<{ source_type: string; xp: number }>(
       `SELECT source_type, COALESCE(SUM(xp), 0) AS xp
@@ -262,6 +287,19 @@ export async function readGrowth(
       bestStreak: bestStreakFromDates(activeRows.map((row) => row.local_date)),
       totalTasks: Number(taskTotal?.n ?? 0),
       totalReviews: Number(reviewTotal?.n ?? 0),
+      practice: {
+        total: Number(practiceTotal?.n ?? 0),
+        last30: Number(practiceLast30?.n ?? 0),
+        cards: Number(practiceCards?.n ?? 0),
+        avgChars: Math.round(Number(practiceAvg?.n ?? 0)),
+        streak: streakFromDates(
+          practiceDayRows.map((row) => row.local_date),
+          options.today,
+        ),
+        bestStreak: bestStreakFromDates(
+          practiceDayRows.map((row) => row.local_date),
+        ),
+      },
       source,
       mastery,
       days: series,

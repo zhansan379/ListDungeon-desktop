@@ -6,6 +6,8 @@ mod ai_client;
 mod asr_local;
 mod asr_stream;
 mod download;
+mod recording;
+mod secret;
 use rusqlite::Connection;
 use serde_json::{Map, Number, Value};
 use std::collections::HashMap;
@@ -1641,6 +1643,7 @@ pub fn run() {
         })
         .manage(DbState::default())
         .manage(asr_stream::StreamState::default())
+        .manage(download::DownloadHub::default())
         .manage(ai_api::AiApiState::default())
         .invoke_handler(tauri::generate_handler![
             ai_api::ai_api_start,
@@ -1651,13 +1654,18 @@ pub fn run() {
             ai_client::ai_transcribe,
             asr_local::asr_model_status,
             asr_local::asr_model_download,
+            asr_local::asr_model_cancel_download,
             asr_local::asr_model_delete,
             asr_local::ai_transcribe_local,
             asr_stream::asr_stream_status,
             asr_stream::asr_stream_download,
+            asr_stream::asr_stream_cancel_download,
             asr_stream::asr_stream_delete,
             asr_stream::asr_stream_start,
             asr_stream::asr_stream_stop,
+            recording::recording_export,
+            secret::secret_encrypt,
+            secret::secret_decrypt,
             db_exec,
             db_all,
             db_get,

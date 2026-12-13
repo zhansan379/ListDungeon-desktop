@@ -120,6 +120,12 @@ const review = {
   aiCoachErrServer: 'The provider is unavailable. Try again later.',
   aiCoachErrResponse: 'Could not parse the AI response. Try again.',
   aiCoachErrGeneric: 'Request failed: {error}',
+  aiCoachErrDailyCap:
+    "Today's request cap is reached. Raise it in Settings or try tomorrow.",
+  aiCoachCloudAudioTitle: 'Cloud speech recognition',
+  aiCoachCloudAudioBody:
+    'The recording is uploaded to DeepSeek for transcription. Switch to a local model in Settings if you prefer not to upload audio.',
+  aiCoachCloudAudioConfirm: 'Continue',
 };
 
 export default review;

@@ -114,6 +114,11 @@ const review = {
   aiCoachErrServer: '服务商暂时不可用，稍后再试。',
   aiCoachErrResponse: 'AI 返回的内容无法解析，请重试。',
   aiCoachErrGeneric: '请求失败：{error}',
+  aiCoachErrDailyCap: '已达到今天的调用上限，可在设置里调整，或明天再试。',
+  aiCoachCloudAudioTitle: '云端语音识别',
+  aiCoachCloudAudioBody:
+    '录音会原样上传到 DeepSeek 做转写。不想上传录音，可在设置里改用本地模型。',
+  aiCoachCloudAudioConfirm: '继续',
 };
 
 export default review;

@@ -54,6 +54,11 @@ const growth = {
   legendEbbinghaus: 'Ebbinghaus',
   studyChartAria:
     'Study rhythm — use the left and right arrow keys to change date',
+  spokenPractice: 'Spoken practice',
+  practiceAttempts: 'Attempts',
+  practiceCards: 'Cards practiced',
+  practiceAvgChars: 'Avg. chars',
+  practiceStreak: 'Practice streak',
 };
 
 export default growth;

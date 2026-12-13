@@ -325,6 +325,23 @@ const settings = {
   asrStreamDeleteBody:
     'Deletes the streaming recognizer and model. Local streaming speech will stop working.',
   asrStreamDeleted: 'Streaming model deleted',
+  asrCancel: 'Cancel download',
+  asrCancelled: 'Download cancelled',
+  aiCoachDailyCap: 'Daily request cap',
+  saveRecordings: 'Save practice recordings',
+  recordings: 'Practice recordings',
+  recordingsEmpty: 'No recordings yet.',
+  recordingDelete: 'Delete',
+  recordingExport: 'Export',
+  recordingExported: 'Recording exported',
+  recordingExportFailed: 'Export failed: {error}',
+  recordingLoadFailed: 'Could not read the recording',
+  recordingsClear: 'Clear all recordings',
+  recordingsClearTitle: 'Clear all recordings',
+  recordingsClearBody:
+    'Deletes every spoken practice recording stored on this device.',
+  recordingsClearConfirm: 'Clear',
+  recordingsCleared: 'Recordings cleared',
 };
 
 export default settings;
