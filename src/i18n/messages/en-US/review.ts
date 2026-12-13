@@ -112,7 +112,6 @@ const review = {
     'The local streaming model is not downloaded. Download it in Settings.',
   aiCoachErrStreamFailed: 'Local streaming connection failed. Try again.',
   aiCoachPreparing: 'Preparing model…',
-  aiCoachCorrect: 'Fix recognition',
   aiCoachCorrecting: 'Fixing…',
   aiCoachCorrectStale: 'The text was edited, so it cannot be auto-corrected.',
   aiCoachErrNetwork:
