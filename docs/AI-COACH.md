@@ -105,7 +105,7 @@
 | --- | --- |
 | `src/platform/features.ts` | `aiCoachEnabled` 开关，默认关 |
 | `src/platform/aiCoachPrefs.ts` | OpenAI 兼容配置；API Key 密文只落本机 localStorage |
-| `src/platform/aiUsage.ts` | 每日聊天 / 云端识别额度 |
+| `src/platform/aiUsage.ts` | 每日额度、tokens / 语音时长与费用估算账本 |
 | `src/platform/recordings.ts` | 练习录音 IndexedDB、变更通知、导出与清理 |
 | `src/domain/expression/audioLevel.ts` | WAV 音量包络与 dBFS 统计 |
 | `src/domain/expression/coachPrompt.ts` | Prompt 组装、JSON 解析与校验 |
@@ -219,6 +219,14 @@
 - 未配置 AI 时，只显示「未配置 / 去设置」，不请求也不占位。
 - 每日调用上限（默认 200，设置页可改）：聊天与云端语音识别共用额度，达到上限当天停止请求，本地模型不受影响。
 - 达到上限时面板给出明确提示，已缓存点评仍可查看。
+
+### 用量与费用
+
+- 设置页「AI 用量与费用」面板展示今日 / 近 7 天 / 近 30 天的请求数、tokens、云端语音时长与估算费用，并拆分点评、纠错、云端语音、本地语音。
+- 只记录数字（tokens、毫秒、次数），不保存题目、回答或音频；数据在本机 `listdungeon.aiUsage`，不进备份和同步。
+- 单价可编辑：输入/输出按元/百万 tokens，语音按元/分钟；面板和复习页顶部「今日 ¥x」都按当前单价估算，本地语音恒为 0。
+- DeepSeek 返回的 `usage` 由 Rust `ai_chat` 一并解析；没有返回 usage 的服务商仍计请求次数，但 token 记为 0。
+- 复习页顶部的一行「今日 ¥x」通过内存版本号实时刷新，不轮询。
 
 ## 风险
 

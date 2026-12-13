@@ -8,7 +8,7 @@ import {
 } from '@/domain/expression/coachPrompt';
 import { aiChat } from '@/platform/aiClient';
 import { aiCoachConfigured, aiCoachPrefs } from '@/platform/aiCoachPrefs';
-import { hasQuota, recordUsage } from '@/platform/aiUsage';
+import { hasQuota, recordChatUsage } from '@/platform/aiUsage';
 import { storage } from '@/platform/storage';
 import { getDatabase } from '@/platform/db';
 import { recordAnswerAttempt } from '@/data/services/answerAttemptService';
@@ -202,10 +202,9 @@ export const useCoachStore = defineStore('coach', () => {
     }
     pending.value = true;
     states[cardId] = { status: 'loading', analysis: null, error: '' };
-    recordUsage('chat');
 
     try {
-      const raw = await aiChat({
+      const result = await aiChat({
         endpoint: aiCoachPrefs.endpoint,
         model,
         apiKey: aiCoachPrefs.apiKey,
@@ -216,8 +215,13 @@ export const useCoachStore = defineStore('coach', () => {
           language: currentLocale() === 'en-US' ? 'en' : 'zh',
         }),
       });
+      recordChatUsage({
+        inputTokens: result.usage?.promptTokens ?? 0,
+        outputTokens: result.usage?.completionTokens ?? 0,
+        source: 'coach',
+      });
       if (token !== requestSeq) return;
-      const analysis = parseCoachAnalysis(raw);
+      const analysis = parseCoachAnalysis(result.content);
       if (!analysis) throw new Error(t('review.aiCoachErrResponse'));
       states[cardId] = { status: 'done', analysis, error: '' };
       analyses[key] = { at: Date.now(), analysis };

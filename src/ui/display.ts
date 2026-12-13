@@ -39,6 +39,21 @@ export function formatClockText(epoch: number): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** 金额按元显示；很小的金额保留更多小数，避免总是 ¥0.00。 */
+export function formatCny(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '¥0.00';
+  if (value < 0.01) return `¥${value.toFixed(4)}`;
+  return `¥${value.toFixed(2)}`;
+}
+
+/** token / 次数这类大数字用 k / M 缩写，面板里更好扫读。 */
+export function formatCountCompact(value: number): string {
+  const number = Number(value) || 0;
+  if (number >= 1_000_000) return `${(number / 1_000_000).toFixed(2)}M`;
+  if (number >= 1_000) return `${(number / 1_000).toFixed(1)}k`;
+  return String(Math.round(number));
+}
+
 function weekdayShort(day: number): string {
   return t(`domain.calendarWeekday${day - 1}`);
 }

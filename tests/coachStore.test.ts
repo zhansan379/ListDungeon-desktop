@@ -45,12 +45,13 @@ beforeEach(() => {
   store = coachStore();
   memory = new Map();
   mocks.aiChat.mockReset();
-  mocks.aiChat.mockResolvedValue(
-    JSON.stringify({
+  mocks.aiChat.mockResolvedValue({
+    content: JSON.stringify({
       verdict: { tone: 'good', line: '清楚' },
       rewrite: '示范',
     }),
-  );
+    usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+  });
   mocks.recordAnswerAttempt.mockClear();
   prefs.aiCoachPrefs.endpoint = 'https://api.deepseek.com';
   prefs.aiCoachPrefs.model = 'deepseek-flash';
@@ -76,7 +77,11 @@ describe('coach store', () => {
 
   it('does not call the provider after the daily cap is reached', async () => {
     prefs.aiCoachPrefs.dailyRequestCap = 1;
-    usage.recordUsage('chat');
+    usage.recordChatUsage({
+      inputTokens: 10,
+      outputTokens: 5,
+      source: 'coach',
+    });
     store.setDraft('card-2', '另一个回答');
     await store.analyze('card-2', '问题', '参考');
 

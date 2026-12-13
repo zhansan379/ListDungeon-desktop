@@ -19,6 +19,8 @@ import { useCoachStore, COACH_MIN_ANSWER_CHARS } from '@/stores/coach';
 import { useI18n } from '@/i18n';
 import { useUiMode } from '@/i18n/uiMode';
 import { useFeatureFlags } from '@/platform/features';
+import { todayCost, usageRevision, usageToday } from '@/platform/aiUsage';
+import { formatCountCompact, formatCny } from '@/ui/display';
 import { useDialogFocus } from '@/composables/useDialogFocus';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
 import { confirmModal } from '@/platform/confirm';
@@ -196,6 +198,20 @@ const progressPercent = computed(() => {
   const total = review.queue.length;
   if (total === 0) return 0;
   return Math.min(100, Math.round((review.index / total) * 100));
+});
+
+const todayCostText = computed(() => {
+  void usageRevision.value;
+  return formatCny(todayCost().total);
+});
+
+const todayCostTitle = computed(() => {
+  void usageRevision.value;
+  const day = usageToday();
+  return t('review.todayCostTitle', {
+    requests: day.chat + day.asr,
+    tokens: formatCountCompact(day.inputTokens + day.outputTokens),
+  });
 });
 
 function onDeckChange(value: string): void {
@@ -396,6 +412,13 @@ onUnmounted(() => {
               reviewLimit: budget.reviewLimit,
             })
           }}
+          <span
+            v-if="aiCoachEnabled"
+            class="review-cost"
+            :title="todayCostTitle"
+          >
+            · {{ t('review.todayCost', { cost: todayCostText }) }}
+          </span>
         </div>
       </div>
       <div class="page-header-actions">
@@ -794,6 +817,13 @@ onUnmounted(() => {
 
 .review-header .deck-select {
   width: 200px;
+}
+
+.review-cost {
+  margin-left: var(--ld-space-10);
+  color: var(--ld-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .review-error {

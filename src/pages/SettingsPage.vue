@@ -19,9 +19,16 @@ import {
   aiCoachConfigured,
   aiCoachNoticeAcknowledged,
   aiCoachPrefs,
+  DEFAULT_PRICING,
   saveAiCoachPrefs,
 } from '@/platform/aiCoachPrefs';
 import { aiChat } from '@/platform/aiClient';
+import {
+  clearUsageHistory,
+  summaryCost,
+  usageRevision,
+  usageSummary,
+} from '@/platform/aiUsage';
 import { previewMusic, stopPreviewMusic } from '@/platform/focusAudio';
 import { copyText } from '@/platform/clipboard';
 import {
@@ -128,6 +135,8 @@ import {
 import {
   formatBytes,
   formatCount,
+  formatCountCompact,
+  formatCny,
   formatDateTime,
   formatTrafficBytes,
 } from '@/ui/display';
@@ -278,6 +287,57 @@ const aiApiStatus = ref<AiApiRuntimeStatus>({
 });
 const aiApiBusy = ref(false);
 const aiCoachBusy = ref(false);
+
+const usagePeriods = computed(() => {
+  void usageRevision.value;
+  return [
+    {
+      key: 'today',
+      label: t('settings.aiUsageToday'),
+      summary: usageSummary(1),
+    },
+    { key: 'week', label: t('settings.aiUsageWeek'), summary: usageSummary(7) },
+    {
+      key: 'month',
+      label: t('settings.aiUsageMonth'),
+      summary: usageSummary(30),
+    },
+  ].map((item) => ({ ...item, cost: summaryCost(item.summary) }));
+});
+
+const usageBreakdown = computed(() => {
+  void usageRevision.value;
+  const summary = usageSummary(30);
+  return { summary, cost: summaryCost(summary) };
+});
+
+function usageTokens(summary: {
+  inputTokens: number;
+  outputTokens: number;
+}): string {
+  return formatCountCompact(summary.inputTokens + summary.outputTokens);
+}
+
+function usageMinutes(ms: number): string {
+  return (ms / 60_000).toFixed(1);
+}
+
+function resetUsagePricing(): void {
+  aiCoachPrefs.pricing = { ...DEFAULT_PRICING };
+  saveAiCoachPrefs();
+}
+
+async function resetUsageStats(): Promise<void> {
+  const ok = await confirmModal({
+    title: t('settings.aiUsageResetTitle'),
+    content: t('settings.aiUsageResetBody'),
+    confirmText: t('settings.aiUsageResetConfirm'),
+    danger: true,
+  });
+  if (!ok) return;
+  clearUsageHistory();
+  showToast(t('settings.aiUsageResetDone'));
+}
 
 const asrModel = reactive({
   installed: false,
@@ -465,7 +525,7 @@ async function testAiCoach(): Promise<void> {
   saveAiCoachPrefs();
   aiCoachBusy.value = true;
   try {
-    const raw = await aiChat({
+    const result = await aiChat({
       endpoint: aiCoachPrefs.endpoint,
       model: aiCoachPrefs.model,
       apiKey: aiCoachPrefs.apiKey,
@@ -476,6 +536,7 @@ async function testAiCoach(): Promise<void> {
       maxTokens: 32,
       temperature: 0,
     });
+    const raw = result.content;
     const ok = /"ok"\s*:\s*true/i.test(raw);
     showToast(
       ok
@@ -2224,6 +2285,157 @@ onUnmounted(() => {
           </section>
 
           <section class="panel">
+            <div class="panel-title">
+              {{ t('settings.aiUsage') }}
+              <span class="panel-hint">{{
+                t('settings.aiUsageEstimate')
+              }}</span>
+            </div>
+
+            <div class="usage-grid">
+              <div
+                v-for="item in usagePeriods"
+                :key="item.key"
+                class="usage-card"
+              >
+                <div class="usage-card-label">{{ item.label }}</div>
+                <div class="usage-card-cost">
+                  {{ formatCny(item.cost.total) }}
+                </div>
+                <div class="usage-card-sub">
+                  {{
+                    t('settings.aiUsageRequests', {
+                      count: item.summary.requests,
+                    })
+                  }}
+                  · {{ usageTokens(item.summary) }} tokens
+                </div>
+                <div class="usage-card-sub">
+                  {{
+                    t('settings.aiUsageAsr', {
+                      minutes: usageMinutes(item.summary.cloudAsrMs),
+                    })
+                  }}
+                </div>
+              </div>
+            </div>
+
+            <div class="usage-breakdown">
+              <div class="usage-breakdown-title">
+                {{ t('settings.aiUsageMonth') }}
+              </div>
+              <div class="data-row">
+                <span class="data-row-label">{{
+                  t('settings.aiUsageCoach')
+                }}</span>
+                <span class="data-row-value">
+                  {{ formatCny(usageBreakdown.cost.coach) }} ·
+                  {{
+                    usageTokens({
+                      inputTokens: usageBreakdown.summary.coachInputTokens,
+                      outputTokens: usageBreakdown.summary.coachOutputTokens,
+                    })
+                  }}
+                  tokens
+                </span>
+              </div>
+              <div class="data-row">
+                <span class="data-row-label">{{
+                  t('settings.aiUsageCorrection')
+                }}</span>
+                <span class="data-row-value">
+                  {{ formatCny(usageBreakdown.cost.correction) }} ·
+                  {{
+                    usageTokens({
+                      inputTokens: usageBreakdown.summary.correctionInputTokens,
+                      outputTokens:
+                        usageBreakdown.summary.correctionOutputTokens,
+                    })
+                  }}
+                  tokens
+                </span>
+              </div>
+              <div class="data-row">
+                <span class="data-row-label">{{
+                  t('settings.aiUsageCloudAsr')
+                }}</span>
+                <span class="data-row-value">
+                  {{ formatCny(usageBreakdown.cost.cloudAsr) }} ·
+                  {{
+                    t('settings.aiUsageMinutes', {
+                      minutes: usageMinutes(usageBreakdown.summary.cloudAsrMs),
+                    })
+                  }}
+                </span>
+              </div>
+              <div class="data-row">
+                <span class="data-row-label">{{
+                  t('settings.aiUsageLocalAsr')
+                }}</span>
+                <span class="data-row-value">
+                  {{ t('settings.aiUsageFree') }} ·
+                  {{
+                    t('settings.aiUsageMinutes', {
+                      minutes: usageMinutes(usageBreakdown.summary.localAsrMs),
+                    })
+                  }}
+                </span>
+              </div>
+            </div>
+
+            <div class="sync-fields usage-prices">
+              <label class="sync-field">
+                <span class="sync-label">{{
+                  t('settings.aiUsageInputPrice')
+                }}</span>
+                <input
+                  v-model.number="aiCoachPrefs.pricing.inputPerMillion"
+                  class="tag-input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  @change="saveAiCoachPrefs"
+                />
+              </label>
+              <label class="sync-field">
+                <span class="sync-label">{{
+                  t('settings.aiUsageOutputPrice')
+                }}</span>
+                <input
+                  v-model.number="aiCoachPrefs.pricing.outputPerMillion"
+                  class="tag-input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  @change="saveAiCoachPrefs"
+                />
+              </label>
+              <label class="sync-field">
+                <span class="sync-label">{{
+                  t('settings.aiUsageAsrPrice')
+                }}</span>
+                <input
+                  v-model.number="aiCoachPrefs.pricing.asrPerMinute"
+                  class="tag-input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  @change="saveAiCoachPrefs"
+                />
+              </label>
+            </div>
+
+            <div class="panel-actions">
+              <button type="button" class="link-btn" @click="resetUsagePricing">
+                {{ t('settings.aiUsageResetPrices') }}
+              </button>
+              <button type="button" class="link-btn" @click="resetUsageStats">
+                {{ t('settings.aiUsageReset') }}
+              </button>
+            </div>
+          </section>
+
+          <section class="panel">
             <div class="panel-title">{{ t('settings.appearance') }}</div>
             <div class="option-list">
               <button
@@ -3376,5 +3588,60 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
   color: var(--ld-muted);
   text-align: right;
+}
+
+/* ---------- AI 用量与费用 ---------- */
+
+.usage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: var(--ld-space-10);
+  border: var(--ld-stroke-w) solid var(--ld-stroke);
+}
+
+.usage-card {
+  padding: var(--ld-space-10) var(--ld-space-12);
+  background-color: var(--ld-surface);
+}
+
+.usage-card-label {
+  font-size: var(--ld-fs-micro);
+  color: var(--ld-muted);
+}
+
+.usage-card-cost {
+  margin-top: 2px;
+  font-size: var(--ld-fs-number);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ld-accent-deep);
+}
+
+.usage-card-sub {
+  margin-top: 2px;
+  font-size: var(--ld-fs-micro);
+  line-height: 1.4;
+  color: var(--ld-muted);
+}
+
+.usage-breakdown {
+  margin-top: var(--ld-space-10);
+}
+
+.usage-breakdown-title {
+  font-size: var(--ld-fs-micro);
+  letter-spacing: 2px;
+  color: var(--ld-muted);
+}
+
+.usage-prices {
+  margin-top: var(--ld-space-10);
+}
+
+@media (max-width: 720px) {
+  .usage-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

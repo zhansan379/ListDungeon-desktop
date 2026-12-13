@@ -156,6 +156,8 @@ const review = {
   aiCoachMarkStrong: '有力表达',
   aiCoachMarkStrongShort: '有力',
   aiCoachMarkStrongHint: '结构清楚，保持这种说法',
+  todayCost: '今日 {cost}',
+  todayCostTitle: '{requests} 次请求 · {tokens} tokens',
 };
 
 export default review;
