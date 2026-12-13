@@ -2,10 +2,8 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import RecordingBars from './RecordingBars.vue';
 import { useI18n } from '@/i18n';
-import { confirmModal } from '@/platform/confirm';
 import { aiCoachPrefs, saveAiCoachPrefs } from '@/platform/aiCoachPrefs';
 import {
-  clearRecordings,
   deleteRecording,
   exportRecording,
   getRecordingBlob,
@@ -35,15 +33,17 @@ let objectUrl = '';
 let unsubscribe: (() => void) | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
-const currentItems = computed(() => {
-  const own = items.value.filter((item) => item.cardId === props.cardId);
-  return props.latestOnly ? own.slice(0, 1) : own;
-});
+const ownItems = computed(() =>
+  items.value.filter((item) => item.cardId === props.cardId),
+);
+const currentItems = computed(() =>
+  props.latestOnly ? ownItems.value.slice(0, 1) : ownItems.value,
+);
 const visible = computed(() =>
   showAll.value ? items.value.slice(0, 20) : currentItems.value,
 );
 const count = computed(() =>
-  showAll.value ? items.value.length : currentItems.value.length,
+  showAll.value ? items.value.length : ownItems.value.length,
 );
 
 function scheduleRefresh(): void {
@@ -141,20 +141,6 @@ async function doDelete(item: RecordingMeta): Promise<void> {
   if (playingId.value === item.id) stopPlayback();
   delete profiles[item.id];
   await deleteRecording(item.id);
-  scheduleRefresh();
-}
-
-async function clearAll(): Promise<void> {
-  const ok = await confirmModal({
-    title: t('review.aiCoachRecordingsClearTitle'),
-    content: t('review.aiCoachRecordingsClearBody'),
-    confirmText: t('review.aiCoachRecordingsClearConfirm'),
-    danger: true,
-  });
-  if (!ok) return;
-  stopPlayback();
-  for (const key of Object.keys(profiles)) delete profiles[key];
-  await clearRecordings();
   scheduleRefresh();
 }
 
@@ -304,15 +290,6 @@ onUnmounted(() => {
     <p v-else-if="aiCoachPrefs.saveRecordings" class="recording-empty">
       {{ t('review.aiCoachRecordingsEmpty') }}
     </p>
-
-    <button
-      v-if="items.length"
-      type="button"
-      class="recording-link recording-clear"
-      @click="clearAll"
-    >
-      {{ t('review.aiCoachRecordingsClear') }}
-    </button>
   </section>
 </template>
 
@@ -488,10 +465,5 @@ onUnmounted(() => {
 
 .recording-error {
   color: var(--ld-danger-deep);
-}
-
-.recording-clear {
-  display: block;
-  margin-top: var(--ld-space-8);
 }
 </style>
