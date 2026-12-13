@@ -28,6 +28,26 @@ const META_STORE = 'meta';
 const BLOB_STORE = 'blobs';
 const MAX_RECORDINGS = 100;
 
+const listeners = new Set<() => void>();
+
+/** 保存/删除/清空后通知界面刷新，避免录音列表各自轮询。 */
+export function onRecordingsChanged(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function notifyChanged(): void {
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch {
+      // 单个监听器失败不影响其它列表
+    }
+  }
+}
+
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
 function openDb(): Promise<IDBDatabase | null> {
@@ -90,6 +110,7 @@ export async function saveRecording(input: SaveRecordingInput): Promise<void> {
   });
 
   await prune(db);
+  notifyChanged();
 }
 
 async function prune(db: IDBDatabase): Promise<void> {
@@ -150,6 +171,7 @@ export async function deleteRecording(id: string): Promise<void> {
     tx.onerror = () => resolve();
     tx.onabort = () => resolve();
   });
+  notifyChanged();
 }
 
 export async function clearRecordings(): Promise<void> {
@@ -163,6 +185,7 @@ export async function clearRecordings(): Promise<void> {
     tx.onerror = () => resolve();
     tx.onabort = () => resolve();
   });
+  notifyChanged();
 }
 
 function exportName(item: RecordingMeta): string {

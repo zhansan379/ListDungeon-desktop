@@ -126,6 +126,33 @@ const review = {
   aiCoachCloudAudioBody:
     'The recording is uploaded to DeepSeek for transcription. Switch to a local model in Settings if you prefer not to upload audio.',
   aiCoachCloudAudioConfirm: 'Continue',
+  aiCoachRecordings: 'Practice recordings',
+  aiCoachSaveRecordings: 'Save',
+  aiCoachRecordingsAll: 'All',
+  aiCoachRecordingsOnly: 'This card',
+  aiCoachRecordingsEmpty: 'No recordings yet.',
+  aiCoachRecordingPlay: 'Play',
+  aiCoachRecordingStop: 'Stop',
+  aiCoachRecordingExport: 'Export',
+  aiCoachRecordingDelete: 'Delete',
+  aiCoachRecordingLoadFailed: 'Could not read the recording',
+  aiCoachRecordingExportFailed: 'Export failed: {error}',
+  aiCoachRecordingsClear: 'Clear all',
+  aiCoachRecordingsClearTitle: 'Clear all recordings',
+  aiCoachRecordingsClearBody:
+    'Deletes every spoken practice recording stored on this device.',
+  aiCoachRecordingsClearConfirm: 'Clear',
+  aiCoachVolumeVeryQuiet: 'Very quiet',
+  aiCoachVolumeQuiet: 'Quiet',
+  aiCoachVolumeNormal: 'Good level',
+  aiCoachVolumeLoud: 'Loud',
+  aiCoachVolumeVeryLoud: 'Very loud',
+  aiCoachVolumeSummary:
+    '{level} · avg {avg} dBFS · peak {peak} dBFS · silence {silence}%',
+  aiCoachVolumeTipQuiet: 'Move closer to the mic or speak up for clarity.',
+  aiCoachVolumeTipLoud: 'Step back from the mic to avoid clipping.',
+  aiCoachVolumeTipPeak: 'Peaks are near full scale; watch for clipping.',
+  aiCoachVolumeTipSilence: 'Lots of pauses — plan the answer before speaking.',
 };
 
 export default review;

@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n';
 import { aiCoachConfigured } from '@/platform/aiCoachPrefs';
 import { copyText } from '@/platform/clipboard';
 import { useCoachStore } from '@/stores/coach';
+import RecordingList from './RecordingList.vue';
 
 const props = defineProps<{
   cardId: string;
@@ -139,6 +140,8 @@ function goSettings(): void {
         <p class="coach-rewrite">{{ analysis.rewrite }}</p>
       </div>
     </template>
+
+    <RecordingList :card-id="cardId" />
   </section>
 </template>
 

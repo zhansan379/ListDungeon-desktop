@@ -106,7 +106,8 @@
 | `src/platform/features.ts` | `aiCoachEnabled` 开关，默认关 |
 | `src/platform/aiCoachPrefs.ts` | OpenAI 兼容配置；API Key 密文只落本机 localStorage |
 | `src/platform/aiUsage.ts` | 每日聊天 / 云端识别额度 |
-| `src/platform/recordings.ts` | 练习录音 IndexedDB、导出与清理 |
+| `src/platform/recordings.ts` | 练习录音 IndexedDB、变更通知、导出与清理 |
+| `src/domain/expression/audioLevel.ts` | WAV 音量包络与 dBFS 统计 |
 | `src/domain/expression/coachPrompt.ts` | Prompt 组装、JSON 解析与校验 |
 | `src/platform/aiClient.ts` | Tauri invoke 封装：`ai_chat`、云端转写、纠正 |
 | `src/platform/asr.ts` | 本地模型状态、流式服务单例与空闲回收 |
@@ -176,8 +177,10 @@
 
 ### 练习录音
 
-- 设置里可开启「保存练习录音」；每次口述生成的 16k WAV 存入 IndexedDB，最多保留 100 条。
-- 设置页列出最近录音，可回放、单条导出 WAV、删除单条或「清除全部录音」；导出走系统保存对话框。
+- 闪卡训练页右侧作答/点评面板底部列出本卡录音，可切换「全部」查看最近录音；作答页底部「录音」按钮随时打开同一列表。
+- 每次口述生成的 16k WAV 存入 IndexedDB，最多保留 100 条；面板内开关控制是否新增保存。
+- 每条录音可回放、导出 WAV、删除；列表底部可「清除全部」。导出走系统保存对话框。
+- 列表直接解析 WAV 画出音量包络（48 根柱），并给出 RMS/峰值 dBFS、停顿占比和一句音量建议（偏小/适中/偏大、是否接近爆音）。
 - 录音属于纯本地数据，不进备份、不进 WebDAV；关闭开关后不再新增，已有录音保留到手动清除。
 
 ### 共同行为
