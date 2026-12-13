@@ -619,7 +619,7 @@ function onKeydown(event: KeyboardEvent): void {
       {{ voiceError }}
     </div>
 
-    <RecordingList :card-id="cardId" />
+    <RecordingList :card-id="cardId" latest-only />
 
     <div class="coach-input-foot">
       <button

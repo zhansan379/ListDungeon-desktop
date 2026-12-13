@@ -141,7 +141,7 @@ function goSettings(): void {
       </div>
     </template>
 
-    <RecordingList :card-id="cardId" />
+    <RecordingList :card-id="cardId" latest-only />
   </section>
 </template>
 

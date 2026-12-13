@@ -20,7 +20,7 @@ import {
 import { formatDateTime } from '@/ui/display';
 import { messageOf } from '@/utils/error';
 
-const props = defineProps<{ cardId: string }>();
+const props = defineProps<{ cardId: string; latestOnly?: boolean }>();
 const { t } = useI18n();
 
 const items = ref<RecordingMeta[]>([]);
@@ -35,9 +35,10 @@ let objectUrl = '';
 let unsubscribe: (() => void) | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
-const currentItems = computed(() =>
-  items.value.filter((item) => item.cardId === props.cardId),
-);
+const currentItems = computed(() => {
+  const own = items.value.filter((item) => item.cardId === props.cardId);
+  return props.latestOnly ? own.slice(0, 1) : own;
+});
 const visible = computed(() =>
   showAll.value ? items.value.slice(0, 20) : currentItems.value,
 );
@@ -220,7 +221,7 @@ onUnmounted(() => {
       </span>
       <div class="recording-head-right">
         <button
-          v-if="items.length > currentItems.length"
+          v-if="!latestOnly && items.length > currentItems.length"
           type="button"
           class="recording-link"
           @click="showAll = !showAll"
