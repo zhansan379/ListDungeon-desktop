@@ -139,11 +139,10 @@ const review = {
   aiCoachVolumeNormal: '音量适中',
   aiCoachVolumeLoud: '音量偏大',
   aiCoachVolumeVeryLoud: '音量很大',
-  aiCoachVolumeSummary:
-    '{level} · 平均 {avg} dBFS · 峰值 {peak} dBFS · 停顿 {silence}%',
+  aiCoachVolumeSummary: '{level} · 停顿 {silence}%',
   aiCoachVolumeTipQuiet: '靠近麦克风或提高音量会更清楚。',
   aiCoachVolumeTipLoud: '离麦克风远一点，避免爆音。',
-  aiCoachVolumeTipPeak: '峰值接近满刻度，注意不要爆音。',
+  aiCoachVolumeTipPeak: '声音接近上限，注意不要爆音。',
   aiCoachVolumeTipSilence: '先想好再开口，会更连贯。',
 };
 
