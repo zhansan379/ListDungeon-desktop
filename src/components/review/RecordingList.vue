@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import RecordingBars from './RecordingBars.vue';
 import { useI18n } from '@/i18n';
 import { confirmModal } from '@/platform/confirm';
@@ -270,17 +271,21 @@ onUnmounted(() => {
           <div class="recording-actions">
             <button
               type="button"
-              class="recording-link"
+              class="recording-icon-btn"
+              :aria-label="t('review.aiCoachRecordingExport')"
+              :title="t('review.aiCoachRecordingExport')"
               @click="doExport(item)"
             >
-              {{ t('review.aiCoachRecordingExport') }}
+              <PixelIcon name="download" :size="16" tone="muted" />
             </button>
             <button
               type="button"
-              class="recording-link"
+              class="recording-icon-btn"
+              :aria-label="t('review.aiCoachRecordingDelete')"
+              :title="t('review.aiCoachRecordingDelete')"
               @click="doDelete(item)"
             >
-              {{ t('review.aiCoachRecordingDelete') }}
+              <PixelIcon name="trash" :size="16" tone="danger" />
             </button>
           </div>
         </div>
@@ -293,9 +298,18 @@ onUnmounted(() => {
                 ? t('review.aiCoachRecordingStop')
                 : t('review.aiCoachRecordingPlay')
             "
+            :title="
+              playingId === item.id
+                ? t('review.aiCoachRecordingStop')
+                : t('review.aiCoachRecordingPlay')
+            "
             @click="togglePlay(item)"
           >
-            {{ playingId === item.id ? '■' : '▶' }}
+            <PixelIcon
+              :name="playingId === item.id ? 'stop' : 'play'"
+              :size="16"
+              tone="accent"
+            />
           </button>
           <RecordingBars
             class="recording-wave-bars"
@@ -445,14 +459,14 @@ onUnmounted(() => {
 
 .recording-play {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 30px;
   height: 30px;
   padding: 0;
   background-color: var(--ld-panel);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
-  color: var(--ld-accent-dark);
-  font-size: var(--ld-fs-caption);
-  line-height: 1;
   cursor: pointer;
 }
 
@@ -493,6 +507,22 @@ onUnmounted(() => {
   display: flex;
   flex: none;
   gap: var(--ld-space-8);
+}
+
+.recording-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.recording-icon-btn:hover {
+  background-color: var(--ld-track);
 }
 
 .recording-error,
