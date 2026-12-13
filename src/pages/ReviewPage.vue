@@ -12,6 +12,7 @@ import SelectMenu from '@/components/SelectMenu.vue';
 import CardEditorPanel from '@/components/deck/CardEditorPanel.vue';
 import CoachPrompt from '@/components/review/CoachPrompt.vue';
 import CoachPanel from '@/components/review/CoachPanel.vue';
+import RecordingList from '@/components/review/RecordingList.vue';
 import { useReviewStore } from '@/stores/review';
 import { useDeckStore } from '@/stores/deck';
 import { useCoachStore, COACH_MIN_ANSWER_CHARS } from '@/stores/coach';
@@ -59,6 +60,7 @@ const nameQuery = typeof route.query.name === 'string' ? route.query.name : '';
 
 const showCandidates = ref(false);
 const showHelp = ref(false);
+const showRecordings = ref(false);
 const editorOpen = ref(false);
 const editorEl = ref<HTMLElement | null>(null);
 const contextMenu = ref<{ x: number; y: number } | null>(null);
@@ -594,6 +596,13 @@ onUnmounted(() => {
           </div>
 
           <div class="card-tools">
+            <button
+              type="button"
+              class="tool-btn"
+              @click="showRecordings = true"
+            >
+              {{ t('review.aiCoachRecordings') }}
+            </button>
             <button type="button" class="tool-btn" @click="review.skip()">
               {{ t('review.skipKey') }}
             </button>
@@ -659,6 +668,15 @@ onUnmounted(() => {
           <span class="chip">{{ t('common.add') }}</span>
         </button>
       </div>
+    </PixelModal>
+
+    <PixelModal
+      :visible="showRecordings"
+      :title="t('review.aiCoachRecordings')"
+      size="lg"
+      @close="showRecordings = false"
+    >
+      <RecordingList :card-id="current ? current.card.id : ''" />
     </PixelModal>
 
     <PixelModal

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
+import RecordingList from './RecordingList.vue';
 import { useI18n, currentLocale } from '@/i18n';
 import {
   acknowledgeAiCoachAudioNotice,
@@ -617,6 +618,8 @@ function onKeydown(event: KeyboardEvent): void {
     <div v-if="voiceError" class="coach-voice-error" role="alert">
       {{ voiceError }}
     </div>
+
+    <RecordingList :card-id="cardId" />
 
     <div class="coach-input-foot">
       <button

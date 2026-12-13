@@ -119,6 +119,32 @@ const review = {
   aiCoachCloudAudioBody:
     '录音会原样上传到 DeepSeek 做转写。不想上传录音，可在设置里改用本地模型。',
   aiCoachCloudAudioConfirm: '继续',
+  aiCoachRecordings: '练习录音',
+  aiCoachSaveRecordings: '保存',
+  aiCoachRecordingsAll: '全部',
+  aiCoachRecordingsOnly: '本卡',
+  aiCoachRecordingsEmpty: '还没有录音。',
+  aiCoachRecordingPlay: '播放',
+  aiCoachRecordingStop: '停止',
+  aiCoachRecordingExport: '导出',
+  aiCoachRecordingDelete: '删除',
+  aiCoachRecordingLoadFailed: '录音读取失败',
+  aiCoachRecordingExportFailed: '导出失败：{error}',
+  aiCoachRecordingsClear: '清除全部',
+  aiCoachRecordingsClearTitle: '清除全部录音',
+  aiCoachRecordingsClearBody: '会删除本机保存的所有口述练习录音。',
+  aiCoachRecordingsClearConfirm: '清除',
+  aiCoachVolumeVeryQuiet: '音量很小',
+  aiCoachVolumeQuiet: '音量偏小',
+  aiCoachVolumeNormal: '音量适中',
+  aiCoachVolumeLoud: '音量偏大',
+  aiCoachVolumeVeryLoud: '音量很大',
+  aiCoachVolumeSummary:
+    '{level} · 平均 {avg} dBFS · 峰值 {peak} dBFS · 停顿 {silence}%',
+  aiCoachVolumeTipQuiet: '靠近麦克风或提高音量会更清楚。',
+  aiCoachVolumeTipLoud: '离麦克风远一点，避免爆音。',
+  aiCoachVolumeTipPeak: '峰值接近满刻度，注意不要爆音。',
+  aiCoachVolumeTipSilence: '停顿偏多，可以先想好再开口。',
 };
 
 export default review;
