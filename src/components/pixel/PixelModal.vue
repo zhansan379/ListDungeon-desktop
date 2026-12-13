@@ -15,7 +15,7 @@ const props = withDefaults(
     /** 叠在其他弹窗之上时提高层级（如全局确认框） */
     zIndex?: number;
     /** 表单类弹窗使用更宽的版心 */
-    size?: 'md' | 'lg' | 'xl';
+    size?: 'md' | 'lg' | 'xl' | '2xl';
   }>(),
   { closeable: true, zIndex: 100, size: 'md' },
 );
@@ -138,6 +138,11 @@ onUnmounted(() => {
   max-width: 560px;
 }
 
+/* 比 lg 宽 50%，给录音列表这类内容留出空间 */
+.modal.is-2xl {
+  max-width: 840px;
+}
+
 .modal.is-xl {
   width: calc(100vw - 48px);
   max-width: 1600px;
@@ -190,6 +195,11 @@ onUnmounted(() => {
 
 .modal.is-lg .body {
   max-height: min(70vh, 620px);
+  overflow-y: auto;
+}
+
+.modal.is-2xl .body {
+  max-height: min(80vh, 900px);
   overflow-y: auto;
 }
 

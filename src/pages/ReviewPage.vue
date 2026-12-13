@@ -673,10 +673,14 @@ onUnmounted(() => {
     <PixelModal
       :visible="showRecordings"
       :title="t('review.aiCoachRecordings')"
-      size="lg"
+      size="2xl"
       @close="showRecordings = false"
     >
-      <RecordingList :card-id="current ? current.card.id : ''" />
+      <RecordingList
+        :card-id="current ? current.card.id : ''"
+        expanded
+        allow-clear-all
+      />
     </PixelModal>
 
     <PixelModal
