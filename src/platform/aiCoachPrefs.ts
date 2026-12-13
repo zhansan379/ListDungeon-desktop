@@ -15,6 +15,15 @@ const AI_COACH_SECRET_KEY = 'listdungeon.aiCoachKey';
 
 export type AsrProvider = 'cloud' | 'local' | 'local-stream';
 
+export interface AiPricing {
+  /** 输入 tokens 单价（元 / 百万 tokens） */
+  inputPerMillion: number;
+  /** 输出 tokens 单价（元 / 百万 tokens） */
+  outputPerMillion: number;
+  /** 云端语音识别单价（元 / 分钟） */
+  asrPerMinute: number;
+}
+
 export interface AiCoachPrefs {
   /** 接口根地址，不含 /chat/completions，例如 https://api.deepseek.com/v1 */
   endpoint: string;
@@ -26,9 +35,16 @@ export interface AiCoachPrefs {
   saveRecordings: boolean;
   /** 每天最多调用多少次（聊天 + 语音识别合计） */
   dailyRequestCap: number;
+  /** 费用估算单价；只影响面板显示，不改变实际账单 */
+  pricing: AiPricing;
 }
 
 export const DEFAULT_DAILY_CAP = 200;
+export const DEFAULT_PRICING: AiPricing = {
+  inputPerMillion: 2,
+  outputPerMillion: 8,
+  asrPerMinute: 0.02,
+};
 const MIN_DAILY_CAP = 1;
 const MAX_DAILY_CAP = 9999;
 
@@ -39,6 +55,7 @@ const DEFAULTS: AiCoachPrefs = {
   asrProvider: 'cloud',
   saveRecordings: false,
   dailyRequestCap: DEFAULT_DAILY_CAP,
+  pricing: { ...DEFAULT_PRICING },
 };
 
 function textOf(value: unknown, fallback: string): string {
@@ -49,6 +66,30 @@ function clampCap(value: unknown): number {
   const number = Math.round(Number(value));
   if (!Number.isFinite(number)) return DEFAULT_DAILY_CAP;
   return Math.min(MAX_DAILY_CAP, Math.max(MIN_DAILY_CAP, number));
+}
+
+function clampPrice(value: unknown, fallback: number): number {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(100_000, Math.max(0, number));
+}
+
+function readPricing(raw: unknown): AiPricing {
+  const saved = (raw && typeof raw === 'object' ? raw : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    inputPerMillion: clampPrice(
+      saved.inputPerMillion,
+      DEFAULT_PRICING.inputPerMillion,
+    ),
+    outputPerMillion: clampPrice(
+      saved.outputPerMillion,
+      DEFAULT_PRICING.outputPerMillion,
+    ),
+    asrPerMinute: clampPrice(saved.asrPerMinute, DEFAULT_PRICING.asrPerMinute),
+  };
 }
 
 function readPrefs(): AiCoachPrefs {
@@ -65,6 +106,7 @@ function readPrefs(): AiCoachPrefs {
           : 'cloud',
     saveRecordings: saved.saveRecordings === true,
     dailyRequestCap: clampCap(saved.dailyRequestCap),
+    pricing: readPricing(saved.pricing),
   };
 }
 
@@ -86,6 +128,7 @@ function plainPrefs(includeKey: boolean): Record<string, unknown> {
     asrProvider: aiCoachPrefs.asrProvider,
     saveRecordings: aiCoachPrefs.saveRecordings,
     dailyRequestCap: aiCoachPrefs.dailyRequestCap,
+    pricing: aiCoachPrefs.pricing,
   };
 }
 
@@ -139,6 +182,7 @@ export function saveAiCoachPrefs(): void {
   aiCoachPrefs.model = aiCoachPrefs.model.trim();
   aiCoachPrefs.apiKey = aiCoachPrefs.apiKey.trim();
   aiCoachPrefs.dailyRequestCap = clampCap(aiCoachPrefs.dailyRequestCap);
+  aiCoachPrefs.pricing = readPricing(aiCoachPrefs.pricing);
   const desktop = isTauriRuntime();
   storage.setJson(AI_COACH_KEY, plainPrefs(!desktop));
   if (desktop) void persistApiKey(aiCoachPrefs.apiKey);

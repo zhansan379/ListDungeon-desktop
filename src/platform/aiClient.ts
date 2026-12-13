@@ -7,8 +7,19 @@ import {
 } from '@/domain/expression/coachPrompt';
 import { t } from '@/i18n';
 import { messageOf } from '@/utils/error';
-import { hasQuota, recordUsage } from './aiUsage';
+import { hasQuota, recordChatUsage } from './aiUsage';
 import { isTauriRuntime } from './env';
+
+export interface AiTokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
+export interface AiChatResult {
+  content: string;
+  usage: AiTokenUsage | null;
+}
 
 export interface AiChatRequest {
   endpoint: string;
@@ -50,12 +61,12 @@ function mapError(raw: string): string {
 }
 
 /** AI 请求统一走 Rust，绕开 WebView 的 CORS 限制。 */
-export async function aiChat(request: AiChatRequest): Promise<string> {
+export async function aiChat(request: AiChatRequest): Promise<AiChatResult> {
   if (!isTauriRuntime()) {
     throw new Error(t('review.aiCoachDesktopOnly'));
   }
   try {
-    return await invoke<string>('ai_chat', {
+    return await invoke<AiChatResult>('ai_chat', {
       endpoint: request.endpoint,
       model: request.model,
       apiKey: request.apiKey,
@@ -97,8 +108,7 @@ export async function aiCorrectTranscript(
   },
 ): Promise<string> {
   if (!hasQuota()) throw new Error(t('review.aiCoachErrDailyCap'));
-  recordUsage('chat');
-  const raw = await aiChat({
+  const result = await aiChat({
     endpoint: input.endpoint,
     model: input.model,
     apiKey: input.apiKey,
@@ -106,7 +116,12 @@ export async function aiCorrectTranscript(
     maxTokens: 4000,
     temperature: 0,
   });
-  const corrected = parseCorrection(raw);
+  recordChatUsage({
+    inputTokens: result.usage?.promptTokens ?? 0,
+    outputTokens: result.usage?.completionTokens ?? 0,
+    source: 'correction',
+  });
+  const corrected = parseCorrection(result.content);
   if (!corrected) throw new Error(t('review.aiCoachErrResponse'));
   return corrected;
 }

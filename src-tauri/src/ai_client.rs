@@ -12,6 +12,21 @@ pub struct AiChatMessage {
     content: String,
 }
 
+#[derive(serde::Serialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct AiTokenUsage {
+    prompt_tokens: u32,
+    completion_tokens: u32,
+    total_tokens: u32,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiChatResult {
+    content: String,
+    usage: Option<AiTokenUsage>,
+}
+
 #[allow(deprecated)]
 fn install_crypto_provider() {
     // 与更新插件、WebDAV 共用 ring，避免再引入一套 aws-lc / cmake 构建链。
@@ -68,14 +83,34 @@ async fn send_chat(
     Ok((status, text))
 }
 
-fn extract_content(text: &str) -> Result<String, String> {
+fn extract_content(text: &str) -> Result<AiChatResult, String> {
     let data: serde_json::Value =
         serde_json::from_str(text).map_err(|error| format!("AI_RESPONSE_INVALID: {error}"))?;
     let content = data["choices"][0]["message"]["content"]
         .as_str()
         .or_else(|| data["choices"][0]["text"].as_str())
         .ok_or_else(|| format!("AI_RESPONSE_EMPTY: {}", snippet(text, 300)))?;
-    Ok(content.trim().to_string())
+
+    let input = data["usage"]["prompt_tokens"].as_u64().unwrap_or(0) as u32;
+    let output = data["usage"]["completion_tokens"].as_u64().unwrap_or(0) as u32;
+    let total = data["usage"]["total_tokens"]
+        .as_u64()
+        .map(|value| value as u32)
+        .unwrap_or(input.saturating_add(output));
+    let usage = if input > 0 || output > 0 {
+        Some(AiTokenUsage {
+            prompt_tokens: input,
+            completion_tokens: output,
+            total_tokens: total,
+        })
+    } else {
+        None
+    };
+
+    Ok(AiChatResult {
+        content: content.trim().to_string(),
+        usage,
+    })
 }
 
 fn is_deepseek_endpoint(endpoint: &str) -> bool {
@@ -94,7 +129,7 @@ pub async fn ai_chat(
     messages: Vec<AiChatMessage>,
     max_tokens: Option<u32>,
     temperature: Option<f32>,
-) -> Result<String, String> {
+) -> Result<AiChatResult, String> {
     let base = endpoint.trim();
     if !base.starts_with("http://") && !base.starts_with("https://") {
         return Err("AI_ENDPOINT_INVALID: 接口地址需要以 http:// 或 https:// 开头".into());

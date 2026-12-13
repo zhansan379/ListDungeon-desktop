@@ -9,7 +9,7 @@ import {
   aiCoachConfigured,
   aiCoachPrefs,
 } from '@/platform/aiCoachPrefs';
-import { hasQuota, recordUsage } from '@/platform/aiUsage';
+import { hasQuota, recordAsrUsage } from '@/platform/aiUsage';
 import { confirmModal } from '@/platform/confirm';
 import { aiCorrectTranscript, aiTranscribe } from '@/platform/aiClient';
 import {
@@ -89,6 +89,7 @@ let resampler: StreamResampler | null = null;
 let streamDone: (() => void) | null = null;
 let speechSeen = false;
 let silenceMs = 0;
+let recordingStartedAt = 0;
 let unmounted = false;
 
 const formattedSeconds = computed(() => {
@@ -266,6 +267,7 @@ async function startRecording(): Promise<void> {
     mute.connect(audioContext.destination);
 
     recording.value = true;
+    recordingStartedAt = Date.now();
     seconds.value = 0;
     timer = setInterval(() => {
       seconds.value += 1;
@@ -285,6 +287,7 @@ async function stopRecording(): Promise<void> {
   if (isStreaming.value) {
     const captured = chunks;
     const rate = sourceRate;
+    const durationMs = Math.max(0, Date.now() - recordingStartedAt);
     chunks = [];
     cleanupAudio();
     persistRecording(captured, rate);
@@ -292,6 +295,7 @@ async function stopRecording(): Promise<void> {
     try {
       const text = await finishStream();
       if (text) {
+        recordAsrUsage({ durationMs, provider: 'local-stream' });
         appendDraft(text, 'local-stream');
       } else {
         voiceError.value = t('review.aiCoachVoiceEmpty');
@@ -325,12 +329,9 @@ async function stopRecording(): Promise<void> {
   try {
     const wavBase64 = bytesToBase64(wav);
     const local = aiCoachPrefs.asrProvider === 'local';
-    if (!local) {
-      if (!hasQuota()) {
-        voiceError.value = t('review.aiCoachErrDailyCap');
-        return;
-      }
-      recordUsage('asr');
+    if (!local && !hasQuota()) {
+      voiceError.value = t('review.aiCoachErrDailyCap');
+      return;
     }
     const text = local
       ? await aiTranscribeLocal(wavBase64)
@@ -340,6 +341,10 @@ async function stopRecording(): Promise<void> {
           wavBase64,
         );
     if (text) {
+      recordAsrUsage({
+        durationMs: (sampleCount / rate) * 1000,
+        provider: local ? 'local' : 'cloud',
+      });
       appendDraft(text, local ? 'local' : 'cloud');
     } else {
       voiceError.value = t('review.aiCoachVoiceEmpty');

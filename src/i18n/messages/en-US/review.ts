@@ -165,6 +165,8 @@ const review = {
   aiCoachMarkStrong: 'Strong phrase',
   aiCoachMarkStrongShort: 'Strong',
   aiCoachMarkStrongHint: 'Clear structure — keep it',
+  todayCost: 'Today {cost}',
+  todayCostTitle: '{requests} requests · {tokens} tokens',
 };
 
 export default review;
