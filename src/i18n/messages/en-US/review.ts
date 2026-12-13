@@ -147,11 +147,10 @@ const review = {
   aiCoachVolumeNormal: 'Good level',
   aiCoachVolumeLoud: 'Loud',
   aiCoachVolumeVeryLoud: 'Very loud',
-  aiCoachVolumeSummary:
-    '{level} · avg {avg} dBFS · peak {peak} dBFS · silence {silence}%',
+  aiCoachVolumeSummary: '{level} · silence {silence}%',
   aiCoachVolumeTipQuiet: 'Move closer to the mic or speak up for clarity.',
   aiCoachVolumeTipLoud: 'Step back from the mic to avoid clipping.',
-  aiCoachVolumeTipPeak: 'Peaks are near full scale; watch for clipping.',
+  aiCoachVolumeTipPeak: 'The level is near the limit; watch for clipping.',
   aiCoachVolumeTipSilence:
     'Plan the answer before speaking for a smoother flow.',
 };

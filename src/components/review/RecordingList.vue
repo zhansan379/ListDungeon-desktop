@@ -180,12 +180,10 @@ function levelKey(db: number): string {
 
 function analysisOf(profile: WavLevelProfile | null | undefined): string {
   if (!profile) return '';
-  const summary = t('review.aiCoachVolumeSummary', {
-    level: t(`review.aiCoachVolume${levelKey(profile.avgDb)}`),
-    avg: profile.avgDb,
-    peak: profile.peakDb,
-    silence: Math.round(profile.silenceRatio * 100),
-  });
+  const level = t(`review.aiCoachVolume${levelKey(profile.avgDb)}`);
+  const silence = Math.round(profile.silenceRatio * 100);
+  const summary =
+    silence >= 5 ? t('review.aiCoachVolumeSummary', { level, silence }) : level;
   let tip = '';
   if (profile.peakDb >= -1) {
     tip = t('review.aiCoachVolumeTipPeak');
