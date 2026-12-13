@@ -152,6 +152,19 @@ const review = {
   aiCoachVolumeTipPeak: 'The level is near the limit; watch for clipping.',
   aiCoachVolumeTipSilence:
     'Plan the answer before speaking for a smoother flow.',
+  aiCoachMarkFiller: 'Filler',
+  aiCoachMarkFillerShort: 'Filler',
+  aiCoachMarkFillerHint: 'Try a pause instead',
+  aiCoachMarkHedge: 'Hedge',
+  aiCoachMarkHedgeShort: 'Hedge',
+  aiCoachMarkHedgeHint: 'State it directly',
+  aiCoachMarkVague: 'Vague',
+  aiCoachMarkVagueShort: 'Vague',
+  aiCoachMarkVagueHint: 'Use a more specific word',
+  aiCoachMarkVagueTitle: 'Vague word; try: {words}',
+  aiCoachMarkStrong: 'Strong phrase',
+  aiCoachMarkStrongShort: 'Strong',
+  aiCoachMarkStrongHint: 'Clear structure — keep it',
 };
 
 export default review;

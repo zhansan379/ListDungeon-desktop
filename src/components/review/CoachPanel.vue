@@ -5,6 +5,12 @@ import { useI18n } from '@/i18n';
 import { aiCoachConfigured } from '@/platform/aiCoachPrefs';
 import { copyText } from '@/platform/clipboard';
 import { useCoachStore } from '@/stores/coach';
+import {
+  countAnswerMarks,
+  markAnswer,
+  type AnswerMarkKind,
+  type AnswerSegment,
+} from '@/domain/expression/answerMarks';
 import RecordingList from './RecordingList.vue';
 
 const props = defineProps<{
@@ -22,6 +28,66 @@ const coach = useCoachStore();
 const state = computed(() => coach.stateOf(props.cardId));
 const analysis = computed(() => state.value.analysis);
 const answer = computed(() => coach.draftOf(props.cardId).trim());
+const answerSegments = computed(() => markAnswer(answer.value));
+const markCounts = computed(() => countAnswerMarks(answerSegments.value));
+
+const MARK_META: Record<
+  AnswerMarkKind,
+  { name: string; hint: string; short: string }
+> = {
+  filler: {
+    name: 'review.aiCoachMarkFiller',
+    hint: 'review.aiCoachMarkFillerHint',
+    short: 'review.aiCoachMarkFillerShort',
+  },
+  hedge: {
+    name: 'review.aiCoachMarkHedge',
+    hint: 'review.aiCoachMarkHedgeHint',
+    short: 'review.aiCoachMarkHedgeShort',
+  },
+  vague: {
+    name: 'review.aiCoachMarkVague',
+    hint: 'review.aiCoachMarkVagueHint',
+    short: 'review.aiCoachMarkVagueShort',
+  },
+  strong: {
+    name: 'review.aiCoachMarkStrong',
+    hint: 'review.aiCoachMarkStrongHint',
+    short: 'review.aiCoachMarkStrongShort',
+  },
+};
+
+function markTitle(segment: AnswerSegment): string {
+  if (!segment.kind) return '';
+  if (segment.kind === 'vague' && segment.alternatives?.length) {
+    return t('review.aiCoachMarkVagueTitle', {
+      words: segment.alternatives.slice(0, 3).join(' / '),
+    });
+  }
+  const meta = MARK_META[segment.kind];
+  return `${t(meta.name)}：${t(meta.hint)}`;
+}
+
+const legendItems = computed(() => {
+  const items: Array<{
+    kind: AnswerMarkKind;
+    label: string;
+    title: string;
+    count: number;
+  }> = [];
+  for (const kind of ['filler', 'hedge', 'vague', 'strong'] as const) {
+    const count = markCounts.value[kind];
+    if (count === 0) continue;
+    const meta = MARK_META[kind];
+    items.push({
+      kind,
+      label: t(meta.short),
+      title: `${t(meta.name)}：${t(meta.hint)}`,
+      count,
+    });
+  }
+  return items;
+});
 
 const answerEl = ref<HTMLElement | null>(null);
 const answerOpen = ref(false);
@@ -94,8 +160,28 @@ function goSettings(): void {
         </button>
       </div>
       <p ref="answerEl" class="coach-answer" :class="{ 'is-open': answerOpen }">
-        {{ answer }}
+        <template v-for="(segment, index) in answerSegments" :key="index">
+          <span
+            v-if="segment.kind"
+            class="coach-mark"
+            :class="`is-${segment.kind}`"
+            :title="markTitle(segment)"
+            >{{ segment.text }}</span
+          >
+          <template v-else>{{ segment.text }}</template>
+        </template>
       </p>
+      <div v-if="legendItems.length" class="coach-legend">
+        <span
+          v-for="item in legendItems"
+          :key="item.kind"
+          class="coach-legend-item coach-mark"
+          :class="`is-${item.kind}`"
+          :title="item.title"
+        >
+          {{ item.label }} {{ item.count }}
+        </span>
+      </div>
     </div>
 
     <div v-if="!aiCoachConfigured" class="coach-note">
@@ -205,6 +291,44 @@ function goSettings(): void {
 .coach-answer.is-open {
   display: block;
   overflow: visible;
+}
+
+.coach-mark {
+  border-radius: 2px;
+}
+
+.coach-mark.is-filler {
+  color: var(--ld-danger-text);
+  text-decoration: underline wavy;
+  text-underline-offset: 3px;
+}
+
+.coach-mark.is-hedge {
+  color: #b26a00;
+}
+
+.coach-mark.is-vague {
+  color: #8a6d00;
+  border-bottom: 2px dashed currentColor;
+}
+
+.coach-mark.is-strong {
+  color: var(--ld-success);
+  background-color: rgba(93, 115, 85, 0.14);
+}
+
+.coach-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ld-space-10);
+  margin-top: var(--ld-space-8);
+  font-size: var(--ld-fs-micro);
+  line-height: 1.4;
+}
+
+.coach-legend-item {
+  cursor: default;
+  font-variant-numeric: tabular-nums;
 }
 
 .coach-note {

@@ -143,6 +143,19 @@ const review = {
   aiCoachVolumeTipLoud: '离麦克风远一点，避免爆音。',
   aiCoachVolumeTipPeak: '声音接近上限，注意不要爆音。',
   aiCoachVolumeTipSilence: '先想好再开口，会更连贯。',
+  aiCoachMarkFiller: '填充词',
+  aiCoachMarkFillerShort: '填充',
+  aiCoachMarkFillerHint: '试着用停顿替代',
+  aiCoachMarkHedge: '犹豫词',
+  aiCoachMarkHedgeShort: '犹豫',
+  aiCoachMarkHedgeHint: '直接陈述更有力',
+  aiCoachMarkVague: '笼统词',
+  aiCoachMarkVagueShort: '笼统',
+  aiCoachMarkVagueHint: '可以换成更具体的词',
+  aiCoachMarkVagueTitle: '笼统词，可换成：{words}',
+  aiCoachMarkStrong: '有力表达',
+  aiCoachMarkStrongShort: '有力',
+  aiCoachMarkStrongHint: '结构清楚，保持这种说法',
 };
 
 export default review;
