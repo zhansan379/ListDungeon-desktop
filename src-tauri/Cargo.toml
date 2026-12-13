@@ -1,6 +1,6 @@
 [package]
 name = "listdungeon"
-version = "1.0.5"
+version = "1.0.6"
 description = "ListDungeon desktop"
 authors = ["ListDungeon"]
 edition = "2021"
