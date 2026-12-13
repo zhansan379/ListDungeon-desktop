@@ -836,6 +836,14 @@ onUnmounted(() => {
   max-width: 1240px;
 }
 
+/* 窗口稍窄时先收窄点评栏，而不是立刻改成上下堆叠。 */
+@container (min-width: 761px) and (max-width: 940px) {
+  .review-body.has-coach {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: var(--ld-space-12);
+  }
+}
+
 .review-main {
   display: flex;
   flex: 1;
@@ -857,7 +865,7 @@ onUnmounted(() => {
   max-height: 100%;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 960px) {
   .review-body.has-coach {
     display: flex;
     flex-direction: column;
@@ -867,23 +875,23 @@ onUnmounted(() => {
 
   .review-main {
     flex: none;
-    min-height: 560px;
+    min-height: 420px;
   }
 
   .review-coach {
     flex: none;
     max-height: none;
-    margin-top: var(--ld-space-12);
+    margin-top: var(--ld-space-10);
     overflow-y: visible;
   }
 
   .review-coach-input {
     height: auto;
-    min-height: 320px;
+    min-height: 300px;
   }
 }
 
-@container (max-width: 880px) {
+@container (max-width: 760px) {
   .review-body.has-coach {
     display: flex;
     flex-direction: column;
@@ -893,19 +901,40 @@ onUnmounted(() => {
 
   .review-main {
     flex: none;
-    min-height: 560px;
+    min-height: 420px;
   }
 
   .review-coach {
     flex: none;
     max-height: none;
-    margin-top: var(--ld-space-12);
+    margin-top: var(--ld-space-10);
     overflow-y: visible;
   }
 
   .review-coach-input {
     height: auto;
-    min-height: 320px;
+    min-height: 300px;
+  }
+}
+
+/* 窗口高度较小时压缩卡片留白，让点评/录音尽量留在首屏。 */
+@media (max-height: 760px) {
+  .review-stage {
+    padding-top: var(--ld-space-12);
+    padding-bottom: var(--ld-space-16);
+  }
+
+  .review-card {
+    margin-top: var(--ld-space-10);
+    padding: var(--ld-space-18) var(--ld-space-22);
+  }
+
+  .review-main {
+    min-height: 380px;
+  }
+
+  .rate-btn {
+    min-height: 50px;
   }
 }
 

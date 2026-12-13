@@ -792,4 +792,14 @@ function onKeydown(event: KeyboardEvent): void {
 .coach-input-foot .coach-link {
   margin-right: auto;
 }
+
+@media (max-height: 760px) {
+  .coach-input-panel {
+    padding: var(--ld-space-10) var(--ld-space-12);
+  }
+
+  .coach-textarea {
+    min-height: 120px;
+  }
+}
 </style>
