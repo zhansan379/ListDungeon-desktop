@@ -75,6 +75,8 @@ export const useCoachStore = defineStore('coach', () => {
   const pending = ref(false);
   /** 作答栏是否展开；放 store 里，切换页面后仍然保留。 */
   const inputOpen = ref(false);
+  /** 自动纠正转写期间阻止揭晓，避免点评用旧文本。 */
+  const correcting = ref(false);
   /** 每张卡当前草稿的来源，用于成长页区分手打和语音。 */
   const draftSources = new Map<string, string>();
 
@@ -151,6 +153,10 @@ export const useCoachStore = defineStore('coach', () => {
 
   function setInputOpen(value: boolean): void {
     inputOpen.value = value;
+  }
+
+  function setCorrecting(value: boolean): void {
+    correcting.value = value;
   }
 
   function cancel(): void {
@@ -254,6 +260,7 @@ export const useCoachStore = defineStore('coach', () => {
   function clearAll(): void {
     requestSeq += 1;
     pending.value = false;
+    correcting.value = false;
     if (persistTimer) {
       clearTimeout(persistTimer);
       persistTimer = null;
@@ -269,7 +276,9 @@ export const useCoachStore = defineStore('coach', () => {
   return {
     pending,
     inputOpen,
+    correcting,
     setInputOpen,
+    setCorrecting,
     draftOf,
     setDraft,
     markDraftSource,

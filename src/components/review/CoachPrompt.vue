@@ -62,7 +62,10 @@ const streamLead = ref('');
 const streamDelta = ref('');
 const streamStarting = ref(false);
 const lastVoice = ref<{ start: number; text: string } | null>(null);
-const correcting = ref(false);
+const correcting = computed({
+  get: () => coach.correcting,
+  set: (value: boolean) => coach.setCorrecting(value),
+});
 
 const isStreaming = computed(() => aiCoachPrefs.asrProvider === 'local-stream');
 
@@ -86,6 +89,7 @@ let resampler: StreamResampler | null = null;
 let streamDone: (() => void) | null = null;
 let speechSeen = false;
 let silenceMs = 0;
+let unmounted = false;
 
 const formattedSeconds = computed(() => {
   const minutes = Math.floor(seconds.value / 60);
@@ -123,6 +127,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  unmounted = true;
   cleanupAudio();
   closeStream();
   coach.flush();
@@ -154,7 +159,13 @@ function cleanupAudio(): void {
 }
 
 async function startRecording(): Promise<void> {
-  if (recording.value || transcribing.value || streamStarting.value) return;
+  if (
+    recording.value ||
+    transcribing.value ||
+    streamStarting.value ||
+    correcting.value
+  )
+    return;
   voiceError.value = '';
   if (aiCoachPrefs.asrProvider === 'local' && !localInstalled.value) {
     voiceError.value = t('review.aiCoachErrLocalMissing');
@@ -350,6 +361,8 @@ function appendDraft(text: string, source: string): void {
   draft.value = `${existing}${separator}${trimmed}`;
   coach.markDraftSource(props.cardId, source);
   lastVoice.value = { start, text: trimmed };
+  // 语音转写后直接自动校对，不再让用户点按钮。
+  if (aiCoachConfigured.value && hasQuota()) void correctTranscript();
 }
 
 function persistRecording(captured: Float32Array[], rate: number): void {
@@ -399,17 +412,27 @@ async function correctTranscript(): Promise<void> {
       transcript: segment.text,
       language: currentLocale() === 'en-US' ? 'en' : 'zh',
     });
+    if (unmounted) return;
     const nextText = corrected.trim();
     if (!nextText) {
       voiceError.value = t('review.aiCoachVoiceEmpty');
       return;
     }
+    const latest = draft.value;
+    if (
+      latest.slice(segment.start, segment.start + segment.text.length) !==
+      segment.text
+    ) {
+      voiceError.value = t('review.aiCoachCorrectStale');
+      return;
+    }
     draft.value =
-      current.slice(0, segment.start) +
+      latest.slice(0, segment.start) +
       nextText +
-      current.slice(segment.start + segment.text.length);
+      latest.slice(segment.start + segment.text.length);
     lastVoice.value = { start: segment.start, text: nextText };
   } catch (error) {
+    if (unmounted) return;
     voiceError.value = messageOf(error);
   } finally {
     correcting.value = false;
@@ -510,7 +533,7 @@ async function finishStream(): Promise<string> {
 }
 
 function toggleRecording(): void {
-  if (transcribing.value || streamStarting.value) return;
+  if (transcribing.value || streamStarting.value || correcting.value) return;
   if (recording.value) {
     void stopRecording();
   } else {
@@ -525,7 +548,8 @@ function revealNow(): void {
     answer.value === '' ||
     recording.value ||
     transcribing.value ||
-    streamStarting.value
+    streamStarting.value ||
+    correcting.value
   ) {
     return;
   }
@@ -562,7 +586,7 @@ function onKeydown(event: KeyboardEvent): void {
           v-if="voiceSupported"
           size="sm"
           :variant="recording ? 'danger' : 'ghost'"
-          :disabled="transcribing || streamStarting"
+          :disabled="transcribing || streamStarting || correcting"
           @click="toggleRecording"
         >
           {{
@@ -590,7 +614,7 @@ function onKeydown(event: KeyboardEvent): void {
     />
 
     <div
-      v-if="recording || transcribing || streamStarting"
+      v-if="recording || transcribing || streamStarting || correcting"
       class="coach-voice-status"
     >
       <span v-if="streamStarting" class="coach-voice-time">
@@ -598,6 +622,9 @@ function onKeydown(event: KeyboardEvent): void {
       </span>
       <span v-else-if="recording" class="coach-voice-time">
         {{ formattedSeconds }}
+      </span>
+      <span v-else-if="correcting">
+        {{ t('review.aiCoachCorrecting') }}
       </span>
       <span v-else>{{ t('review.aiCoachTranscribing') }}</span>
       <div v-if="recording" class="coach-level">
@@ -622,22 +649,9 @@ function onKeydown(event: KeyboardEvent): void {
     <RecordingList :card-id="cardId" latest-only />
 
     <div class="coach-input-foot">
-      <button
-        v-if="lastVoice"
-        type="button"
-        class="coach-link"
-        :disabled="correcting || recording || transcribing"
-        @click="correctTranscript"
-      >
-        {{
-          correcting
-            ? t('review.aiCoachCorrecting')
-            : t('review.aiCoachCorrect')
-        }}
-      </button>
       <PixelButton
         size="sm"
-        :disabled="answer === '' || recording || transcribing"
+        :disabled="answer === '' || recording || transcribing || correcting"
         @click="revealNow"
       >
         {{ t('review.aiCoachReveal') }}

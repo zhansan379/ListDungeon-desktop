@@ -105,14 +105,24 @@ const coachSideVisible = computed(
 /** 「再说一遍」：收起答案、清掉草稿，并把右侧作答面板重新打开。 */
 function retryCoach(): void {
   const item = current.value;
-  if (!item) return;
+  if (!item || coach.correcting) return;
   coach.clearDraft(item.card.id);
   review.toggleReveal();
   coachInputOpen.value = true;
 }
 
-function revealFromCoach(): void {
+function revealCard(): void {
+  if (coach.correcting) return;
   review.reveal();
+}
+
+function toggleReveal(): void {
+  if (coach.correcting) return;
+  review.toggleReveal();
+}
+
+function revealFromCoach(): void {
+  revealCard();
 }
 
 /** 复习卡右键菜单：编辑、揭晓/收起答案、跳过、标记熟识、移出学习。 */
@@ -133,7 +143,7 @@ function menuEdit(): void {
 
 function menuReveal(): void {
   contextMenu.value = null;
-  review.toggleReveal();
+  toggleReveal();
 }
 
 function menuSkip(): void {
@@ -306,7 +316,7 @@ function onKeydown(event: KeyboardEvent): void {
   const onControl = target?.closest('button, a[href]');
   if (!onControl && (key === ' ' || key === 'Enter')) {
     event.preventDefault();
-    review.toggleReveal();
+    toggleReveal();
     return;
   }
   if (!revealed.value) return;
@@ -530,7 +540,7 @@ onUnmounted(() => {
             class="review-card"
             :class="{ 'is-revealed': revealed }"
             :title="t('review.contextMenuHint')"
-            @click="review.toggleReveal()"
+            @click="toggleReveal"
             @contextmenu.prevent="openContextMenu"
           >
             <Transition name="review-swap" mode="out-in">
@@ -588,7 +598,7 @@ onUnmounted(() => {
                 >
                   {{ t('review.aiCoachAnswer') }}
                 </PixelButton>
-                <PixelButton class="reveal-btn" @click="review.reveal()">
+                <PixelButton class="reveal-btn" @click="revealCard">
                   {{ t('review.revealWithKey') }}
                 </PixelButton>
               </div>

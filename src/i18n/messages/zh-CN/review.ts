@@ -107,7 +107,6 @@ const review = {
   aiCoachErrStreamMissing: '本地流式模型未下载，请到设置里下载。',
   aiCoachErrStreamFailed: '本地流式识别连接失败，请重试。',
   aiCoachPreparing: '准备模型…',
-  aiCoachCorrect: '纠正识别',
   aiCoachCorrecting: '纠正中…',
   aiCoachCorrectStale: '文本已修改，无法自动纠正。',
   aiCoachErrNetwork: '网络连接失败，请检查接口地址和网络。',
