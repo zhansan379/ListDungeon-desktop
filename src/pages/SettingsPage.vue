@@ -1809,6 +1809,130 @@ onUnmounted(() => {
               </PixelButton>
             </div>
           </section>
+
+          <section class="panel">
+            <div class="panel-title">{{ t('settings.system') }}</div>
+
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="autostartEnabled"
+              :disabled="!desktopSupported || autostartBusy"
+              @click="toggleAutostart"
+            >
+              <span class="setting-label">{{ t('settings.autostart') }}</span>
+              <span
+                class="setting-switch"
+                :class="{ 'is-on': autostartEnabled }"
+              >
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="reminderSound"
+              @click="toggleReminderSound"
+            >
+              <span class="setting-label">{{
+                t('settings.reminderSound')
+              }}</span>
+              <span class="setting-switch" :class="{ 'is-on': reminderSound }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+
+            <div class="shortcut-list">
+              <div
+                v-for="row in shortcutRows"
+                :key="row.action"
+                class="shortcut-row"
+                :class="{ 'is-failed': !row.ok }"
+              >
+                <span>{{ row.label }}</span>
+                <button
+                  type="button"
+                  class="shortcut-key"
+                  :class="{
+                    'is-failed': !row.ok,
+                    'is-recording': shortcutRecording === row.action,
+                  }"
+                  :disabled="!desktopSupported || shortcutBusy"
+                  @click="startShortcutRecord(row.action)"
+                >
+                  {{
+                    shortcutRecording === row.action
+                      ? t('settings.shortcutRecording')
+                      : row.keys
+                  }}
+                </button>
+              </div>
+            </div>
+            <div v-if="shortcutsFailed" class="setting-error">
+              {{ t('settings.shortcutsFailed') }}
+            </div>
+            <div v-if="shortcutError" class="setting-error">
+              {{ shortcutError }}
+            </div>
+            <div
+              v-if="desktopSupported && shortcutsCustomized"
+              class="shortcut-actions"
+            >
+              <PixelButton size="sm" variant="ghost" @click="resetShortcutKeys">
+                {{ t('settings.shortcutReset') }}
+              </PixelButton>
+            </div>
+
+            <div class="setting-block">
+              <div class="system-line">
+                <span>{{ t('settings.softwareUpdate') }}</span>
+                <span>{{
+                  t('settings.currentVersion', { version: systemVersion })
+                }}</span>
+              </div>
+              <div class="update-actions">
+                <PixelButton
+                  size="sm"
+                  :disabled="updateBusy !== 'idle'"
+                  @click="checkUpdate"
+                >
+                  {{
+                    updateBusy === 'check'
+                      ? t('settings.checkingUpdate')
+                      : updateBusy === 'install'
+                        ? t('settings.installingUpdate')
+                        : t('settings.checkUpdate')
+                  }}
+                </PixelButton>
+                <PixelButton
+                  v-if="updateInfo"
+                  size="sm"
+                  variant="ghost"
+                  :disabled="updateBusy !== 'idle'"
+                  @click="installAvailableUpdate"
+                >
+                  {{
+                    t('settings.installVersion', {
+                      version: updateInfo.version,
+                    })
+                  }}
+                </PixelButton>
+                <PixelButton
+                  size="sm"
+                  variant="ghost"
+                  @click="openUpdateEndpoint"
+                >
+                  {{ t('settings.updateSource', { label: endpointLabel }) }}
+                </PixelButton>
+              </div>
+              <div v-if="updateStatus" class="update-status">
+                {{ updateStatus }}
+              </div>
+            </div>
+          </section>
         </div>
 
         <div class="settings-col">
@@ -1976,6 +2100,201 @@ onUnmounted(() => {
               </button>
             </div>
             <div v-if="mottoError" class="setting-error">{{ mottoError }}</div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">{{ t('settings.appearance') }}</div>
+            <div class="option-list">
+              <button
+                v-for="item in THEME_OPTIONS"
+                :key="item.id"
+                type="button"
+                class="option-row"
+                :class="{ 'is-active': theme.theme === item.id }"
+                @click="theme.setTheme(item.id)"
+              >
+                <span class="option-label">{{
+                  item.id === 'paper'
+                    ? t('common.themePaper')
+                    : t('common.themeAdaptly')
+                }}</span>
+                <span class="option-radio" />
+              </button>
+            </div>
+
+            <div class="setting-block">
+              <span class="setting-label">{{ t('settings.language') }}</span>
+              <div class="option-list">
+                <button
+                  v-for="item in LOCALE_OPTIONS"
+                  :key="item.value"
+                  type="button"
+                  class="option-row"
+                  :class="{ 'is-active': locale === item.value }"
+                  @click="setLocale(item.value)"
+                >
+                  <span class="option-label">{{ item.label }}</span>
+                  <span class="option-radio" />
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="setting-row"
+              role="switch"
+              :aria-checked="isAdventure"
+              @click="setAdventure(!isAdventure)"
+            >
+              <span class="setting-label">{{
+                t('settings.adventureMode')
+              }}</span>
+              <span class="setting-switch" :class="{ 'is-on': isAdventure }">
+                <span class="setting-switch-knob" />
+              </span>
+            </button>
+
+            <div class="setting-block">
+              <div class="media-line">
+                <span class="setting-label">{{
+                  t('settings.backgroundImage')
+                }}</span>
+                <span
+                  class="media-name"
+                  :title="background?.name || t('settings.backgroundDefault')"
+                >
+                  {{ background?.name || t('settings.backgroundDefault') }}
+                </span>
+                <div class="media-actions">
+                  <button
+                    type="button"
+                    class="media-action is-primary"
+                    :disabled="backgroundBusy"
+                    @click="chooseBackground"
+                  >
+                    {{ t('settings.backgroundChoose') }}
+                  </button>
+                  <button
+                    v-if="background"
+                    type="button"
+                    class="media-action"
+                    :disabled="backgroundBusy"
+                    @click="clearBackground"
+                  >
+                    {{ t('settings.backgroundClear') }}
+                  </button>
+                </div>
+              </div>
+              <div class="opacity-row">
+                <span class="setting-label">{{
+                  t('settings.backgroundOpacity')
+                }}</span>
+                <input
+                  v-model.number="backgroundOpacityValue"
+                  class="opacity-range"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  :disabled="!background"
+                  :aria-label="t('settings.backgroundOpacity')"
+                />
+                <span class="opacity-value">{{ backgroundOpacity }}%</span>
+              </div>
+              <div v-if="backgroundError" class="setting-error">
+                {{ backgroundError }}
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-title">{{ t('settings.focusMusic') }}</div>
+
+            <div class="media-block">
+              <div class="media-line">
+                <span class="setting-label">{{ t('settings.workMusic') }}</span>
+                <span
+                  class="media-name"
+                  :title="workMusicName || t('settings.musicDefault')"
+                >
+                  {{ workMusicName || t('settings.musicDefault') }}
+                </span>
+                <div class="media-actions">
+                  <button
+                    type="button"
+                    class="media-action is-primary"
+                    :disabled="musicBusy !== ''"
+                    @click="chooseMusic('work')"
+                  >
+                    {{ t('settings.musicChoose') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="media-action"
+                    @click="previewFocusMusic('work')"
+                  >
+                    {{ t('settings.musicPreview') }}
+                  </button>
+                  <button
+                    v-if="workMusicName"
+                    type="button"
+                    class="media-action"
+                    :title="t('settings.musicClearTitle')"
+                    :aria-label="t('settings.musicClearTitle')"
+                    :disabled="musicBusy !== ''"
+                    @click="clearMusic('work')"
+                  >
+                    {{ t('settings.musicClear') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="media-block">
+              <div class="media-line">
+                <span class="setting-label">{{
+                  t('settings.breakMusic')
+                }}</span>
+                <span
+                  class="media-name"
+                  :title="breakMusicName || t('settings.musicDefault')"
+                >
+                  {{ breakMusicName || t('settings.musicDefault') }}
+                </span>
+                <div class="media-actions">
+                  <button
+                    type="button"
+                    class="media-action is-primary"
+                    :disabled="musicBusy !== ''"
+                    @click="chooseMusic('break')"
+                  >
+                    {{ t('settings.musicChoose') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="media-action"
+                    @click="previewFocusMusic('break')"
+                  >
+                    {{ t('settings.musicPreview') }}
+                  </button>
+                  <button
+                    v-if="breakMusicName"
+                    type="button"
+                    class="media-action"
+                    :title="t('settings.musicClearTitle')"
+                    :aria-label="t('settings.musicClearTitle')"
+                    :disabled="musicBusy !== ''"
+                    @click="clearMusic('break')"
+                  >
+                    {{ t('settings.musicClear') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="musicError" class="setting-error">
+              {{ musicError }}
+            </div>
           </section>
         </div>
 
@@ -2296,21 +2615,21 @@ onUnmounted(() => {
               <div
                 v-for="item in usagePeriods"
                 :key="item.key"
-                class="usage-card"
+                class="usage-item"
               >
-                <div class="usage-card-label">{{ item.label }}</div>
-                <div class="usage-card-cost">
-                  {{ formatCny(item.cost.total) }}
+                <div class="usage-item-head">
+                  <span class="usage-item-label">{{ item.label }}</span>
+                  <span class="usage-item-cost">{{
+                    formatCny(item.cost.total)
+                  }}</span>
                 </div>
-                <div class="usage-card-sub">
+                <div class="usage-item-sub">
                   {{
                     t('settings.aiUsageRequests', {
                       count: item.summary.requests,
                     })
                   }}
-                  · {{ usageTokens(item.summary) }} tokens
-                </div>
-                <div class="usage-card-sub">
+                  · {{ usageTokens(item.summary) }} tokens ·
                   {{
                     t('settings.aiUsageAsr', {
                       minutes: usageMinutes(item.summary.cloudAsrMs),
@@ -2434,325 +2753,6 @@ onUnmounted(() => {
               </button>
             </div>
           </section>
-
-          <section class="panel">
-            <div class="panel-title">{{ t('settings.appearance') }}</div>
-            <div class="option-list">
-              <button
-                v-for="item in THEME_OPTIONS"
-                :key="item.id"
-                type="button"
-                class="option-row"
-                :class="{ 'is-active': theme.theme === item.id }"
-                @click="theme.setTheme(item.id)"
-              >
-                <span class="option-label">{{
-                  item.id === 'paper'
-                    ? t('common.themePaper')
-                    : t('common.themeAdaptly')
-                }}</span>
-                <span class="option-radio" />
-              </button>
-            </div>
-
-            <div class="setting-block">
-              <span class="setting-label">{{ t('settings.language') }}</span>
-              <div class="option-list">
-                <button
-                  v-for="item in LOCALE_OPTIONS"
-                  :key="item.value"
-                  type="button"
-                  class="option-row"
-                  :class="{ 'is-active': locale === item.value }"
-                  @click="setLocale(item.value)"
-                >
-                  <span class="option-label">{{ item.label }}</span>
-                  <span class="option-radio" />
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              class="setting-row"
-              role="switch"
-              :aria-checked="isAdventure"
-              @click="setAdventure(!isAdventure)"
-            >
-              <span class="setting-label">{{
-                t('settings.adventureMode')
-              }}</span>
-              <span class="setting-switch" :class="{ 'is-on': isAdventure }">
-                <span class="setting-switch-knob" />
-              </span>
-            </button>
-
-            <div class="setting-block">
-              <div class="media-line">
-                <span class="setting-label">{{
-                  t('settings.backgroundImage')
-                }}</span>
-                <span
-                  class="media-name"
-                  :title="background?.name || t('settings.backgroundDefault')"
-                >
-                  {{ background?.name || t('settings.backgroundDefault') }}
-                </span>
-                <div class="media-actions">
-                  <button
-                    type="button"
-                    class="media-action is-primary"
-                    :disabled="backgroundBusy"
-                    @click="chooseBackground"
-                  >
-                    {{ t('settings.backgroundChoose') }}
-                  </button>
-                  <button
-                    v-if="background"
-                    type="button"
-                    class="media-action"
-                    :disabled="backgroundBusy"
-                    @click="clearBackground"
-                  >
-                    {{ t('settings.backgroundClear') }}
-                  </button>
-                </div>
-              </div>
-              <div class="opacity-row">
-                <span class="setting-label">{{
-                  t('settings.backgroundOpacity')
-                }}</span>
-                <input
-                  v-model.number="backgroundOpacityValue"
-                  class="opacity-range"
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="1"
-                  :disabled="!background"
-                  :aria-label="t('settings.backgroundOpacity')"
-                />
-                <span class="opacity-value">{{ backgroundOpacity }}%</span>
-              </div>
-              <div v-if="backgroundError" class="setting-error">
-                {{ backgroundError }}
-              </div>
-            </div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-title">{{ t('settings.focusMusic') }}</div>
-
-            <div class="media-block">
-              <div class="media-line">
-                <span class="setting-label">{{ t('settings.workMusic') }}</span>
-                <span
-                  class="media-name"
-                  :title="workMusicName || t('settings.musicDefault')"
-                >
-                  {{ workMusicName || t('settings.musicDefault') }}
-                </span>
-                <div class="media-actions">
-                  <button
-                    type="button"
-                    class="media-action is-primary"
-                    :disabled="musicBusy !== ''"
-                    @click="chooseMusic('work')"
-                  >
-                    {{ t('settings.musicChoose') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="media-action"
-                    @click="previewFocusMusic('work')"
-                  >
-                    {{ t('settings.musicPreview') }}
-                  </button>
-                  <button
-                    v-if="workMusicName"
-                    type="button"
-                    class="media-action"
-                    :title="t('settings.musicClearTitle')"
-                    :aria-label="t('settings.musicClearTitle')"
-                    :disabled="musicBusy !== ''"
-                    @click="clearMusic('work')"
-                  >
-                    {{ t('settings.musicClear') }}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div class="media-block">
-              <div class="media-line">
-                <span class="setting-label">{{
-                  t('settings.breakMusic')
-                }}</span>
-                <span
-                  class="media-name"
-                  :title="breakMusicName || t('settings.musicDefault')"
-                >
-                  {{ breakMusicName || t('settings.musicDefault') }}
-                </span>
-                <div class="media-actions">
-                  <button
-                    type="button"
-                    class="media-action is-primary"
-                    :disabled="musicBusy !== ''"
-                    @click="chooseMusic('break')"
-                  >
-                    {{ t('settings.musicChoose') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="media-action"
-                    @click="previewFocusMusic('break')"
-                  >
-                    {{ t('settings.musicPreview') }}
-                  </button>
-                  <button
-                    v-if="breakMusicName"
-                    type="button"
-                    class="media-action"
-                    :title="t('settings.musicClearTitle')"
-                    :aria-label="t('settings.musicClearTitle')"
-                    :disabled="musicBusy !== ''"
-                    @click="clearMusic('break')"
-                  >
-                    {{ t('settings.musicClear') }}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="musicError" class="setting-error">
-              {{ musicError }}
-            </div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-title">{{ t('settings.system') }}</div>
-
-            <button
-              type="button"
-              class="setting-row"
-              role="switch"
-              :aria-checked="autostartEnabled"
-              :disabled="!desktopSupported || autostartBusy"
-              @click="toggleAutostart"
-            >
-              <span class="setting-label">{{ t('settings.autostart') }}</span>
-              <span
-                class="setting-switch"
-                :class="{ 'is-on': autostartEnabled }"
-              >
-                <span class="setting-switch-knob" />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              class="setting-row"
-              role="switch"
-              :aria-checked="reminderSound"
-              @click="toggleReminderSound"
-            >
-              <span class="setting-label">{{
-                t('settings.reminderSound')
-              }}</span>
-              <span class="setting-switch" :class="{ 'is-on': reminderSound }">
-                <span class="setting-switch-knob" />
-              </span>
-            </button>
-
-            <div class="shortcut-list">
-              <div
-                v-for="row in shortcutRows"
-                :key="row.action"
-                class="shortcut-row"
-                :class="{ 'is-failed': !row.ok }"
-              >
-                <span>{{ row.label }}</span>
-                <button
-                  type="button"
-                  class="shortcut-key"
-                  :class="{
-                    'is-failed': !row.ok,
-                    'is-recording': shortcutRecording === row.action,
-                  }"
-                  :disabled="!desktopSupported || shortcutBusy"
-                  @click="startShortcutRecord(row.action)"
-                >
-                  {{
-                    shortcutRecording === row.action
-                      ? t('settings.shortcutRecording')
-                      : row.keys
-                  }}
-                </button>
-              </div>
-            </div>
-            <div v-if="shortcutsFailed" class="setting-error">
-              {{ t('settings.shortcutsFailed') }}
-            </div>
-            <div v-if="shortcutError" class="setting-error">
-              {{ shortcutError }}
-            </div>
-            <div
-              v-if="desktopSupported && shortcutsCustomized"
-              class="shortcut-actions"
-            >
-              <PixelButton size="sm" variant="ghost" @click="resetShortcutKeys">
-                {{ t('settings.shortcutReset') }}
-              </PixelButton>
-            </div>
-
-            <div class="setting-block">
-              <div class="system-line">
-                <span>{{ t('settings.softwareUpdate') }}</span>
-                <span>{{
-                  t('settings.currentVersion', { version: systemVersion })
-                }}</span>
-              </div>
-              <div class="update-actions">
-                <PixelButton
-                  size="sm"
-                  :disabled="updateBusy !== 'idle'"
-                  @click="checkUpdate"
-                >
-                  {{
-                    updateBusy === 'check'
-                      ? t('settings.checkingUpdate')
-                      : updateBusy === 'install'
-                        ? t('settings.installingUpdate')
-                        : t('settings.checkUpdate')
-                  }}
-                </PixelButton>
-                <PixelButton
-                  v-if="updateInfo"
-                  size="sm"
-                  variant="ghost"
-                  :disabled="updateBusy !== 'idle'"
-                  @click="installAvailableUpdate"
-                >
-                  {{
-                    t('settings.installVersion', {
-                      version: updateInfo.version,
-                    })
-                  }}
-                </PixelButton>
-                <PixelButton
-                  size="sm"
-                  variant="ghost"
-                  @click="openUpdateEndpoint"
-                >
-                  {{ t('settings.updateSource', { label: endpointLabel }) }}
-                </PixelButton>
-              </div>
-              <div v-if="updateStatus" class="update-status">
-                {{ updateStatus }}
-              </div>
-            </div>
-          </section>
         </div>
       </div>
     </div>
@@ -2828,7 +2828,8 @@ onUnmounted(() => {
   margin-top: 0;
 }
 
-/* 两列：学习 + 数据在左，应用设置在右，内容管理（标签 / 励志）横跨底部并排。 */
+/* 两列：学习 / 数据 / 同步 / 系统在左，AI 与视图在右；
+   标签、励志、外观、专注音乐横跨底部并排。 */
 @media (max-width: 1140px) {
   .settings-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2864,7 +2865,7 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 
-  /* 窄屏单列时，应用设置排在内容管理之前。 */
+  /* 窄屏单列时，AI 与视图排在内容管理（标签 / 励志 / 外观 / 音乐）之前。 */
   .settings-col:nth-child(2) {
     order: 3;
   }
@@ -3593,35 +3594,43 @@ onUnmounted(() => {
 /* ---------- AI 用量与费用 ---------- */
 
 .usage-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
+  display: flex;
+  flex-direction: column;
   margin-top: var(--ld-space-10);
   border: var(--ld-stroke-w) solid var(--ld-stroke);
 }
 
-.usage-card {
-  padding: var(--ld-space-10) var(--ld-space-12);
-  background-color: var(--ld-surface);
+.usage-item {
+  padding: var(--ld-space-8) var(--ld-space-12);
 }
 
-.usage-card-label {
-  font-size: var(--ld-fs-micro);
-  color: var(--ld-muted);
+.usage-item + .usage-item {
+  border-top: 1px dashed var(--ld-line);
 }
 
-.usage-card-cost {
-  margin-top: 2px;
+.usage-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ld-space-10);
+}
+
+.usage-item-label {
+  font-size: var(--ld-fs-caption);
+  color: var(--ld-text);
+}
+
+.usage-item-cost {
   font-size: var(--ld-fs-number);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--ld-accent-deep);
 }
 
-.usage-card-sub {
+.usage-item-sub {
   margin-top: 2px;
   font-size: var(--ld-fs-micro);
-  line-height: 1.4;
+  line-height: 1.5;
   color: var(--ld-muted);
 }
 
@@ -3637,11 +3646,5 @@ onUnmounted(() => {
 
 .usage-prices {
   margin-top: var(--ld-space-10);
-}
-
-@media (max-width: 720px) {
-  .usage-grid {
-    grid-template-columns: 1fr;
-  }
 }
 </style>
