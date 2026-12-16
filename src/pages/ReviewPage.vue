@@ -44,14 +44,12 @@ const {
   finished,
   empty,
   error,
-  remainingSlots,
   limitReached,
   newQuotaReached,
   stats,
   toast,
   progressLabel,
   previews,
-  candidates,
   budget,
 } = storeToRefs(review);
 
@@ -60,7 +58,6 @@ const deckQuery =
   typeof route.query.deckId === 'string' ? route.query.deckId : '';
 const nameQuery = typeof route.query.name === 'string' ? route.query.name : '';
 
-const showCandidates = ref(false);
 const showHelp = ref(false);
 const showRecordings = ref(false);
 const editorOpen = ref(false);
@@ -247,16 +244,6 @@ async function removeCard(): Promise<void> {
   if (ok) void review.removeFromStudy();
 }
 
-async function openCandidates(): Promise<void> {
-  await review.loadCandidates();
-  showCandidates.value = true;
-}
-
-async function addCandidate(cardId: string): Promise<void> {
-  await review.appendNewCards([cardId]);
-  showCandidates.value = false;
-}
-
 function goDecks(): void {
   void router.push('/decks');
 }
@@ -281,9 +268,8 @@ function onKeydown(event: KeyboardEvent): void {
     // 编辑弹层自己用 useDialogFocus 管理 Esc 和 Tab。
     return;
   }
-  if (showCandidates.value || showHelp.value) {
+  if (showHelp.value) {
     if (event.key === 'Escape') {
-      showCandidates.value = false;
       showHelp.value = false;
     }
     return;
@@ -484,9 +470,6 @@ onUnmounted(() => {
         }}
       </div>
       <div class="state-actions">
-        <PixelButton v-if="remainingSlots > 0" @click="openCandidates">
-          {{ t('review.pickNew') }}
-        </PixelButton>
         <PixelButton variant="ghost" @click="goDecks">{{
           t('deck.backToLibrary', { library: labels.deckLibrary })
         }}</PixelButton>
@@ -527,13 +510,6 @@ onUnmounted(() => {
       <div class="state-actions">
         <PixelButton :disabled="busy" @click="review.restart()">
           {{ t('review.trainAgain') }}
-        </PixelButton>
-        <PixelButton
-          v-if="remainingSlots > 0"
-          variant="ghost"
-          @click="openCandidates"
-        >
-          {{ t('review.pickAdded', { count: remainingSlots }) }}
         </PixelButton>
         <PixelButton variant="ghost" @click="goDecks">{{
           t('deck.backToLibrary', { library: labels.deckLibrary })
@@ -645,14 +621,6 @@ onUnmounted(() => {
             <button type="button" class="tool-btn" @click="removeCard">
               {{ t('review.removeStudy') }}
             </button>
-            <button
-              v-if="remainingSlots > 0"
-              type="button"
-              class="tool-btn"
-              @click="openCandidates"
-            >
-              {{ t('review.pickNew') }}
-            </button>
           </div>
         </div>
 
@@ -680,28 +648,6 @@ onUnmounted(() => {
         />
       </div>
     </div>
-
-    <PixelModal
-      :visible="showCandidates"
-      :title="t('review.pickJoinTitle')"
-      @close="showCandidates = false"
-    >
-      <div class="candidate-list">
-        <div v-if="candidates.length === 0" class="empty">
-          {{ t('review.pickEmpty') }}
-        </div>
-        <button
-          v-for="item in candidates"
-          :key="item.card.id"
-          type="button"
-          class="candidate-item"
-          @click="addCandidate(item.card.id)"
-        >
-          <span class="candidate-front">{{ item.card.front }}</span>
-          <span class="chip">{{ t('common.add') }}</span>
-        </button>
-      </div>
-    </PixelModal>
 
     <PixelModal
       :visible="showRecordings"
@@ -1385,40 +1331,6 @@ onUnmounted(() => {
 
 .count-again {
   color: var(--ld-danger-text);
-}
-
-.candidate-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 380px;
-  overflow-y: auto;
-}
-
-.candidate-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ld-space-10);
-  width: 100%;
-  padding: var(--ld-space-8) var(--ld-space-10);
-  background-color: var(--ld-surface);
-  border: 1px solid var(--ld-line);
-  font-size: var(--ld-fs-body-sm);
-  color: var(--ld-ink);
-  text-align: left;
-  cursor: pointer;
-}
-
-.candidate-item:hover {
-  border-color: var(--ld-accent);
-  background-color: var(--ld-hover);
-}
-
-.candidate-front {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .help-list {
