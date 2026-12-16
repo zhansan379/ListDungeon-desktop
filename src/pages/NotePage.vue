@@ -566,6 +566,30 @@ function confirmStackRename(value: string): void {
   persistStacks();
 }
 
+function onCanvasArrange(payload: {
+  placements: Array<{ id: string; x: number; y: number }>;
+  stacks: Array<{ id: string; x: number; y: number }>;
+}): void {
+  const key = focusedLaneKey.value;
+  if (key && payload.stacks.length > 0) {
+    const moves = new Map(payload.stacks.map((item) => [item.id, item]));
+    const stacks = stacksByLane.value[key] ?? [];
+    if (stacks.some((stack) => moves.has(stack.id))) {
+      stacksByLane.value = {
+        ...stacksByLane.value,
+        [key]: stacks.map((stack) => {
+          const move = moves.get(stack.id);
+          return move ? { ...stack, x: move.x, y: move.y } : stack;
+        }),
+      };
+      persistStacks();
+    }
+  }
+  if (payload.placements.length > 0) {
+    void store.placeNotes(payload.placements);
+  }
+}
+
 function onCanvasStackMove(payload: {
   id: string;
   x: number;
@@ -1257,6 +1281,7 @@ onUnmounted(() => {
             @expand-stack="expandCanvasStack"
             @stack-menu="onCanvasStackMenu"
             @move-stack="onCanvasStackMove"
+            @arrange="onCanvasArrange"
           />
 
           <TransitionGroup

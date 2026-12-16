@@ -78,6 +78,7 @@ const note = {
   switchToBoard: 'Switch to list',
   bringToFront: 'Bring to front',
   sendToBack: 'Send to back',
+  autoArrange: 'Auto arrange',
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   zoomReset: 'Reset to 100%',

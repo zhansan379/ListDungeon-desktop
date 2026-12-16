@@ -78,6 +78,7 @@ const note = {
   switchToBoard: '切换为列表',
   bringToFront: '置于顶层',
   sendToBack: '置于底层',
+  autoArrange: '自动整理位置',
   zoomIn: '放大画布',
   zoomOut: '缩小画布',
   zoomReset: '恢复到 100%',

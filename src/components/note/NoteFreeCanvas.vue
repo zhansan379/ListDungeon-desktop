@@ -48,6 +48,12 @@ const emit = defineEmits<{
       placements: Array<{ id: string; x: number; y: number }>;
     },
   ];
+  arrange: [
+    payload: {
+      placements: Array<{ id: string; x: number; y: number }>;
+      stacks: Array<{ id: string; x: number; y: number }>;
+    },
+  ];
 }>();
 
 const { t } = useI18n();
@@ -60,6 +66,12 @@ const RESIZE_MAX_WIDTH = 720;
 const RESIZE_SLOP = 2;
 const COLUMN_STEP = CARD_MAX_WIDTH + GAP;
 const MAX_COLUMNS = 4;
+/** 自动整理时每列至少保留的阅读宽度，以及最多排出的列数。 */
+const ARRANGE_MIN_COLUMN = 220;
+const ARRANGE_MAX_COLUMNS = 8;
+const ARRANGE_ROW_BAND = 48;
+/** 折叠堆右下有两层 10px 投影，排版时给它们留出间距。 */
+const STACK_SHADOW_EXTENT = 10;
 const MIN_ZOOM = 0.4;
 const MAX_ZOOM = 2.5;
 const ZOOM_STEP = 1.15;
@@ -1003,6 +1015,176 @@ function onWindowBlur(): void {
   spaceHeld.value = false;
 }
 
+interface ArrangeItem {
+  key: string;
+  kind: 'card' | 'stack';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 按选定的列数做等高错落排布，返回各列占用宽度与每个条目的新坐标。 */
+function packArrangeColumns(
+  ordered: ArrangeItem[],
+  count: number,
+): { width: number; positions: Map<string, { x: number; y: number }> } {
+  const columns = Array.from({ length: count }, () => ({
+    items: [] as ArrangeItem[],
+    height: 0,
+  }));
+  for (const item of ordered) {
+    let target = 0;
+    for (let index = 1; index < columns.length; index += 1) {
+      if ((columns[index]?.height ?? 0) < (columns[target]?.height ?? 0)) {
+        target = index;
+      }
+    }
+    const column = columns[target];
+    if (!column) continue;
+    column.items.push(item);
+    column.height += item.h + GAP;
+  }
+  const widths = columns.map((column) =>
+    column.items.reduce((max, item) => Math.max(max, item.w), 0),
+  );
+  const positions = new Map<string, { x: number; y: number }>();
+  let x = PAD;
+  columns.forEach((column, index) => {
+    let y = PAD;
+    for (const item of column.items) {
+      positions.set(item.key, { x: Math.round(x), y: Math.round(y) });
+      y += item.h + GAP;
+    }
+    x += (widths[index] ?? 0) + GAP;
+  });
+  const width =
+    widths.reduce((sum, value) => sum + value, 0) + GAP * (count - 1);
+  return { width, positions };
+}
+
+function measureStacks(): Map<string, { w: number; h: number }> {
+  const sizes = new Map<string, { w: number; h: number }>();
+  stageEl.value
+    ?.querySelectorAll<HTMLElement>('.note-free-stack[data-free-stack-id]')
+    .forEach((element) => {
+      const id = element.dataset.freeStackId;
+      if (!id) return;
+      sizes.set(id, {
+        w: element.offsetWidth + STACK_SHADOW_EXTENT,
+        h: element.offsetHeight + STACK_SHADOW_EXTENT,
+      });
+    });
+  return sizes;
+}
+
+/** 把当前画布的便签和折叠堆按阅读顺序重新排进若干列，消除互相遮挡。 */
+function autoArrange(): void {
+  if (props.cards.length === 0) return;
+  syncObservedCards();
+  const stackSizes = measureStacks();
+  const items: ArrangeItem[] = [];
+  props.cards.forEach((card, index) => {
+    if (stackedIds.value.has(card.note.id)) return;
+    const position = positionOf(card, index);
+    const size = measuredSize(card.note.id);
+    items.push({
+      key: `card:${card.note.id}`,
+      kind: 'card',
+      x: position.x,
+      y: position.y,
+      w: Math.max(1, size.w),
+      h: Math.max(1, size.h),
+    });
+  });
+  props.stacks.forEach((stack) => {
+    const position = stackPositions[stack.id] ?? { x: stack.x, y: stack.y };
+    const size = stackSizes.get(stack.id) ?? {
+      w: 232 + STACK_SHADOW_EXTENT,
+      h: 48 + STACK_SHADOW_EXTENT,
+    };
+    items.push({
+      key: `stack:${stack.id}`,
+      kind: 'stack',
+      x: position.x,
+      y: position.y,
+      w: Math.max(1, size.w),
+      h: Math.max(1, size.h),
+    });
+  });
+  if (items.length === 0) return;
+
+  // 先按当前画面的从上到下、从左到右排阅读顺序，整理后不至于打乱相对位置。
+  const ordered = items.slice().sort((a, b) => {
+    const band =
+      Math.round(a.y / ARRANGE_ROW_BAND) - Math.round(b.y / ARRANGE_ROW_BAND);
+    if (band !== 0) return band;
+    if (a.x !== b.x) return a.x - b.x;
+    return a.y - b.y;
+  });
+
+  // 画布坐标不随缩放变化，可用当前视口折算可用的列宽。
+  const viewportWidth = viewportSize.w || 1200;
+  const availableWidth = Math.max(
+    CARD_MAX_WIDTH,
+    (viewportWidth - 2) / Math.max(zoom.value, 0.01) - PAD * 2,
+  );
+  const fitColumns = Math.max(
+    1,
+    Math.floor((availableWidth + GAP) / (ARRANGE_MIN_COLUMN + GAP)),
+  );
+  const maxColumns = Math.min(ordered.length, ARRANGE_MAX_COLUMNS, fitColumns);
+  let layout = packArrangeColumns(ordered, maxColumns);
+  for (let count = maxColumns - 1; count >= 1; count -= 1) {
+    if (layout.width <= availableWidth + 1) break;
+    layout = packArrangeColumns(ordered, count);
+  }
+
+  const placements: Array<{ id: string; x: number; y: number }> = [];
+  const stackMoves: Array<{ id: string; x: number; y: number }> = [];
+  for (const item of ordered) {
+    const next = layout.positions.get(item.key);
+    if (!next) continue;
+    if (item.kind === 'card') {
+      placements.push({
+        id: item.key.slice('card:'.length),
+        x: next.x,
+        y: next.y,
+      });
+      continue;
+    }
+    const stack = props.stacks.find(
+      (candidate) => `stack:${candidate.id}` === item.key,
+    );
+    if (!stack) continue;
+    stackMoves.push({ id: stack.id, x: next.x, y: next.y });
+    const current = stackPositions[stack.id] ?? { x: stack.x, y: stack.y };
+    const dx = next.x - current.x;
+    const dy = next.y - current.y;
+    for (const noteId of stack.noteIds) {
+      const cardIndex = props.cards.findIndex(
+        (card) => card.note.id === noteId,
+      );
+      if (cardIndex < 0) continue;
+      const card = props.cards[cardIndex];
+      if (!card) continue;
+      const old = positionOf(card, cardIndex);
+      placements.push({
+        id: noteId,
+        x: Math.round(old.x + dx),
+        y: Math.round(old.y + dy),
+      });
+    }
+  }
+
+  emit('arrange', { placements, stacks: stackMoves });
+  const viewport = viewportEl.value;
+  if (viewport) {
+    viewport.scrollLeft = 0;
+    viewport.scrollTop = 0;
+  }
+}
+
 defineExpose({ suggestPosition, foldSelection, clearSelection });
 
 onMounted(async () => {
@@ -1124,6 +1306,7 @@ onBeforeUnmount(() => {
             type="button"
             class="note-free-stack"
             :style="stackStyle(stack)"
+            :data-free-stack-id="stack.id"
             :title="`${stackLabel(stack)} · ${t('note.stackHint', {
               count: stack.noteIds.length,
             })}`"
@@ -1167,6 +1350,17 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="note-free-zoom">
+      <button
+        type="button"
+        class="note-free-zoom-btn"
+        :aria-label="t('note.autoArrange')"
+        :title="t('note.autoArrange')"
+        :disabled="cards.length === 0"
+        @click="autoArrange"
+      >
+        <PixelIcon name="sort" :size="14" aria-hidden="true" />
+      </button>
+      <span class="note-free-zoom-divider" aria-hidden="true" />
       <button
         type="button"
         class="note-free-zoom-btn"
@@ -1540,6 +1734,23 @@ onBeforeUnmount(() => {
 
 .note-free-zoom-btn {
   width: 24px;
+}
+
+.note-free-zoom-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background-color: var(--ld-line);
+}
+
+.note-free-zoom-btn:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.note-free-zoom-btn:disabled:hover {
+  color: var(--ld-text-soft);
+  background-color: transparent;
 }
 
 .note-free-zoom-value {
