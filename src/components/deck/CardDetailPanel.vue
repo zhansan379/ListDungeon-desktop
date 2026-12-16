@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import PixelButton from '@/components/pixel/PixelButton.vue';
 import PixelIcon from '@/components/pixel/PixelIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import FlashcardChoiceList from '@/components/FlashcardChoiceList.vue';
 import { useI18n } from '@/i18n';
+import { storage } from '@/platform/storage';
 import type { CardWithState } from '@/data/services/deckService';
 import { parseFlashcard } from '@/utils/flashcardMarkdown';
 import { dueLabelOf, formatRating } from '@/utils/cardFormat';
+
+/** 查看答案开关按本机偏好记忆，切到其他卡片时保持同样的展开/收起状态。 */
+const ANSWER_OPEN_KEY = 'listdungeon.deckDetailAnswerOpen';
 
 const props = defineProps<{
   item: CardWithState;
@@ -29,19 +33,17 @@ const preview = computed(() =>
 );
 const hasAnswer = computed(() => preview.value.answer.trim() !== '');
 const canReveal = computed(() => hasAnswer.value || preview.value.isChoice);
-const revealed = ref(false);
+const revealed = ref(storage.get(ANSWER_OPEN_KEY) === '1');
+
+function toggleReveal(): void {
+  revealed.value = !revealed.value;
+  storage.set(ANSWER_OPEN_KEY, revealed.value ? '1' : '0');
+}
 
 const dueText = computed(() => dueLabelOf(props.item.state));
 const ratingText = computed(() => formatRating(props.item.state.last_rating));
 const chapterText = computed(
   () => props.chapterName || t('deck.ungroupedChapter'),
-);
-
-watch(
-  () => props.item.card.id,
-  () => {
-    revealed.value = false;
-  },
 );
 
 /** 双击卡片正文进入编辑；按钮、链接等交互元素上的双击不触发。 */
@@ -137,7 +139,7 @@ function onDoubleClick(event: MouseEvent): void {
           variant="ghost"
           :aria-expanded="revealed"
           aria-controls="card-answer"
-          @click="revealed = !revealed"
+          @click="toggleReveal"
         >
           {{
             revealed
