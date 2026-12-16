@@ -29,6 +29,7 @@ const emit = defineEmits<{
   renameChapter: [];
   deleteChapter: [];
   editCard: [];
+  copyCardTitle: [];
   toggleFavoriteCard: [];
   togglePoolCard: [];
   deleteCard: [];
@@ -112,6 +113,9 @@ watch(
       <template v-else-if="menu.kind === 'card'">
         <button type="button" class="ctx-item" @click="emit('editCard')">
           {{ t('deck.preview.editCard') }}
+        </button>
+        <button type="button" class="ctx-item" @click="emit('copyCardTitle')">
+          {{ t('deck.preview.copyCardTitle') }}
         </button>
         <button
           type="button"

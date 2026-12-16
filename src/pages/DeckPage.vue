@@ -22,6 +22,11 @@ import type { CardWithState, DeckSummary } from '@/data/services/deckService';
 import type { FavoriteCard } from '@/data/services/favoriteService';
 import type { DeckGroupRow, DeckRow } from '@/data/rows';
 import { filterCards } from '@/utils/cardFilter';
+import {
+  plainFlashcardText,
+  splitAnswerLineText,
+} from '@/utils/flashcardMarkdown';
+import { copyText } from '@/platform/clipboard';
 import { getDatabase } from '@/platform/db';
 import { makeCommandContext } from '@/platform/appContext';
 import { deleteCard, setCardStudyPool } from '@/data/commands';
@@ -474,6 +479,20 @@ function editMenuCard(): void {
   startEditCard();
 }
 
+async function copyMenuCardTitle(): Promise<void> {
+  const item = menuCard.value;
+  if (!item) return;
+  menu.value = null;
+  const split = splitAnswerLineText(item.card.front);
+  const title = plainFlashcardText(split ? split.question : item.card.front);
+  const ok = await copyText(title);
+  showToast(
+    ok
+      ? t('deck.preview.copiedCardTitle')
+      : t('deck.preview.copyCardTitleFailed'),
+  );
+}
+
 async function toggleFavoriteMenuCard(): Promise<void> {
   const item = menuCard.value;
   if (!item) return;
@@ -871,6 +890,7 @@ onUnmounted(() => {
       @rename-chapter="openChapterRename"
       @delete-chapter="deleteChapter"
       @edit-card="editMenuCard"
+      @copy-card-title="copyMenuCardTitle"
       @toggle-favorite-card="toggleFavoriteMenuCard"
       @toggle-pool-card="togglePoolMenuCard"
       @delete-card="deleteMenuCard"
